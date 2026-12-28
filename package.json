@@ -1,0 +1,26 @@
+{
+  "name": "reddy-browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reddy Browser • offline interaction study",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "npm run check && node scripts/build.mjs",
+    "start": "node scripts/serve.mjs",
+    "dev": "npm run build && npm start",
+    "test": "node --experimental-strip-types --test prototype/tests/*.test.mjs",
+    "review": "node scripts/snapshots.mjs",
+    "verify": "npm run build && npm test && npm run review"
+  },
+  "dependencies": {
+    "lucide-react": "1.31.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

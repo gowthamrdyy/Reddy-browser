@@ -1,0 +1,10 @@
+name: Feature request
+description: Suggest a small, testable improvement
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you change?
+      description: Describe the use case, platform, expected behavior and privacy implications.
+    validations:
+      required: true

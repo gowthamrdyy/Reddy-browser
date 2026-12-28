@@ -1,0 +1,20 @@
+# Privacy and network inventory
+
+**Prototype.** The saved HTML has no application-initiated remote requests. Its assets are inline. The optional Node development server only binds to loopback. Search engine selection is visual. Website buttons, addresses and queries resolve to local demo content. No reporting, external sign-in or executable downloads. The host browser and its extensions have independent behavior.
+
+Local storage key `reddy.preview.1` contains user-chosen appearance, engine and demo filter preferences, host exceptions, bookmarks, shortcuts, Space names, optional display name, a note and any selected wallpaper. Storage is unencrypted. Do not supply private data. Tab stacks, recent history, selected Space and recently closed tabs exist only in memory. Clearing the preview's site data removes saved preferences. Moving a standalone file can change the storage scope. A rejected write triggers a warning. The upload accepts local PNG, JPEG and WebP files up to 1.8 MB. Clipboard access occurs only on a manual copy action.
+
+**Android test build.** Entered addresses load in Android System WebView. Search terms are sent to DuckDuckGo when submitted. Sites may store cookies, cache and DOM data. Android settings and the WebView provider govern additional services such as Safe Browsing. Bookmarks include full URLs and persist in app preferences. Open tabs are held in memory and share one data store. Clearing site data closes tabs and requests cookie, Web Storage and resource cache cleanup. This is not verified secure erasure. There is no private mode.
+
+**Desktop CEF experiment.** The launch page is a bundled file with an explicit DuckDuckGo form. Other navigation and engine connections use the embedded Chromium runtime. The engine's own omnibox behavior and background traffic have not been measured. The build script fetches an archive and published checksum from cef-builds.spotifycdn.com only when invoked with the fetch option.
+
+**Release review.** Before shipping, record endpoint, initiator, data fields, frequency, user control and retention. Review actual offline, startup, idle and browsing traces. A planned connection is not evidence of observed behavior.
+
+| Connection | Expected trigger | Release condition |
+| --- | --- | --- |
+| Website and search | Explicit navigation or search | Keep the selected provider visible. Disable remote suggestions by default |
+| Security and component updates | Version checks or manual upgrade | Verify provenance and integrity, minimize metadata and document timing |
+| Filter downloads | Enabled subscription refresh | Approved source and license, bounded download, verified version and fallback |
+| DNS and browser safety services | Resolution or security operation | Document provider and precise disclosures. Keep established protections intact |
+
+No account, developer analytics, public issue upload, background screenshot capture, forced cloud sync or ongoing clipboard monitoring. For private windows exclude persistent history, session restore, site storage and thumbnails. Explain retained downloads and bookmarks. Test closure and crash paths before making privacy claims.

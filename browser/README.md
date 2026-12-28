@@ -1,0 +1,25 @@
+# Prebuilt CEF desktop host
+
+The project uses the [Chromium Embedded Framework](https://github.com/chromiumembedded/cef) standard binary distribution. The precompiled engine is downloaded only for an explicit desktop build. CMake compiles the C++ wrapper and app, using the upstream platform hosts for framework loading, process startup, helpers and shutdown.
+
+## Build
+
+Use Python 3.12+, CMake 3.21+ and either full Xcode on macOS or Visual Studio 2022 with C++ support on Windows. See [Mac details](../docs/BUILD_MACOS.md) and [Windows details](../docs/BUILD_WINDOWS.md). From the repository root, run the command for your machine only.
+
+```sh
+python3 browser/desktop/build.py --target macosarm64 --fetch
+```
+
+```powershell
+python browser/desktop/build.py --target windows64 --fetch
+```
+
+This retrieves the standard SDK from the [CEF automated builds](https://cef-builds.spotifycdn.com/), checks its published archive checksum and extracts it under `build/<target>/`. Allow several GB of workspace for the SDK, debug files and compilation. Actual size depends on the kit. A full Chromium source tree is unnecessary. Never place personal data in the disposable build directory.
+
+The first window uses Chrome-style CEF UI for its address and navigation controls. The local start page uses a bundled image and an explicit DuckDuckGo form. The React study is separate. Development profiles use ReddyDev-specific data directories. There are no custom blocking claims, extension promises or production installers.
+
+## Verification
+
+Run the manual **Desktop CEF build** workflow or use `python scripts/inspect_desktop.py <target>` after compiling. The workflow builds on macOS and Windows, checks expected files and uploads only a report. Review runtime licenses, signatures and sandbox behavior before distributing any binaries. Building against the live kit is still pending.
+
+The pin in `desktop/build.py` follows the [upstream example](https://github.com/chromiumembedded/cef-project/blob/master/CMakeLists.txt) inspected during development. Confirm the version is maintained and available for every target before testing with live sites. The upstream checksum checks for corruption. It is not an independent release signature. Before shipping, lock independently reviewed SHA-256 values per platform, include notices and test updates.

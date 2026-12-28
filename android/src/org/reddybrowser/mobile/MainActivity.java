@@ -1,0 +1,416 @@
+package org.reddybrowser.mobile;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.text.InputType;
+
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.*;
+import android.widget.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+public final class MainActivity extends Activity {
+    private static final int MATCH = -1, WRAP = -2;
+    private static final int INK = 0xff171821, MUTED = 0xffc8c9d2, PINK = 0xffff9cb2;
+    private final ArrayList<Tab> tabs = new ArrayList<>();
+    private final Set<String> saved = new HashSet<>();
+    private FrameLayout content;
+    private EditText input;
+    private TextView count;
+    private ProgressBar progress;
+    private ImageButton back, forward, reload, star;
+    private SharedPreferences preferences;
+    private Tab current;
+    private View home;
+    private boolean clearing;
+
+    private static final class Tab {
+        WebView web;
+        String url = "";
+        String title = "New Tab";
+        int percent = 100;
+    }
+
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private LinearLayout row(boolean column) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER);
+        bar.setOrientation(column ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        return bar;
+    }
+    private GradientDrawable surface(int color, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(radius));
+        return shape;
+    }
+    private TextView label(String value, int size) {
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextColor(Color.WHITE);
+        v.setTextSize(size);
+        v.setGravity(Gravity.CENTER);
+        return v;
+    }
+    private ImageButton icon(int resource, String description, View.OnClickListener action) {
+        ImageButton button = new ImageButton(this);
+        button.setImageResource(resource);
+        button.setContentDescription(description);
+        button.setBackgroundResource(android.R.drawable.list_selector_background);
+        button.setOnClickListener(action);
+        return button;
+    }
+    private void tip(String s) {
+        Toast.makeText(this,s,Toast.LENGTH_SHORT).show();
+    }
+    private void enableControl(View view, boolean enabled) {
+        view.setEnabled(enabled);
+        view.setAlpha(enabled ? 1 : 0.3f);
+    }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        preferences = getSharedPreferences("local",MODE_PRIVATE);
+        saved.addAll(preferences.getStringSet("bookmarks",Collections.emptySet()));
+        WebView.setWebContentsDebuggingEnabled(false);
+        LinearLayout root = row(true);
+        root.setBackgroundColor(INK);
+        LinearLayout top = row(false);
+        top.setPadding(dp(6),dp(5),dp(6),dp(5));
+        ImageButton logo = icon(R.drawable.tiger_white,"Show start page",v -> showHome());
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setPadding(dp(9),dp(9),dp(9),dp(9));
+        top.addView(logo,dp(48),dp(48));
+        input = new EditText(this);
+        input.setSingleLine();
+        input.setTextSize(15);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(MUTED);
+        input.setHint("Search or enter address");
+        input.setContentDescription("Address and search");
+        input.setBackground(surface(0xff2a2b36,15));
+        input.setPadding(dp(14),0,dp(10),0);
+        input.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
+            | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        input.setSaveEnabled(false);
+        input.setOnFocusChangeListener((v,focus) -> {
+            if (current == null) return;
+            if (focus) {
+                input.setText(current.url);
+                input.selectAll();
+            } else displayOrigin();
+        });
+        input.setOnEditorActionListener((v,action,key) -> {
+            if (action == EditorInfo.IME_ACTION_GO || (key != null &&
+                    key.getKeyCode() == KeyEvent.KEYCODE_ENTER && key.getAction() == KeyEvent.ACTION_DOWN)) {
+                navigate(Navigation.resolve(v.getText().toString()));
+                return true;
+            }
+            return false;
+        });
+        top.addView(input,new LinearLayout.LayoutParams(0,dp(43),1));
+        star = icon(R.drawable.star,"Bookmark",v -> bookmark());
+        top.addView(star,dp(48),dp(48));
+        root.addView(top,MATCH,WRAP);
+        progress = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        root.addView(progress,MATCH,dp(3));
+        content = new FrameLayout(this);
+        content.setFocusableInTouchMode(true);
+        content.setSaveFromParentEnabled(false);
+        root.addView(content,new LinearLayout.LayoutParams(MATCH,0,1));
+        LinearLayout bar = row(false);
+        back = icon(R.drawable.back,"Back",v -> goBack());
+        forward = icon(R.drawable.forward,"Forward",v -> current.web.goForward());
+        reload = icon(R.drawable.refresh,"Reload",v -> {
+            if (current.percent < 100) current.web.stopLoading();
+            else current.web.reload();
+        });
+        count = label("1",15);
+        count.setOnClickListener(v -> listTabs());
+        count.setBackground(surface(0xff30313b,11));
+        for (View b : new View[]{back, forward, reload,
+                icon(R.drawable.add,"New tab",v -> addTab()),count,
+                icon(R.drawable.menu,"Browser menu",v -> menu())}) {
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0,dp(48),1);
+            bar.addView(b,size);
+        }
+        bar.setPadding(dp(5),dp(5),dp(5),dp(7));
+        root.addView(bar,MATCH,WRAP);
+        home = homePage();
+        setContentView(root);
+        addTab();
+    }
+
+    private View homePage() {
+        FrameLayout frame = new FrameLayout(this);
+        ImageView scene = new ImageView(this);
+        scene.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        scene.setImageResource(R.drawable.hills);
+        frame.addView(scene,MATCH,MATCH);
+        LinearLayout center = row(true);
+        center.setPadding(dp(24),dp(10),dp(24),dp(10));
+        center.setBackgroundColor(0x53070b1c);
+        TextClock clock = new TextClock(this);
+        clock.setFormat12Hour("h:mm a");
+        clock.setFormat24Hour("HH:mm");
+        clock.setTypeface(android.graphics.Typeface.create("sans-serif-light",0));
+        clock.setTextSize(54);
+        clock.setTextColor(Color.WHITE);
+        center.addView(clock);
+        TextClock date = new TextClock(this);
+        date.setFormat12Hour("EEEE, MMMM d");
+        date.setFormat24Hour("EEEE, MMMM d");
+        date.setTextSize(16);
+        date.setTextColor(Color.WHITE);
+        center.addView(date);
+        TextView search = label("Search DuckDuckGo",16);
+        search.setCompoundDrawablesWithIntrinsicBounds(R.drawable.search,0,0,0);
+        search.setPadding(dp(18),0,dp(34),0);
+        search.setBackground(surface(0xad151522,24));
+        search.setOnClickListener(v -> {
+            input.requestFocus();
+            input.selectAll();
+            input.post(() -> getSystemService(InputMethodManager.class).showSoftInput(input,0));
+        });
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(MATCH,dp(52));
+        l.setMargins(0,dp(28),0,dp(18));
+        center.addView(search,l);
+        TextView bookmarks = label("Bookmarks",14);
+        bookmarks.setOnClickListener(v -> bookmarks());
+        center.addView(bookmarks,MATCH,dp(48));
+        frame.addView(center,MATCH,MATCH);
+        TextView status = label("Reddy  /  Test build · Use sample data",12);
+        frame.addView(status,new FrameLayout.LayoutParams(MATCH,dp(44),Gravity.BOTTOM));
+        return frame;
+    }
+
+    // A tab acquires its WebView only on the first navigation.
+    private WebView createBrowser(final Tab owner) {
+        WebView web = new WebView(this);
+        WebSettings options = web.getSettings();
+        options.setAllowFileAccess(false);
+        options.setAllowContentAccess(false);
+        options.setSafeBrowsingEnabled(true);
+        options.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        options.setJavaScriptEnabled(true);
+        options.setDomStorageEnabled(true);
+        options.setGeolocationEnabled(false);
+        options.setJavaScriptCanOpenWindowsAutomatically(false);
+        options.setSupportMultipleWindows(true);
+        options.setBuiltInZoomControls(true);
+        options.setDisplayZoomControls(false);
+        options.setUseWideViewPort(true);
+        options.setLoadWithOverviewMode(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        web.setDownloadListener((url,ua,disposition,mime,size) -> tip("Downloads are unavailable in this build."));
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                boolean blocked = !Navigation.allowed(request.getUrl().toString());
+                if (blocked && request.isForMainFrame() && current == owner) tip("Only HTTPS websites can open.");
+                return blocked;
+            }
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                if (owner.web != v) return;
+                if (!Navigation.allowed(url)) { v.stopLoading(); return; }
+                owner.url = url;
+                owner.title = Navigation.origin(url);
+                if (owner == current) renderControls();
+            }
+            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
+                if (owner.web != v || !Navigation.allowed(url)) return;
+                owner.url = url;
+                if (owner == current) renderControls();
+            }
+            @Override public void onPageFinished(WebView v, String url) {
+                if (owner.web == v && current == owner) renderControls();
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError error) {
+                if (req.isForMainFrame() && owner == current) tip("Unable to load this website.");
+            }
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                if (owner.web == v) {
+                    discard(owner);
+                    if (current == owner) { select(owner); tip("Web content stopped. Reopen the page."); }
+                }
+                return true;
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
+            @Override public void onProgressChanged(WebView w,int value) {
+                if (owner.web != w) return;
+                owner.percent = value;
+                if (current == owner) renderControls();
+            }
+            @Override public void onReceivedTitle(WebView w,String title) {
+                if (owner.web == w && title != null && !title.isEmpty())
+                    owner.title = title.substring(0,Math.min(title.length(),64));
+            }
+        });
+        return web;
+    }
+
+    private void navigate(String url) {
+        if (clearing) { tip("Clearing site data…"); return; }
+        if (!Navigation.allowed(url)) { tip("Enter an HTTPS address or search terms."); return; }
+        if (current.web == null) current.web = createBrowser(current);
+        current.url = url;
+        current.title = Navigation.origin(url);
+        select(current);
+        current.web.loadUrl(url);
+    }
+    private void displayOrigin() {
+        String origin = Navigation.origin(current.url);
+        if (!input.getText().toString().equals(origin)) input.setText(origin);
+        input.setSelection(0);
+    }
+    private void renderControls() {
+        WebView web = current.web;
+        if (!input.hasFocus()) displayOrigin();
+        enableControl(back,web != null);
+        enableControl(forward,web != null && web.canGoForward());
+        enableControl(reload,web != null);
+        enableControl(star,Navigation.allowed(current.url));
+        boolean savedHere = saved.contains(current.url);
+        star.setColorFilter(savedHere ? PINK : Color.WHITE);
+        star.setContentDescription(savedHere ? "Remove bookmark" : "Add bookmark");
+        boolean busy = web != null && current.percent < 100;
+        reload.setImageResource(busy ? R.drawable.close : R.drawable.refresh);
+        reload.setContentDescription(busy ? "Stop" : "Reload");
+        progress.setVisibility(busy ? View.VISIBLE : View.INVISIBLE);
+        progress.setProgress(current.percent);
+        count.setText(String.valueOf(tabs.size()));
+        count.setContentDescription("Show tabs, " + tabs.size() + " open");
+    }
+    private void select(Tab tab) {
+        if (current != null && current.web != null && current != tab) current.web.onPause();
+        if (current == tab && current.web != null && current.web.getParent() == content) {
+            content.requestFocus();
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
+            renderControls();
+            return;
+        }
+        current = tab;
+        content.requestFocus();
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
+        content.removeAllViews();
+        content.addView(tab.web == null ? home : tab.web,MATCH,MATCH);
+        if (tab.web != null) tab.web.onResume();
+        renderControls();
+    }
+    private void addTab() {
+        if (tabs.size() >= 12) { tip("Close a tab first. This build supports 12 tabs."); return; }
+        Tab tab = new Tab();
+        tabs.add(tab);
+        select(tab);
+    }
+    private void discard(Tab tab) {
+        if (tab.web == null) return;
+        WebView old = tab.web;
+        tab.web = null;
+        if (old.getParent() != null) ((ViewGroup)old.getParent()).removeView(old);
+        old.destroy();
+        tab.title = "New Tab";
+        tab.url = "";
+        tab.percent = 100;
+    }
+    private void showHome() { discard(current); select(current); }
+    private void closeTab() {
+        int index = tabs.indexOf(current);
+        tabs.remove(current);
+        discard(current);
+        if (tabs.isEmpty()) addTab();
+        else select(tabs.get(Math.min(index,tabs.size()-1)));
+    }
+    private void listTabs() {
+        String[] names = new String[tabs.size()];
+        for (int i=0; i<tabs.size(); i++) {
+            Tab t = tabs.get(i);
+            names[i] = (t == current ? "•  " : "") + t.title +
+                (t.web == null ? "" : "\n" + Navigation.origin(t.url));
+        }
+        new AlertDialog.Builder(this).setTitle("Tabs").setItems(names,(d,i) -> select(tabs.get(i)))
+            .setPositiveButton("New tab",(d,i) -> addTab())
+            .setNeutralButton("Close current",(d,i) -> closeTab()).show();
+    }
+    private void goBack() {
+        if (input.hasFocus()) { content.requestFocus(); displayOrigin(); return; }
+        if (current.web != null && current.web.canGoBack()) current.web.goBack();
+        else if (current.web != null) showHome();
+        else if (tabs.size() > 1) closeTab();
+        else finish();
+    }
+    @Override public void onBackPressed() { goBack(); }
+    private void bookmark() {
+        if (!Navigation.allowed(current.url)) return;
+        if (saved.remove(current.url)) tip("Bookmark removed");
+        else { saved.add(current.url); tip("Bookmark saved on this device"); }
+        preferences.edit().putStringSet("bookmarks",new HashSet<>(saved)).apply();
+        renderControls();
+    }
+    private void bookmarks() {
+        if (saved.isEmpty()) { tip("Use the star on a website to save it."); return; }
+        ArrayList<String> urls = new ArrayList<>(saved);
+        Collections.sort(urls);
+        new AlertDialog.Builder(this).setTitle("Bookmarks")
+            .setItems(urls.toArray(new String[0]),(d,i) -> navigate(urls.get(i)))
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void clearSites() {
+        if (clearing) return;
+        new AlertDialog.Builder(this).setTitle("Clear site data?")
+            .setMessage("Close all tabs and remove cookies, web storage and cache. Bookmarks stay on this device.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,i) -> {
+                clearing = true;
+                for (Tab t:tabs) discard(t);
+                tabs.clear();
+                addTab();
+                WebView cleaner = new WebView(this);
+                cleaner.clearCache(true);
+                cleaner.destroy();
+                WebStorage.getInstance().deleteAllData();
+                CookieManager.getInstance().removeAllCookies(done -> {
+                    CookieManager.getInstance().flush();
+                    clearing = false;
+                    if (!isDestroyed()) tip("Site data cleanup requested");
+                });
+            }).show();
+    }
+    private void menu() {
+        new AlertDialog.Builder(this).setTitle("Reddy").setItems(new String[]{
+            "Bookmarks","Close tab","Clear site data","About Reddy"},(d,i) -> {
+            if (i == 0) bookmarks();
+            if (i == 1) closeTab();
+            if (i == 2) clearSites();
+            if (i == 3) new AlertDialog.Builder(this).setTitle("Reddy 0.2 · Test build")
+                .setMessage("Uses Android System WebView. Searches go to DuckDuckGo. Websites may store data. Browsing protections and compatibility are still being tested. No ad blocker is included. Avoid sensitive browsing.")
+                .setPositiveButton("OK",null).show();
+        }).show();
+    }
+    @Override protected void onPause() {
+        if (current != null && current.web != null) current.web.onPause();
+        super.onPause();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (current != null && current.web != null) current.web.onResume();
+    }
+    @Override protected void onDestroy() {
+        for (Tab tab:tabs) discard(tab);
+        super.onDestroy();
+    }
+}

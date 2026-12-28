@@ -1,0 +1,157 @@
+"""Build against a CEF standard binary kit, keeping all generated files local."""
+import argparse
+import base64
+import hashlib
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+# Same baseline as chromiumembedded/cef-project's CMake example at selection time.
+VERSION = '158.0.6+g23f1736+chromium-158.0.8127.89'
+DIST = 'https://cef-builds.spotifycdn.com/'
+ARCHES = {'macosarm64', 'macosx64', 'windows64'}
+
+
+def download(directory, name):
+    archive = directory / (name + '.tar.bz2')
+    url = DIST + archive.name.replace('+', '%2B')
+    # Transport + upstream's published corruption check, not a release signature.
+    with urllib.request.urlopen(url + '.sha1', timeout=40) as f:
+        digest = f.read(200).decode('ascii').split()[0].lower()
+    if not re.fullmatch('[a-f0-9]{40}', digest):
+        raise ValueError('Invalid CEF checksum response')
+    if not archive.exists():
+        with urllib.request.urlopen(url, timeout=180) as response, \
+                archive.with_suffix('.partial').open('wb') as tmp:
+            shutil.copyfileobj(response, tmp)
+        archive.with_suffix('.partial').replace(archive)
+    with archive.open('rb') as f:
+        if hashlib.file_digest(f, 'sha1').hexdigest() != digest:
+            raise ValueError('CEF archive mismatch. Discard the cached archive.')
+    with archive.open('rb') as f:
+        print('SDK archive SHA-256:', hashlib.file_digest(f, 'sha256').hexdigest())
+    return archive
+
+
+def landing():
+    html = (HERE / 'start.html').read_text(encoding='utf-8')
+    for key, file, mime in [
+        ('mark', 'design/branding/reverse.svg', 'svg+xml'),
+        ('wallpaper', 'android/res/drawable-nodpi/hills.webp', 'webp'),
+    ]:
+        encoded = base64.b64encode((ROOT / file).read_bytes()).decode('ascii')
+        html = html.replace('@' + key + '@', 'data:image/' + mime + ';base64,' + encoded)
+    return html
+
+
+def configure_host(src, mac):
+    declaration = 'CefSettings settings;'
+    if src.count(declaration) != 1:
+        raise RuntimeError('CEF entry point changed. Review sandbox and profile setup.')
+    # Refuse to run if the platform bootstrap cannot initialize the sandbox.
+    src = re.sub(r'settings\.no_sandbox\s*=\s*(true|1)\s*;', 'return 1;', src)
+    if mac:
+        profile = '''
+  const char* home = std::getenv("HOME");
+  if (!home || home[0] != '/') { return 1; }
+  const std::string profile_root =
+      std::string(home) + "/Library/Application Support/ReddyDev";
+'''
+    else:
+        profile = r'''
+  wchar_t folder[32768];
+  const DWORD count = GetEnvironmentVariableW(L"LOCALAPPDATA", folder, 32768);
+  if (count == 0 || count >= 32768) { return 1; }
+  const std::wstring profile_root =
+      std::wstring(folder, count) + L"\\ReddyDev\\User Data";
+'''
+    setting = (declaration + profile + '''
+  CefString(&settings.root_cache_path) = profile_root;
+  CefString(&settings.cache_path) = profile_root;
+  settings.command_line_args_disabled = true;
+  settings.log_severity = LOGSEVERITY_DISABLE;
+''')
+    return '#include <cstdlib>\n#include <string>\n' + src.replace(declaration, setting)
+
+
+def overlay(root, mac):
+    sample = root / 'tests' / 'cefsimple'
+    cmake = sample / 'CMakeLists.txt'
+    code = cmake.read_text(encoding='utf-8')
+    if 'set(CEF_TARGET "cefsimple")' not in code:
+        raise RuntimeError('Unexpected CEF kit layout. Review target names.')
+    code = code.replace('set(CEF_TARGET "cefsimple")','set(CEF_TARGET "Reddy")')
+    code = code.replace('"cefsimple Helper"', '"Reddy Helper"')
+    target = '$<TARGET_BUNDLE_DIR:Reddy>/Contents/Resources' if mac else '$<TARGET_FILE_DIR:Reddy>'
+    code += '''
+if(NOT USE_SANDBOX)
+  message(FATAL_ERROR "Reddy requires the CEF sandbox")
+endif()
+add_custom_command(TARGET Reddy POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+  "${CMAKE_CURRENT_SOURCE_DIR}/ReddyStart.html" "''' + target + '''/ReddyStart.html" VERBATIM)
+'''
+    cmake.write_text(code, encoding='utf-8')
+    (sample / 'ReddyStart.html').write_text(landing(), encoding='utf-8')
+    shutil.copyfile(HERE / 'reddy_app.cc', sample / 'simple_app.cc')
+    shutil.copyfile(HERE / 'file_url.h', sample / 'file_url.h')
+    ext = '*.mm' if mac else '*_win.cc'
+    entries = [p for p in sample.glob(ext) if 'CefSettings settings;' in p.read_text(encoding='utf-8')]
+    if len(entries) != 1:
+        raise RuntimeError('Missing or ambiguous platform host')
+    host = entries[0]
+    host.write_text(configure_host(host.read_text(encoding='utf-8'), mac), encoding='utf-8')
+    if mac:
+        for plist in (sample / 'mac').glob('*.plist.in'):
+            data = plist.read_text(encoding='utf-8')
+            # Keep the kit's suffixes for GPU, renderer and other helpers.
+            data = re.sub(r'(<key>CFBundleIdentifier</key>\s*<string>)([^<]*)(</string>)',
+                          lambda m: m[1] + 'org.reddybrowser.dev.' +
+                          m[2].replace('cefsimple','reddy') + m[3], data)
+            plist.write_text(data, encoding='utf-8')
+    for asset in sample.rglob('*.icns' if mac else '*.ico'):
+        shutil.copyfile(ROOT / 'design' / 'icons' / ('Reddy' + asset.suffix), asset)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--target', required=True, choices=sorted(ARCHES))
+    parser.add_argument('--fetch', action='store_true', help='Download the pinned standard binary kit')
+    args = parser.parse_args()
+    mac = args.target.startswith('macos')
+    if sys.version_info < (3, 12):
+        parser.error('Use Python 3.12 or newer')
+    if platform.system() != ('Darwin' if mac else 'Windows'):
+        parser.error('Build on the selected operating system')
+    if not shutil.which('cmake'):
+        parser.error('Install CMake before retrieving the kit')
+    name = 'cef_binary_' + VERSION + '_' + args.target
+    work = ROOT / 'build' / args.target
+    work.mkdir(parents=True, exist_ok=True)
+    if not args.fetch:
+        parser.error('Pass --fetch to allow retrieval and extraction of the CEF SDK')
+    archive = download(work, name)
+    source = work / name
+    # Restore inputs before each overlay. Never patch the archive itself.
+    with tarfile.open(archive) as kit:
+        kit.extractall(work, filter='data')
+    overlay(source, mac)
+    output = work / 'native'
+    arch = 'arm64' if args.target == 'macosarm64' else 'x86_64'
+    gen = ['-G','Xcode','-DPROJECT_ARCH=' + arch,'-DCMAKE_OSX_ARCHITECTURES=' + arch] if mac \
+        else ['-G','Visual Studio 17 2022','-A','x64']
+    subprocess.run(['cmake','-S',str(source),'-B',str(output),'-DUSE_SANDBOX=ON', *gen],check=True)
+    subprocess.run(['cmake','--build',str(output),'--config','Release','--target','Reddy',
+                    '--parallel','3'],check=True)
+    print('Developer build output under', output)
+
+
+if __name__ == '__main__':
+    main()

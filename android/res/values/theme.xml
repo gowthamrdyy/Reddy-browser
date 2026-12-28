@@ -1,0 +1,10 @@
+<resources>
+    <style name="ReddyTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#171821</item>
+        <item name="android:statusBarColor">#171821</item>
+        <item name="android:navigationBarColor">#171821</item>
+        <item name="android:colorAccent">#F58299</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

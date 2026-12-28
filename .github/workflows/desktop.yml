@@ -1,0 +1,37 @@
+name: Desktop CEF build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    name: CEF / ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: macosarm64
+          - os: windows-2022
+            target: windows64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Build with the precompiled CEF standard distribution
+        run: python browser/desktop/build.py --target ${{ matrix.target }} --fetch
+      - name: Check output and collect build evidence
+        shell: bash
+        run: |
+          python scripts/inspect_desktop.py ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build-report-${{ matrix.target }}
+          path: build/*/report.txt
+          if-no-files-found: error
+          retention-days: 5

@@ -1,0 +1,23 @@
+# Android developer build
+
+The Android target uses native Java views and Android System WebView. The operating system supplies and updates the web engine. There is no Chromium checkout, CEF runtime or JavaScript-to-native interface in this target.
+
+## Build on macOS or Linux
+
+Install JDK 17, the Android SDK with platform 34 and Build Tools 33.0.1, Bash, zip and OpenSSL. Set `ANDROID_HOME` to the SDK root and make the JDK 17 tools available on PATH. These versions match the inspected developer build. The script uses SDK command-line tools directly and requires no Gradle dependency download.
+
+```sh
+bash android/check.sh
+bash android/build.sh
+```
+
+The second command produces `android/build/Reddy-Android-test.apk`. It signs with a fresh temporary development key, verifies the signature and checks alignment. The secret is discarded. Each build has a new identity and cannot update an earlier installation in place. Use an isolated test device or emulator. Removing an earlier test installation deletes its local data. No Play Store or stable signing configuration is included.
+
+## Try it with sample data
+
+1. Use Android 8.0 or newer with an up-to-date WebView. Start Reddy. The local clock and wallpaper should appear without an external request by the start screen.
+2. Type `example.org` and confirm the visible HTTPS origin. Tap the address to view its full URL. Use the star, open a second tab and visit Bookmarks. Test Back, Forward and Reload.
+3. Use the numbered button to select or close tabs. Up to twelve in-memory tabs share one website data store. The tiger returns the current tab to its start screen and discards that tab's navigation history.
+4. Choose **Clear site data** with disposable data only. Confirm that tabs close, bookmarks remain and session cookies disappear. Cookie and web-storage cleanup is asynchronous and needs device verification.
+
+Search terms go to DuckDuckGo on submission. Plain HTTP addresses entered into the bar are upgraded to HTTPS. The app requests only Internet permission. It disables cleartext traffic, mixed content, third-party cookies and local content/file access. No permission grant UI, private browsing, download manager or ad blocker is present. The UI, site behavior and privacy protections still require device testing. Do not enter sensitive information.

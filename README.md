@@ -1,0 +1,40 @@
+<p align="center"><img src="design/branding/01-crimson.svg" width="86" alt="Reddy tiger"></p>
+
+<h1 align="center">Reddy Browser</h1>
+<p align="center"><strong>Simple. Private. Yours.</strong></p>
+<p align="center">An open-source browser project for macOS, Windows and Android.</p>
+
+Reddy aims to make everyday browsing feel personal without requiring an account. The desktop experiment uses prebuilt Chromium Embedded Framework (CEF) binaries. Android uses the device's WebView. Both focus on familiar navigation, local preferences and a small set of controls.
+
+**Developer preview.** Use test data only. The desktop host still needs native build and launch verification. The Android build needs on-device testing. Ad blocking, private browsing and automatic security updates are unfinished. Please keep using a maintained browser for sensitive work.
+
+## Pick a starting point
+
+| Project | What you can work on | Instructions |
+| --- | --- | --- |
+| Android | HTTPS navigation, DuckDuckGo search, tabs, bookmarks and site-data controls | [Build a test APK](android/README.md) |
+| Desktop | C++ host, native Chromium controls, a local start page and platform builds | [Build with CEF](browser/README.md) |
+| Design preview | Custom tab layouts, Glass and opaque themes, Spaces and the privacy panel using local sample content | [Run the preview](#run-the-preview) |
+
+The desktop host currently uses CEF's own browser controls. The React preview explores future UI and cannot open real websites. Extension support is outside the first milestone.
+
+## Run the preview
+
+Use Node 22.16 or a compatible newer version and npm.
+
+```sh
+npm ci --ignore-scripts
+npm run verify
+```
+
+Open `dist/Reddy-Preview.html` locally or use `npm start` and visit [the loopback server](http://127.0.0.1:4177/). The second artifact, `dist/Reddy-Screen-Review.html`, has six static interface views. Compare tiger artwork in `design/branding/Review.html`.
+
+Select the Munnar sample, switch layouts using the sidebar button and try **Settings → Appearance**. The shield panel simulates protection preferences. It cannot filter requests.
+
+## Help build Reddy
+
+Read the [contribution guide](CONTRIBUTING.md) and [roadmap](ROADMAP.md). Good first contributions include testing the Android tab switcher with TalkBack, improving desktop keyboard focus in the preview and documenting the first CEF launch. Small, focused pull requests are welcome.
+
+[Project status](STATUS.md) · [Architecture](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) · [Security](SECURITY.md) · [Notices](THIRD_PARTY_NOTICES.md)
+
+Created by Gowtham Sree Charan Reddy. Original project code is available under the [MIT License](LICENSE). Third-party software and marks retain their own terms.
