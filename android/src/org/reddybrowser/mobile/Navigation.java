@@ -27,7 +27,8 @@ public final class Navigation {
     public enum Engine {
         DUCK("DuckDuckGo","https://duckduckgo.com/?q="),
         GOOGLE("Google","https://www.google.com/search?q="),
-        BING("Bing","https://www.bing.com/search?q=");
+        BING("Bing","https://www.bing.com/search?q="),
+        BRAVE("Brave","https://search.brave.com/search?q=");
 
         public final String label;
         private final String prefix;

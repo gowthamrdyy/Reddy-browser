@@ -24,6 +24,21 @@ jobs:
       - run: python3 -m unittest discover -s tests -v
       - run: c++ -std=c++17 -Wall -Wextra -Werror tests/file_url.cc -o "$RUNNER_TEMP/url-test" && "$RUNNER_TEMP/url-test"
       - run: bash android/check.sh
+      - name: Render the desktop start page in Chrome
+        run: |
+          python3 scripts/render_start.py
+          page="file://$PWD/build/Reddy-Desktop-Start.html"
+          google-chrome --headless --user-data-dir="$RUNNER_TEMP/reddy-start" --dump-dom "$page" > "$RUNNER_TEMP/start.html"
+          grep -Fq '>Enter to search with DuckDuckGo</div>' "$RUNNER_TEMP/start.html"
+          for size in 1440,900 420,760; do
+            google-chrome --headless --user-data-dir="$RUNNER_TEMP/reddy-start" --window-size="$size" --screenshot="$PWD/build/start-$size.png" "$page"
+          done
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: desktop-start-review
+          path: build/start-*.png
+          retention-days: 3
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'
         with:

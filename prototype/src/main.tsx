@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -149,13 +149,17 @@ export function App({
     update([...tabs, fresh]);
     activate(fresh.id);
   };
-  const close = (n: number) => {
+  const close = (n: number, keepOpen = false) => {
     const old = tabs.find((t) => t.id === n);
     if (!old) return;
     lastClosed.current = [old, ...lastClosed.current].slice(0, 12);
     const result = closeTab(tabs, id, n, serial.current++);
     update(result.tabs);
-    activate(result.active);
+    if (keepOpen) {
+      choose(result.active);
+      point(0);
+      input.current?.focus();
+    } else activate(result.active);
   };
   const restore = () => {
     const old = lastClosed.current.shift();
@@ -213,12 +217,35 @@ export function App({
     if (target) activate(target.id);
     else create("New Tab", found || name);
   };
+  const foundTabs = tabs.filter((t) =>
+    [page(t), address(page(t)), t.space].some((label) =>
+      label.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+  );
+  useLayoutEffect(() => {
+    if (menu === "tabs")
+      document
+        .querySelector(".overviewCard.pointed")
+        ?.scrollIntoView({ block: "nearest" });
+  }, [menu, cursor, query]);
+  const positions = useRef(new Map<number, { page: string; top: number }>());
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const pane = viewport.current?.querySelector<HTMLElement>(".scroll, .home");
+    const saved = positions.current.get(id);
+    if (pane && saved?.page === here) pane.scrollTop = saved.top;
+    return () => {
+      if (pane) positions.current.set(id, { page: here, top: pane.scrollTop });
+      if (positions.current.size > 80)
+        positions.current.delete(positions.current.keys().next().value!);
+    };
+  }, [id, here, refresh]);
   const common = { p, set, go, pop, notify };
   const appTheme = p.theme === "Glass" && p.opaque ? "Dark" : p.theme;
   const items: { name: string; info: string; run: () => void }[] = [];
   const add = (name: string, info: string, run: () => void) =>
     items.push({ name, info, run });
-  if (menu === "tabs" || menu === "commands" || p.suggest) {
+  if (menu === "commands" || p.suggest) {
     tabs.forEach((t) =>
       add(page(t), "Switch tab · " + t.space, () => activate(t.id)),
     );
@@ -252,7 +279,7 @@ export function App({
   if (menu !== "tabs" && query.trim())
     match.unshift({
       name: query,
-      info: "Preview locally",
+      info: p.engine + " · Offline preview",
       run: () => go(query),
     });
   function handle(e: KeyboardEvent) {
@@ -284,7 +311,14 @@ export function App({
       }
       return;
     }
-    if ((cmd && key === "k") || (alt && code === "KeyK")) pop("commands");
+    if ((alt && code === "KeyA") || (cmd && e.shiftKey && key === "a"))
+      pop("tabs");
+    else if (alt && code === "BracketLeft")
+      activate(
+        visible[(visible.indexOf(active) + visible.length - 1) % visible.length]
+          .id,
+      );
+    else if ((cmd && key === "k") || (alt && code === "KeyK")) pop("commands");
     else if ((cmd && key === "l") || key === "f6") pop("address");
     else if (cmd && e.shiftKey && key === "t") restore();
     else if ((cmd && key === "t") || (alt && code === "KeyT")) create();
@@ -320,8 +354,13 @@ export function App({
     </Button>
   );
   const findTabs = (
-    <Button label="Search tabs" onClick={() => pop("tabs")}>
-      <ChevronDown size={17} />
+    <Button
+      className="tabTrigger"
+      label="Search tabs"
+      onClick={() => pop("tabs")}
+    >
+      <Search size={15} />
+      {tabs.length}
     </Button>
   );
   const strip = (
@@ -587,7 +626,11 @@ export function App({
               : "No bookmarks"}
           </div>
         )}
-        <div className="view" key={id + "-" + here + "-" + refresh}>
+        <div
+          ref={viewport}
+          className="view"
+          key={id + "-" + here + "-" + refresh}
+        >
           {here === "New Tab" ? (
             <Home {...common} menu={menu} />
           ) : here === "Settings" ? (
@@ -628,6 +671,14 @@ export function App({
               <Plus size={17} />
               New Tab<kbd>{mod} T</kbd>
             </button>
+            <button onClick={() => pop("tabs")}>
+              <Search size={17} />
+              Search tabs<kbd>Alt A</kbd>
+            </button>
+            <button onClick={restore} disabled={!lastClosed.current.length}>
+              <RotateCw size={17} />
+              Reopen closed tab
+            </button>
             <button onClick={layout}>
               <PanelLeft size={17} />
               {p.side ? "Use horizontal tabs" : "Use vertical tabs"}
@@ -666,7 +717,109 @@ export function App({
           </div>
         )}
       </div>
-      {["tabs", "commands"].includes(menu) && suggestions(false)}
+      {menu === "tabs" && (
+        <section
+          className="float overview"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tab overview"
+        >
+          <header>
+            <h2>
+              Open tabs <span>{tabs.length}</span>
+            </h2>
+            <Button label="Close overview" onClick={() => pop("")}>
+              <X size={18} />
+            </Button>
+          </header>
+          <label className="tabFilter">
+            <Search size={18} />
+            <input
+              ref={input}
+              value={query}
+              aria-label="Search open tabs"
+              placeholder="Search by title, address or Space"
+              onChange={(e) => {
+                type(e.target.value);
+                point(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || !foundTabs.length) return;
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  activate(foundTabs[cursor]?.id ?? foundTabs[0].id);
+                }
+                if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+                  e.preventDefault();
+                  point(
+                    (cursor +
+                      (e.key === "ArrowDown" ? 1 : -1) +
+                      foundTabs.length) %
+                      foundTabs.length,
+                  );
+                }
+              }}
+            />
+            {query && (
+              <Button
+                label="Clear filter"
+                onClick={() => {
+                  type("");
+                  point(0);
+                  input.current?.focus();
+                }}
+              >
+                <X size={15} />
+              </Button>
+            )}
+          </label>
+          <div className="tabGrid">
+            {foundTabs.map((t, i) => (
+              <div
+                key={t.id}
+                className={
+                  "overviewCard" +
+                  (cursor === i ? " pointed" : "") +
+                  (id === t.id ? " live" : "")
+                }
+              >
+                <button
+                  className="jump"
+                  onClick={() => activate(t.id)}
+                  aria-pressed={id === t.id}
+                >
+                  <span className="cardHeader">
+                    <Mark name={page(t)} size={22} />
+                    {t.space}
+                  </span>
+                  <strong>{page(t)}</strong>
+                  <small>{address(page(t)) || "Start page"}</small>
+                  {id === t.id && <em>Current</em>}
+                </button>
+                <Button
+                  label={"Close tab " + page(t)}
+                  onClick={() => close(t.id, true)}
+                >
+                  <X size={16} />
+                </Button>
+              </div>
+            ))}
+            {!foundTabs.length && (
+              <p role="status">No matching tabs. Try another title or Space.</p>
+            )}
+          </div>
+          <footer>
+            <button disabled={!lastClosed.current.length} onClick={restore}>
+              <RotateCw size={15} /> Reopen last tab
+            </button>
+            <button className="primary" onClick={() => create()}>
+              <Plus size={16} /> New tab
+            </button>
+          </footer>
+        </section>
+      )}
+      {menu === "commands" && suggestions(false)}
+
       {["spaces", "shortcut", "bookmark"].includes(menu) && (
         <form
           className="float pop"

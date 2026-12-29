@@ -76,7 +76,7 @@ export function Home({ p, set, pop, go, menu }: { menu: string } & UI) {
             <ChevronDown size={13} />
           </Button>
           <button className="searchHit" onClick={() => pop("commands")}>
-            Search the web or enter a URL<kbd>{mod} K</kbd>
+            Search {p.engine} or enter a URL<kbd>{mod} K</kbd>
           </button>
           {menu === "engines" && (
             <div className="float engineMenu">

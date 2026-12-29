@@ -6,7 +6,7 @@ React and TypeScript render a local state model. esbuild produces one self-conta
 
 ## Current native architecture
 
-The C++ desktop host uses the precompiled standard CEF kit. An isolated build directory receives the Reddy entry point and script-free local start page. The platform bootstrap, Chromium runtime, window controls, renderer processes and shutdown flow come from CEF. The two initial SDK targets are macOS ARM64 and Windows x64. Review [build details](../browser/README.md) before fetching a kit.
+The C++ desktop host uses the precompiled standard CEF kit. An isolated build directory receives the Reddy entry point and local start page. A single hash-pinned script updates the clock and preferences without a native bridge. The platform bootstrap, Chromium runtime, window controls, renderer processes and shutdown flow come from CEF. The two initial SDK targets are macOS ARM64 and Windows x64. Review [build details](../browser/README.md) before fetching a kit.
 
 Android has an independent Java activity with native controls. Each active page uses the system WebView with JavaScript and DOM storage, without a JavaScript bridge. Tabs share cookies and site storage. Bookmarks are local preferences. The mobile product does not depend on CEF.
 

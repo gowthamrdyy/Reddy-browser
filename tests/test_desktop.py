@@ -1,5 +1,7 @@
 from pathlib import Path
 import tempfile
+import base64
+import hashlib
 import unittest
 import sys
 import xml.etree.ElementTree as ET
@@ -37,9 +39,9 @@ class OverlayTest(unittest.TestCase):
                 page = (sample / "ReddyStart.html").read_text(encoding="utf-8")
                 self.assertEqual(page, build.landing())
                 self.assertIn('action="https://duckduckgo.com/"',page)
-                for host in ("www.google.com","www.bing.com"):
-                    self.assertIn('formaction="https://' + host + '/search"',page)
-                self.assertIn('id="large"',page)
+                for host in ("www.google.com","www.bing.com","search.brave.com"):
+                    self.assertIn('"https://' + host + '/search"',page)
+                self.assertIn('id="size"',page)
                 self.assertEqual(page.count('name="q"'),1)
 
     def test_changed_host_stops_build(self):
@@ -47,14 +49,20 @@ class OverlayTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 build.configure_host(stub, False)
 
-    def test_start_page_has_no_script_or_subresource_requests(self):
+    def test_start_page_pins_only_local_controller_and_has_no_remote_subresources(self):
         html = build.landing()
-        self.assertNotIn("<script", html)
+        self.assertEqual(html.count("<script"), 1)
+        code = html.split("<script>")[1].split("</script>")[0]
+        digest = base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()
+        self.assertIn("script-src 'sha256-" + digest + "';",html)
+        self.assertNotRegex(html,r'(src="https?:|fetch\(|XMLHttpRequest|innerHTML|eval\()')
+        self.assertNotIn("@controller@",html)
+        self.assertIn("settings.background_color",build.configure_host("CefSettings settings;", True))
         self.assertNotIn("@wallpaper@", html)
         self.assertNotIn("@mark@", html)
         self.assertNotIn("@evening@", html)
         self.assertEqual(html.count("data:image/webp;base64,"),2)
-        self.assertEqual(html.count('name="wallpaper"'),3)
+        self.assertEqual(html.count('<input type="radio" name="wallpaper"'),3)
         self.assertIn("default-src 'none'", html)
         self.assertIn("form-action https://duckduckgo.com", html)
         self.assertIn("data:image/webp;base64,", html)

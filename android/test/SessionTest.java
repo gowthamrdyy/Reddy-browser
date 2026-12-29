@@ -16,6 +16,13 @@ public class SessionTest {
         assert Session.matches("My Article","https://example.org"," ARTICLE ");
         assert Session.matches("My Article","https://example.org","ExAmPlE");
         assert !Session.matches("My Article","https://example.org","missing");
+        for (int n=1; n<=Session.LIMIT; n++) {
+            for (int i=0; i<n; i++) {
+                int next = Session.neighbour(i,n,true);
+                assert Session.neighbour(next,n,false) == i;
+                assert next == (i+1)%n;
+            }
+        }
         System.out.println("Session checks passed");
     }
 }

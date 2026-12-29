@@ -26,6 +26,7 @@ public class NavigationTest {
         same(Navigation.Engine.from("BING"),Navigation.Engine.BING);
         same(Navigation.resolve("a+b & c",Navigation.Engine.GOOGLE),"https://www.google.com/search?q=a%2Bb+%26+c");
         same(Navigation.resolve("sample query",Navigation.Engine.BING),"https://www.bing.com/search?q=sample+query");
+        same(Navigation.resolve("hello world", Navigation.Engine.BRAVE),"https://search.brave.com/search?q=hello+world");
         for (Navigation.Engine engine : Navigation.Engine.values()) {
             same(Navigation.resolve("example.org",engine),"https://example.org");
             same(Navigation.resolve("javascript:test",engine),null);

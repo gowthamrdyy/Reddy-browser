@@ -18,9 +18,9 @@ The second command produces `android/build/Reddy-Android-test.apk`. It signs wit
 1. Use Android 8.0 or newer with an up-to-date WebView. Start Reddy. The local clock and wallpaper should appear without an external request by the start screen.
 2. Type `example.org` and confirm the visible HTTPS origin. Tap the address to view its full URL. Use the star, open a second tab and visit Bookmarks. Test Back, Forward and Reload.
 3. Use the numbered button to select or close tabs. Up to twelve in-memory tabs share one website data store. The tiger returns the current tab to its start screen and discards that tab's navigation history.
-4. Choose **Clear site data** with disposable data only. Confirm that tabs close, bookmarks remain and session cookies disappear. Cookie and web-storage cleanup is asynchronous and needs device verification.
+4. Choose **Settings → Clear site data** with disposable data only. Confirm that tabs close, bookmarks remain and session cookies disappear. Cookie and web-storage cleanup is asynchronous and needs device verification.
 
-Under Browser menu → Settings, choose DuckDuckGo (default), Google or Bing and adjust website text from 80% to 200%. These preferences persist across launches. Plain HTTP addresses entered into the bar are upgraded to HTTPS. The app requests only Internet permission. It disables cleartext traffic, mixed content, third-party cookies and local content/file access. No permission grant UI, private browsing or ad blocker is present. The UI, site behavior and privacy protections still require device testing. Do not enter sensitive information.
+Under Browser menu → Settings, choose DuckDuckGo (default), Google, Bing or Brave Search and adjust website text from 80% to 200%. These preferences persist across launches. Plain HTTP addresses entered into the bar are upgraded to HTTPS. The app requests only Internet permission. It disables cleartext traffic, mixed content, third-party cookies and local content/file access. No permission grant UI, private browsing or ad blocker is present. The UI, site behavior and privacy protections still require device testing. Do not enter sensitive information.
 
 ## Alpha 2 and 3 checks
 
@@ -32,6 +32,10 @@ Under Browser menu → Settings, choose DuckDuckGo (default), Google or Bing and
 
 The **Android emulator** workflow builds a fresh APK and launches it on an Android 14 virtual device. The test exercises the tab switcher, loads the public example.org page over HTTPS, saves a bookmark and reopens it. It requires network access. To repeat on a clean emulator with the APK already installed, set `ANDROID_SERIAL` to its emulator ID and run `python3 scripts/android_smoke.py` with ADB on PATH. Do not use a personal profile.
 
-## Alpha 5 checks
+## 0.4.0 Alpha 1 checks
+
+Tap the engine name below home search and select Google. Check the next search and restart. Swipe left and right across the tab count to cycle through pages. Long press to reopen the last closed page. Check that switching never shows an old page under a new address. Repeat at 200% font size, with TalkBack, with a keyboard open, on slow pages, and with twelve tabs. Check memory use, video pause and renderer recovery. The switcher uses labels without page screenshots.
+
+## 0.3.0 Alpha 5 checks
 
 Choose Munnar, Twilight or Solid under Settings → Background, then restart to confirm the selection. Open a page in the first tab and a new tab in the second. Filter by page title or domain and close the first tab from its row. Confirm the second tab remains selected and the first page can be reopened. With restoration enabled, check that closing a background tab also updates the saved list.

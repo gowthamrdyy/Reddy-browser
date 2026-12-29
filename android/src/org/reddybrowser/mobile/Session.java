@@ -9,6 +9,11 @@ public final class Session {
     public final List<String> urls = new ArrayList<>();
     public int selected;
 
+    public static int neighbour(int current, int count, boolean forward) {
+        if (count < 1 || current < 0 || current >= count) throw new IllegalArgumentException();
+        return (current + count + (forward ? 1 : -1)) % count;
+    }
+
     public static boolean matches(String title, String origin, String input) {
         String needle = input.trim().toLowerCase(java.util.Locale.ROOT);
         return title.toLowerCase(java.util.Locale.ROOT).contains(needle)

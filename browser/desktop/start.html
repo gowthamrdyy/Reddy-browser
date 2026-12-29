@@ -1,56 +1,89 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-wall="Munnar">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action https://duckduckgo.com https://www.google.com https://www.bing.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-@digest@'; base-uri 'none'; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com">
 <meta name="referrer" content="no-referrer">
-<title>Reddy • Start</title>
+<title>Reddy · Start</title>
 <style>
-  *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;background:#151518;color:white;font:100%/1.5 system-ui;display:flex;flex-direction:column}
-  body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#080a1d4d,#08091fba),url('@wallpaper@') center/cover}
-  body:has(#evening:checked)::before{background-image:linear-gradient(#100b2040,#0d071bc9),url('@evening@')}
-  body:has(#plain:checked)::before{background:#151518}
-  main{text-align:center;width:min(92vw,42em);padding:3em 0;margin:auto}
-  img{width:4.25em}
-  h1{font-size:3.5em;letter-spacing:-.06em;font-weight:560;margin:0 auto .45em}
-  form,fieldset{display:flex;align-items:center;justify-content:center;gap:.5em;flex-wrap:wrap;border:0}
-  form{background:#101222cf;border-radius:1.6em;padding:1em;border:1px solid #ffffff42;backdrop-filter:blur(20px)}
-  input[type=search],button,label{font:inherit;color:inherit;border:0;border-radius:2em;padding:.72em 1em}
-  input[type=search]{width:100%;background:#fff1;margin-bottom:.45em}
-  input::placeholder{color:#eeedf6}
-  button,label{background:#fff1;cursor:pointer}
-  button:first-of-type,button:hover,label:has(:checked){background:#ffb78c;color:#261507}
-  :focus-visible{outline:3px solid white;outline-offset:3px}
-  fieldset{margin:0;padding:.4em}
-  label{font-size:.875em;padding:.5em .9em}
-  input[type=radio]{margin:0 .35em 0 0;accent-color:#231912}
-  body:has(#large:checked) main{font-size:125%}
-  footer{text-align:center;padding:1em;background:#0c0b1299;font-size:.875rem}
-  @media(max-width:480px){button{width:100%}h1{font-size:2.3em}}
-  @media(forced-colors:active){input,button,label{border:1px solid ButtonText}}
+*{box-sizing:border-box}
+:root{--day:url('@wallpaper@');--night:url('@evening@');--wall:var(--day);--line:#ffffff38;--accent:#ffc79e;color-scheme:dark}
+[data-wall=Twilight]{--wall:var(--night)}
+[data-wall=Solid]{--wall:linear-gradient(145deg,#55637f,#222944 65%,#4f364b)}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:#455674;color:white;font:16px/1.45 system-ui}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#14224459,#12173025 22%,#16193477 75%,#12172cc9),var(--wall) center/cover}
+header,footer,form,.brand,.tools,label,.choices{display:flex;align-items:center;gap:10px}
+header,footer{justify-content:space-between;padding:clamp(16px,3vw,42px)}
+.brand{font-size:23px;letter-spacing:-.06em;font-weight:670}
+.brand img{width:34px}
+button,select,input{font:inherit;color:inherit;border:0;background:transparent}
+button,select,label{cursor:pointer}
+button,select{padding:11px 17px;border-radius:30px}
+button:hover,select:hover{background:#ffffff24}
+:focus-visible,label:has(:focus-visible){outline:3px solid var(--accent);outline-offset:3px}
+.glass{background:#1e284b80;border:1px solid var(--line);backdrop-filter:blur(30px) saturate(1.3);box-shadow:inset 0 1px #ffffff16,0 18px 48px #101b351f}
+main{text-align:center;width:min(92vw,710px);margin:auto;padding:3vh 0 10vh}
+.large main{font-size:1.25rem}
+#clock{display:block;font-size:clamp(4.4em,11vw,7.8em);line-height:1;font-weight:330;letter-spacing:-.07em;font-variant-numeric:tabular-nums;text-shadow:0 3px 32px #12173333}
+#date{margin:10px 0 36px;font-size:1.12em;letter-spacing:-.02em}
+form{border-radius:26px;padding:9px;gap:7px}
+form:focus-within{border-color:#ffffffa1;background:#263455bb}
+select{max-width:37%;font-size:.92em;background:#ffffff17;padding-inline:13px}
+option{background:#26304a}
+input[type=search]{min-width:0;flex:1;padding:10px;outline:0}
+input::placeholder{color:#f0f4ffbf}
+button[type=submit]{background:#fff9f4;color:#26304a;width:48px;height:48px;display:grid;place-items:center;padding:0}
+button[type=submit]:hover{background:var(--accent)}
+svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#hint{font-size:.86em;color:#ffffffdf;margin-top:16px}
+footer{font-size:13px;gap:16px;flex-wrap:wrap}
+.tools{border-radius:32px;font-size:14px;gap:0}
+.tools button{display:flex;align-items:center;gap:8px}
+.tools button[aria-pressed=true]{color:var(--accent)}
+dialog{width:min(385px,92vw);margin:0;inset:80px 3vw auto auto;padding:22px;border:1px solid #fff3;background:#f8f8fc;color:#202437;border-radius:25px;box-shadow:0 18px 74px #0b132a45}
+dialog::backdrop{background:#1e2b421f}
+h2{font-size:21px;margin:0;letter-spacing:-.04em}
+dialog header{padding:0 0 18px}dialog button{padding:8px;display:flex}dialog button:hover{background:#e6e7ed}
+.choices label{position:relative;flex:1;flex-direction:column;font-size:13px;border-radius:12px}
+.choices input{position:absolute;opacity:0}
+.choices i{width:100%;height:72px;border-radius:12px;background:var(--day) center/cover}
+.choices label:nth-child(2) i{background-image:var(--night)}
+.choices label:last-child i{background:#465575}
+.choices label:has(:checked) i{outline:3px solid #ae3350;outline-offset:2px}
+dialog p{font-size:13px;color:#535d70;margin-bottom:0}
+@media(max-width:560px){.brand{font-size:19px}.brand img{width:26px}.tools button{padding:9px 11px}.tools span{display:none}form{flex-wrap:wrap}input[type=search]{flex-basis:calc(100% - 62px)}select{flex-basis:100%;max-width:none}main{padding:32px 0}footer{justify-content:center}}
+@media(forced-colors:active){button,select,input,label{border:1px solid ButtonText}.choices input{opacity:1;position:static}}
 </style>
+</head>
+<body>
+<header>
+<div class="brand"><img alt="" src="@mark@">Reddy</div>
+<div class="glass tools">
+<button id="size" aria-label="Large start page text" aria-pressed="false">Aa</button>
+<button id="custom" aria-label="Customize start page" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 7h9m4 0h5M3 17h4m4 0h10M14 4v6M9 14v6"/></svg><span>Customize</span></button>
+</div>
+</header>
 <main>
-  <img src="@mark@" alt="">
-  <h1>Reddy</h1>
-  <form method="get" action="https://duckduckgo.com/" autocomplete="off" role="search">
-    <input autofocus name="q" type="search" placeholder="Enter a search" aria-label="Search terms" aria-describedby="hint" required maxlength="1024">
-    <button type="submit">DuckDuckGo</button>
-    <button type="submit" formaction="https://www.google.com/search">Google</button>
-    <button type="submit" formaction="https://www.bing.com/search">Bing</button>
-  </form>
-  <p id="hint">Choose a search engine or press Enter for DuckDuckGo.</p>
+<time id="clock"></time><div id="date"></div>
+<form class="glass" role="search" method="get" action="https://duckduckgo.com/" autocomplete="off">
+<select id="engine" aria-label="Search engine">
+<option selected>DuckDuckGo</option><option>Google</option><option>Bing</option><option>Brave</option>
+</select>
+<input autofocus type="search" name="q" aria-label="Search terms" placeholder="Search the web" required maxlength="2048">
+<button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+</form>
+<div id="hint" role="status"></div>
 </main>
-<footer>
-  <fieldset aria-label="Start page wallpaper">
-    <label><input type="radio" name="wallpaper" checked>Munnar</label>
-    <label><input type="radio" name="wallpaper" id="evening">Twilight</label>
-    <label><input type="radio" name="wallpaper" id="plain">Solid</label>
-  </fieldset>
-  <fieldset aria-label="Start page text size">
-    <label><input type="radio" name="size" checked>Standard text</label>
-    <label><input type="radio" name="size" id="large">Large text</label>
-  </fieldset>
-  Development build · Use sample data only
-</footer>
-</html>
+<footer><span>Development build · Use sample data only</span><span id="wall"></span></footer>
+<dialog aria-labelledby="title">
+<header><h2 id="title">Start page</h2><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header>
+<div class="choices">
+<label><input type="radio" name="wallpaper" value="Munnar" checked><i></i>Munnar</label>
+<label><input type="radio" name="wallpaper" value="Twilight"><i></i>Twilight</label>
+<label><input type="radio" name="wallpaper" value="Solid"><i></i>Solid</label>
+</div>
+<p>The engine picker changes searches on this page. The browser address bar has its own settings.</p>
+</dialog>
+<script>@controller@</script>
+</body></html>

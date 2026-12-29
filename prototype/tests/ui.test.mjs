@@ -81,3 +81,18 @@ test("offline bundle has a matching CSP script hash and no remote subresources",
     /<(?:iframe|link|script|img)\b[^>]*\b(?:src|href)="https?:/i,
   );
 });
+test("tab overview offers keyboard filtering, direct close and restore", () => {
+  const html = render({ opened: "tabs" });
+  assert.match(html, /aria-label="Tab overview"/);
+  assert.match(html, /aria-label="Search open tabs"/);
+  assert.equal((html.match(/aria-label="Close tab /g) || []).length, 3);
+  assert.match(html, /Reopen last tab/);
+  assert.match(html, /Current/);
+});
+test("available search engines appear in the picker and home prompt", () => {
+  for (const engine of ["Google", "DuckDuckGo", "Bing", "Brave"]) {
+    const html = render({ opened: "engines" }, { engine });
+    assert.ok(html.includes("Search " + engine + " or enter a URL"));
+    assert.ok(html.includes(">" + engine + "<"));
+  }
+});

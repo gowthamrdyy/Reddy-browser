@@ -1,6 +1,8 @@
-# Status · 0.3.0-alpha.5
+# Status · 0.4.0-alpha.1
 
-Local Android builds through alpha 5 use disposable signing keys. Alpha 5 passed 45 navigation checks, session and download tests, 15 preview tests, 5 Python tests and 12 C++ URL and profile path checks. macOS and Windows host changes have only been checked with fixtures locally. Native builds require the desktop workflow. Navigation, session and download policy checks run on the JVM. Device tests for restart, cleanup and downloads are pending. Desktop source changed since the last build. Public links still point to alpha 1.
+The local Android test APK passed signing and alignment checks. JVM checks include 49 navigation cases plus session, tab cycling and download checks. The React preview and desktop controller passed 19 Node tests. The host fixtures, site and manifest passed five Python tests. Twelve C++ URL and profile checks passed.
+
+Pending: native macOS and Windows compilation and launch, Android device testing, visual checks of tab transitions, memory pressure and keyboard accessibility. Custom desktop tab cards remain an offline study. Public download links still target 0.3.0-alpha.1. Android test builds use disposable signing keys.
 
 ## Previous evidence · 0.3.0-alpha.1
 

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4.0-alpha.1 · Local development
+
+- Android keeps open WebViews attached, pauses and hides inactive pages and shows tab origins and close actions in a light switcher. Swipe the count for adjacent tabs. Settings and browser tools use grouped panels.
+- Android and desktop start pages offer Google, DuckDuckGo, Bing and Brave Search. Desktop preferences use local storage when available. The desktop host uses a light background before page paint.
+- Offline UI study only: Alt+A opens a searchable card overview. Use arrows and Enter to switch, close individual tabs or reopen the last tab. Alt+[ and Alt+] cycle through the current Space.
+
 ## 0.3.0-alpha.5 · Local development
 
 - Android, macOS and Windows start pages offer Munnar, Twilight and Solid. Android remembers the selection.

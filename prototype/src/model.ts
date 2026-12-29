@@ -1,7 +1,7 @@
 export const themes = ["System", "Light", "Dark", "Midnight", "Glass"];
 export const accents = ["#b42342", "#3768ce", "#7054c5", "#187761", "#a86217"];
 export const wallpapers = ["Twilight", "Munnar", "Ocean", "Graphite"];
-export const engines = ["Google", "DuckDuckGo", "Bing"];
+export const engines = ["Google", "DuckDuckGo", "Bing", "Brave"];
 export const levels = ["Standard", "Strict", "Custom", "Disabled"];
 export const stations = [
   "New Tab",
@@ -116,6 +116,7 @@ export function load(): Prefs {
       !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(opts.custom)
     )
       opts.custom = "";
+    if (!engines.includes(opts.engine)) opts.engine = defaults.engine;
     return opts;
   } catch {
     return { ...defaults };

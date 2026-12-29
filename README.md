@@ -14,7 +14,7 @@ Reddy aims to make everyday browsing feel personal without requiring an account.
 
 | Project | What you can work on | Instructions |
 | --- | --- | --- |
-| Android | HTTPS navigation, DuckDuckGo search, tabs, bookmarks and site-data controls | [Build a test APK](android/README.md) |
+| Android | HTTPS navigation, four search engines, tabs, bookmarks and site-data controls | [Build a test APK](android/README.md) |
 | Desktop | C++ host, native Chromium controls, a local start page and platform builds | [Build with CEF](browser/README.md) |
 | Design preview | Custom tab layouts, Glass and opaque themes, Spaces and the privacy panel using local sample content | [Run the preview](#run-the-preview) |
 

@@ -49,7 +49,9 @@ def landing():
     ]:
         encoded = base64.b64encode((ROOT / file).read_bytes()).decode('ascii')
         html = html.replace('@' + key + '@', 'data:image/' + mime + ';base64,' + encoded)
-    return html
+    controller = (HERE / "start.js").read_text(encoding="utf-8")
+    digest = base64.b64encode(hashlib.sha256(controller.encode("utf-8")).digest()).decode("ascii")
+    return html.replace("@digest@", digest).replace("@controller@", controller)
 
 
 def configure_host(src, mac):
@@ -81,6 +83,7 @@ def configure_host(src, mac):
     setting = (declaration + profile + '''
   CefString(&settings.root_cache_path) = profile_root;
   CefString(&settings.cache_path) = profile_root;
+  settings.background_color = CefColorSetARGB(255, 246, 247, 250);
   settings.command_line_args_disabled = true;
   settings.log_severity = LOGSEVERITY_DISABLE;
 ''')

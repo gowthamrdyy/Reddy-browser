@@ -1,6 +1,6 @@
 # Roadmap
 
-## Now · 0.3 developer builds
+## Now · 0.4 developer builds
 
 - Keep the pinned CEF builds working on Apple Silicon and Windows x64. Run the first-launch checklist, check helper processes, confirm the sandbox and verify isolated profile paths.
 - Exercise Android 8+ on real devices or emulators. Start with HTTPS redirects, history navigation, keyboard focus, tab closure, cookie cleanup, downloads and certificate errors. Verify no page is trusted as native UI.
