@@ -38,6 +38,57 @@
     Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : 0;
   dim.value = limit(saved?.dim, 55);
   blur.value = limit(saved?.blur, 10);
+  const field = one("input[type=search]");
+  const form = one("form");
+  const hint = one("#hint");
+  const shortcuts = new Map([
+    ["!g", "Google"],
+    ["!d", "DuckDuckGo"],
+    ["!b", "Bing"],
+    ["!br", "Brave"],
+  ]);
+  const buttons = [...document.querySelectorAll("#engines button")];
+  function preview() {
+    const raw = field.value.trimStart();
+    const key = raw.split(/ +/, 1)[0].toLowerCase();
+    const once = shortcuts.get(key);
+    const provider =
+      once || (providers.has(engine.value) ? engine.value : "DuckDuckGo");
+    const query = once ? raw.slice(key.length).trim() : raw.trim();
+    form.action = providers.get(provider);
+    const choosing =
+      raw.startsWith("!") &&
+      !raw.includes(" ") &&
+      [...shortcuts.keys()].some((k) => k.startsWith(key));
+    one("#engines").hidden = !choosing;
+    for (const button of buttons)
+      button.hidden = !button.dataset.key.startsWith(key);
+    hint.className = once || choosing ? "once" : "";
+    hint.textContent = once
+      ? (query ? "Search once with " : "Add search terms for ") + provider
+      : choosing
+        ? "Choose an engine for this search"
+        : "Enter to search with " + provider;
+    return { query, choosing };
+  }
+  for (const button of buttons)
+    button.onclick = () => {
+      field.value = button.dataset.key + " ";
+      preview();
+      field.focus();
+    };
+  field.oninput = preview;
+  form.onsubmit = (event) => {
+    const { query, choosing } = preview();
+    if (!query || choosing) {
+      event.preventDefault();
+      field.focus();
+    }
+  };
+  form.onformdata = (event) => {
+    const { query } = preview();
+    event.formData.set("q", query);
+  };
   function paint() {
     const root = document.documentElement.style;
     root.setProperty("--light", String(1 - Number(dim.value) / 100));
@@ -60,10 +111,8 @@
     document.body.classList.toggle("large", large);
     one("#wall").textContent = wall;
     size.setAttribute("aria-pressed", String(large));
-    one("form").action = providers.get(name);
+    preview();
     one("input[type=search]").placeholder = "Search " + name;
-    one("#hint").className = "";
-    one("#hint").textContent = "Enter to search with " + name;
     if (save) {
       try {
         localStorage.setItem(

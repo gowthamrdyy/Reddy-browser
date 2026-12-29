@@ -1,3 +1,9 @@
+## Reddy Browser 0.5.0 · Alpha 2
+
+Type `!` in the Android address bar or desktop start page to choose a provider for one search. Use `!g` for Google, `!d` for DuckDuckGo, `!b` for Bing or `!br` for Brave, followed by a space and your query. The default provider stays unchanged.
+
+Android shows up to five local bookmark and history matches after two characters. Tap a result to open it or use the arrow to edit its address. Addresses with queries or fragments are excluded. Turn this feature off in Settings → Local suggestions. No suggestion requests are sent to search providers. Desktop history and bookmarks remain in the native CEF address bar.
+
 ## Reddy Browser 0.5.0 · Alpha 1
 
 Android adds a high-contrast new tab button, an active tab highlight and short incoming tab motion. History, bookmarks and downloads are one tap away in the menu.

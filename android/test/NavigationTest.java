@@ -32,6 +32,22 @@ public class NavigationTest {
             same(Navigation.resolve("javascript:test",engine),null);
             same(Navigation.resolve("అ".repeat(1024),engine),null);
         }
+        same(Navigation.resolve("!G example.org"),"https://www.google.com/search?q=example.org");
+        same(Navigation.resolve("!br a&b"),"https://search.brave.com/search?q=a%26b");
+        same(Navigation.resolve("!b test"),"https://www.bing.com/search?q=test");
+        same(Navigation.resolve("!d test", Navigation.Engine.GOOGLE),"https://duckduckgo.com/?q=test");
+        same(Navigation.resolve("!g "),null);
+        var bookmarks = java.util.Set.of("https://example.org/", "https://site.org/example");
+        var history = java.util.List.of("https://example.org/", "https://example.com/",
+            "https://example.org/?secret", "https://example.org/#secret", "file:///example");
+        same(Navigation.suggestions("EXAM",bookmarks,history),java.util.List.of(
+            "https://example.org/","https://example.com/","https://site.org/example"));
+        same(Navigation.suggestions("e",bookmarks,history).size(),0);
+        same(Navigation.suggestions("!g exam",bookmarks,history).size(),0);
+        same(Navigation.suggestions("https://exam",bookmarks,history).size(),3);
+        same(Navigation.suggestions("example",java.util.Set.of(),java.util.List.of(
+            "https://example.org/1","https://example.org/2","https://example.org/3",
+            "https://example.org/4","https://example.org/5","https://example.org/6")).size(),5);
         System.out.println("Navigation checks passed: " + passed);
     }
 }

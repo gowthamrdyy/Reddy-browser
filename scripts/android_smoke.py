@@ -164,7 +164,14 @@ def main():
     adb("shell", "input", "text", "example")
     tap("Close tab 1")
     find("No matching tabs")
-    print("Navigation, settings, recovery and filtered tab close passed.")
+    tap("Dismiss Tabs")
+    tap("Search DuckDuckGo")
+    find("Address and search", focused=True)
+    adb("shell", "input", "text", "exam")
+    tap("Bookmark · example.org/")
+    find("Example Domain", timeout=60)
+    find("Remove bookmark")
+    print("Navigation, settings, recovery, filtered tab close and bookmark autocomplete passed.")
 
 
 if __name__ == "__main__":

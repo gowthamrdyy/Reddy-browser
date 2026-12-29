@@ -27,7 +27,9 @@ public final class MainActivity extends Activity {
     private final ArrayList<Tab> tabs = new ArrayList<>();
     private final Set<String> saved = new HashSet<>();
     private LinearLayout root, addressRow;
-    private FrameLayout content;
+    private FrameLayout viewport, content;
+    private ScrollView matches;
+    private LinearLayout results;
     private EditText input;
     private TextView count, search, provider;
     private ProgressBar progress;
@@ -123,7 +125,11 @@ public final class MainActivity extends Activity {
             if (focus) {
                 input.setText(current.url);
                 input.selectAll();
-            } else displayOrigin();
+                matches.setVisibility(View.GONE);
+            } else {
+                matches.setVisibility(View.GONE);
+                displayOrigin();
+            }
         });
         input.setOnEditorActionListener((v,action,key) -> {
             if (action == EditorInfo.IME_ACTION_GO || (key != null &&
@@ -150,7 +156,23 @@ public final class MainActivity extends Activity {
         content.setBackgroundColor(PAPER);
         content.setFocusableInTouchMode(true);
         content.setSaveFromParentEnabled(false);
-        root.addView(content,new LinearLayout.LayoutParams(MATCH,0,1));
+        viewport = new FrameLayout(this);
+        viewport.addView(content,MATCH,MATCH);
+        matches = new ScrollView(this);
+        matches.setBackgroundColor(PAPER);
+        matches.setElevation(dp(6));
+        matches.setVisibility(View.GONE);
+        results = row(true);
+        matches.addView(results,MATCH,WRAP);
+        viewport.addView(matches,new FrameLayout.LayoutParams(MATCH,WRAP,Gravity.TOP));
+        root.addView(viewport,new LinearLayout.LayoutParams(MATCH,0,1));
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            public void onTextChanged(CharSequence s,int start,int before,int count) {}
+            public void afterTextChanged(android.text.Editable s) {
+                if (input.hasFocus() && current != null) suggest(s.toString());
+            }
+        });
         LinearLayout bar = row(false);
         back = icon(R.drawable.back,"Back",v -> goBack());
         forward = icon(R.drawable.forward,"Forward",v -> current.web.goForward());
@@ -460,6 +482,57 @@ public final class MainActivity extends Activity {
                     tip("Android could not start the download.");
                 }
             }).show();
+    }
+
+    private void suggestion(String label,int icon,String completion,Runnable action) {
+        TextView link = sheetText(label,15,TEXT);
+        link.setSingleLine();
+        link.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        link.setCompoundDrawablesWithIntrinsicBounds(icon,0,0,0);
+        link.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(RED));
+        link.setCompoundDrawablePadding(dp(12));
+        link.setPadding(dp(16),0,dp(16),0);
+        link.setBackgroundResource(android.R.drawable.list_selector_background);
+        link.setOnClickListener(v -> action.run());
+        LinearLayout line = row(false);
+        line.addView(link,new LinearLayout.LayoutParams(0,dp(50),1));
+        if (completion!=null) {
+            ImageButton fill = icon(R.drawable.forward,"Fill address "+completion,v -> {
+                input.setText(completion);
+                input.setSelection(input.length());
+                matches.setVisibility(View.GONE);
+            });
+            fill.setColorFilter(RED);
+            line.addView(fill,dp(48),dp(48));
+        }
+        results.addView(line,MATCH,WRAP);
+    }
+
+    private void suggest(String text) {
+        results.removeAllViews();
+        String value = text.trim();
+        if (value.startsWith("!")) {
+            for (Navigation.Engine e : Navigation.Engine.values()) {
+                if (!text.endsWith(" ") && e.shortcut.startsWith(value.toLowerCase(java.util.Locale.ROOT))) {
+                    suggestion(e.shortcut+"   "+e.label,R.drawable.search,null,() -> {
+                        input.setText(e.shortcut+" ");
+                        input.setSelection(input.length());
+                    });
+                }
+            }
+            Navigation.Engine once = Navigation.shortcut(value);
+            if (once!=null && value.length()>once.shortcut.length())
+                suggestion("Search "+once.label+" once",R.drawable.search,null,
+                    () -> navigate(Navigation.resolve(value,engine())));
+        } else if (preferences.getBoolean("suggest",true)) {
+            for (String url : Navigation.suggestions(value,saved,recent)) {
+                boolean bookmark = saved.contains(url);
+                suggestion((bookmark ? "Bookmark" : "History")+" · "+url.substring(8),
+                    bookmark ? R.drawable.star : R.drawable.history,url,() -> navigate(url));
+            }
+        }
+        matches.scrollTo(0,0);
+        matches.setVisibility(results.getChildCount()>0 ? View.VISIBLE : View.GONE);
     }
 
     private void navigate(String url) {
@@ -1220,9 +1293,11 @@ public final class MainActivity extends Activity {
     }
 
     private void placeAddress(boolean bottom) {
+        ((FrameLayout.LayoutParams)matches.getLayoutParams()).gravity = bottom ? Gravity.BOTTOM : Gravity.TOP;
+        matches.requestLayout();
         root.removeView(addressRow);
         root.removeView(progress);
-        int index = bottom ? root.indexOfChild(content)+1 : root.indexOfChild(strip)+1;
+        int index = bottom ? root.indexOfChild(viewport)+1 : root.indexOfChild(strip)+1;
         root.addView(bottom ? progress : addressRow,index);
         root.addView(bottom ? addressRow : progress,index+1);
     }
@@ -1243,6 +1318,12 @@ public final class MainActivity extends Activity {
             preferences.edit().putBoolean("strip",!visible).apply();
             renderStrip();
             tip(visible ? "Tab strip hidden" : "Tab strip appears with two or more tabs");
+        });
+        boolean suggest = preferences.getBoolean("suggest",true);
+        sheet.item("Local suggestions · " + (suggest ? "On" : "Off"),R.drawable.history,true,() -> {
+            preferences.edit().putBoolean("suggest",!suggest).apply();
+            matches.setVisibility(View.GONE);
+            tip(suggest ? "Bookmark and history suggestions off" : "Bookmark and history suggestions on");
         });
         sheet.group("PRIVACY & APP");
         sheet.item("Clear site data",R.drawable.clear,!clearing,this::clearSites);
@@ -1288,7 +1369,7 @@ public final class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.5.0 · Alpha 1")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.5.0 · Alpha 2")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. No ad blocker is included. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }

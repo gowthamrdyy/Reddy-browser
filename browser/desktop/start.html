@@ -94,7 +94,7 @@ form.glass:focus-within{box-shadow:0 0 0 3px var(--accent),0 16px 48px #0b123444
 input[type=search]{font-size:1.05em}
 #hint{text-shadow:0 1px 4px #0c142b}
 [data-layout="Minimal"] main{width:min(90vw,600px);padding:0}
-[data-layout="Minimal"] #hint:not(.warning){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+[data-layout="Minimal"] #hint:not(.warning):not(.once){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 @media(min-width:1050px){
   [data-layout="Split"]:not([data-clock="off"]) main{display:grid;grid-template-columns:4fr 6fr;align-items:center;gap:4vw;width:min(90vw,1240px);text-align:left}
   [data-layout="Split"] #clock{font-size:min(7.2vw,96px);line-height:1.05}
@@ -102,6 +102,11 @@ input[type=search]{font-size:1.05em}
   [data-layout="Split"] #hint{margin-left:12px}
 }
 @media(max-width:560px){form.glass select{max-width:100%;flex:1}}
+#engines{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px}
+#engines button{display:flex;align-items:center;gap:8px;border:1px solid #ffffff50;background:#141e34e6;padding:9px 12px;font-size:14px}
+#engines button:hover,#engines button:focus-visible{background:#35445f}
+#engines b{color:var(--accent);font-family:ui-monospace,monospace}
+#hint.once{display:inline-block;border-radius:12px;background:#141e34eb;padding:7px 14px;color:white}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -120,9 +125,15 @@ input[type=search]{font-size:1.05em}
 <select id="engine" aria-label="Search engine">
 <option selected>DuckDuckGo</option><option>Google</option><option>Bing</option><option>Brave</option>
 </select>
-<input autofocus type="search" name="q" aria-label="Search terms" placeholder="Search the web" required maxlength="2048">
+<input autofocus type="search" name="q" aria-label="Search terms" aria-describedby="hint" placeholder="Search the web" required maxlength="2048">
 <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
 </form>
+<div id="engines" role="group" aria-label="One-time search engines" hidden>
+<button type="button" data-key="!g"><b>!g</b>Google</button>
+<button type="button" data-key="!d"><b>!d</b>DuckDuckGo</button>
+<button type="button" data-key="!b"><b>!b</b>Bing</button>
+<button type="button" data-key="!br"><b>!br</b>Brave</button>
+</div>
 <div id="hint" role="status"></div>
 </div>
 </main>
@@ -141,6 +152,7 @@ input[type=search]{font-size:1.05em}
 <label class="pref">Dim wallpaper<input id="dim" type="range" min="0" max="55" value="0"></label>
 <label class="pref">Blur wallpaper<input id="blur" type="range" min="0" max="10" value="0"></label>
 <button id="reset">Reset appearance</button>
+<p>Type ! in search to choose an engine for one search.</p>
 <p>The engine picker changes searches on this page. The browser address bar has its own settings.</p>
 </dialog>
 <script>@controller@</script>

@@ -13,7 +13,8 @@ function launch(storage) {
     (nodes[key] ??= { value: "DuckDuckGo", focus() {}, setAttribute() {} });
   const document = {
     querySelector: one,
-    querySelectorAll: () => walls,
+    querySelectorAll: (selector) =>
+      selector === "#engines button" ? [] : walls,
     documentElement: { dataset: {}, style: { setProperty() {} } },
     body: { classList: { toggle() {} } },
   };
@@ -102,4 +103,44 @@ test("minimal layout preserves clock preferences across layout changes", () => {
   assert.equal(launch(storage)("#layout").value, "Split");
   page("#reset").onclick();
   assert.equal(launch(storage)("#layout").value, "Center");
+});
+
+test("engine shortcuts only change the submitted search", () => {
+  let data = "";
+  const page = launch({ getItem: () => data, setItem: (_, v) => (data = v) });
+  const field = page("input[type=search]");
+  const form = page("form");
+  for (const [prefix, target] of [
+    ["!g", "https://www.google.com/search"],
+    ["!br", "https://search.brave.com/search"],
+    ["!b", "https://www.bing.com/search"],
+    ["!D", "https://duckduckgo.com/"],
+  ]) {
+    field.value = prefix;
+    field.oninput();
+    assert.equal(page("#engines").hidden, false);
+    let blocked = false;
+    form.onsubmit({
+      preventDefault() {
+        blocked = true;
+      },
+    });
+    assert.equal(blocked, true);
+    field.value = prefix + "   video & audio";
+    form.onsubmit({
+      preventDefault() {
+        assert.fail();
+      },
+    });
+    assert.equal(form.action, target);
+    const values = new Map();
+    form.onformdata({ formData: values });
+    assert.equal(values.get("q"), "video & audio");
+    assert.equal(page("#engine").value, "DuckDuckGo");
+    assert.equal(data, "");
+  }
+  field.value = "!github cats";
+  field.oninput();
+  assert.equal(form.action, "https://duckduckgo.com/");
+  assert.equal(page("#engines").hidden, true);
 });
