@@ -20,6 +20,6 @@ The first window uses Chrome-style CEF UI for its address and navigation control
 
 ## Verification
 
-Run the manual **Desktop CEF build** workflow or use `python scripts/inspect_desktop.py <target>` after compiling. The workflow builds on macOS and Windows, checks expected files and uploads only a report. Review runtime licenses, signatures and sandbox behavior before distributing any binaries. Building against the live kit is still pending.
+Run the manual **Desktop CEF build** workflow or use `python scripts/inspect_desktop.py <target>` after compiling. The workflow builds on macOS and Windows, checks expected files and uploads only a report. Review runtime licenses, signatures and sandbox behavior before distributing any binaries. [Both hosted builds](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354261347) passed with CEF 158.0.6. Launch and sandbox behavior still need validation.
 
 The pin in `desktop/build.py` follows the [upstream example](https://github.com/chromiumembedded/cef-project/blob/master/CMakeLists.txt) inspected during development. Confirm the version is maintained and available for every target before testing with live sites. The upstream checksum checks for corruption. It is not an independent release signature. Before shipping, lock independently reviewed SHA-256 values per platform, include notices and test updates.

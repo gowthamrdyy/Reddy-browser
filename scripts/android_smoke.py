@@ -1,0 +1,62 @@
+"""Exercise the actual APK with Android's accessibility tree in a fresh emulator."""
+import os
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "org.reddybrowser.mobile"
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *map(str, args)], timeout=25, text=True)
+
+
+def find(label, timeout=40):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        xml = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+        if "<hierarchy" in xml and "</hierarchy>" in xml:
+            tree = ET.fromstring(xml[xml.index("<hierarchy"):xml.index("</hierarchy>") + len("</hierarchy>")])
+            for node in tree.iter("node"):
+                if node.get("package") != PACKAGE:
+                    continue
+                values = (node.get("text", ""), node.get("content-desc", ""))
+                if any(value.casefold() == label.casefold() for value in values):
+                    print("Found", label, flush=True)
+                    return node
+        time.sleep(0.5)
+    raise TimeoutError(f"Missing visible control or content: {label}")
+
+
+def tap(label):
+    node = find(label)
+    x, y, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
+    adb("shell", "input", "tap", (x + right) // 2, (y + bottom) // 2)
+
+
+def main():
+    if not os.environ.get("ANDROID_SERIAL", "").startswith("emulator-"):
+        raise SystemExit("Choose a fresh test emulator using ANDROID_SERIAL")
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+    find("Show tabs, 1 open")
+    tap("New tab")
+    tap("Show tabs, 2 open")
+    tap("Close current")
+    find("Show tabs, 1 open")
+    tap("Search DuckDuckGo")
+    adb("shell", "input", "text", "example.org")
+    adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+    find("https://example.org")
+    find("Example Domain", timeout=60)
+    tap("Add bookmark")
+    find("Remove bookmark")
+    tap("Show start page")
+    tap("Bookmarks")
+    tap("https://example.org/")
+    find("Example Domain")
+    print("Reddy started, opened and closed a tab, loaded HTTPS and reopened a bookmark.")
+
+
+if __name__ == "__main__":
+    main()

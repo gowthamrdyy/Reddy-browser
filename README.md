@@ -6,7 +6,7 @@
 
 Reddy aims to make everyday browsing feel personal without requiring an account. The desktop experiment uses prebuilt Chromium Embedded Framework (CEF) binaries. Android uses the device's WebView. Both focus on familiar navigation, local preferences and a small set of controls.
 
-**Developer preview.** Use test data only. The desktop host still needs native build and launch verification. The Android build needs on-device testing. Ad blocking, private browsing and automatic security updates are unfinished. Please keep using a maintained browser for sensitive work.
+**Developer preview.** Use test data only. [macOS and Windows builds](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354261347) and the [Android APK build](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354061981) passed. Desktop startup and Android behavior on physical devices still need testing. Ad blocking, private browsing and automatic security updates are unfinished. Please keep using a maintained browser for sensitive work.
 
 ## Pick a starting point
 

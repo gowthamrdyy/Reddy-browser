@@ -2,7 +2,7 @@
 
 ## Now · 0.2 developer builds
 
-- Reproduce native CEF builds on Apple Silicon and Windows x64 using the pinned standard SDK. Run the first-launch checklist, check helper processes, confirm the sandbox and verify isolated profile paths.
+- Keep the pinned CEF builds working on Apple Silicon and Windows x64. Run the first-launch checklist, check helper processes, confirm the sandbox and verify isolated profile paths.
 - Exercise Android 8+ on real devices or emulators. Start with HTTPS redirects, history navigation, keyboard focus, tab closure, cookie cleanup, downloads and certificate errors. Verify no page is trusted as native UI.
 - Keep the interface preview separate. Confirm layout, contrast and keyboard behavior in a desktop browser before transferring controls to production.
 - Welcome small public contributions through the issue forms and pull request template.
