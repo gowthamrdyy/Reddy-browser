@@ -1,6 +1,6 @@
 {
   "name": "reddy-browser",
-  "version": "0.1.0",
+  "version": "0.3.0-alpha.1",
   "private": true,
   "description": "Reddy Browser • offline interaction study",
   "scripts": {

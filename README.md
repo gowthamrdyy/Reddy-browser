@@ -8,6 +8,8 @@ Reddy aims to make everyday browsing feel personal without requiring an account.
 
 **Developer preview.** Use test data only. [macOS and Windows builds](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354261347) and the [Android APK build](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354061981) passed. Desktop startup and Android behavior on physical devices still need testing. Ad blocking, private browsing and automatic security updates are unfinished. Please keep using a maintained browser for sensitive work.
 
+[Download test builds](https://github.com/gowthamrdyy/Reddy-browser/releases) · [Read the alpha notes](RELEASE.md)
+
 ## Pick a starting point
 
 | Project | What you can work on | Instructions |

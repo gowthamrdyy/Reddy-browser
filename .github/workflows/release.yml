@@ -1,0 +1,41 @@
+name: Publish alpha
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: publish-alpha
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+  android:
+    uses: ./.github/workflows/android-device.yml
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [checks, desktop, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: packages
+      - name: Publish verified packages as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          grep -F "versionName=\"$version\"" android/AndroidManifest.xml
+          cd packages
+          mv Reddy-Android-test.apk Reddy-Android.apk
+          files=(Reddy-Android.apk Reddy-macosarm64.zip Reddy-windows64.zip Reddy-Preview.html)
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create "v$version" --target "$GITHUB_SHA" --prerelease --title "Reddy Browser $version" --notes-file ../RELEASE.md "${files[@]}" SHA256SUMS.txt

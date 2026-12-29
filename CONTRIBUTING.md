@@ -24,3 +24,7 @@ Pick one platform or the standalone interface study. You do not need to download
 - Add a Windows path fixture for the start page helper, including Unicode and spaces.
 
 Use the MIT license for original contributions. Keep license notices intact, identify third-party work and do not commit signing keys, SDKs, downloaded binaries or browser data. Be kind in review, focus on specific behavior and respect contributors' time. Report security concerns according to [SECURITY.md](SECURITY.md).
+
+## Cutting the next alpha
+
+On main, update package.json, package-lock.json, the Android version code and name, About text, RELEASE.md and CHANGELOG.md together. Use a new version such as 0.3.0-alpha.2. Run **Actions → Publish alpha → Run workflow** on main. Only the publish job has write permission. It waits for project checks, both desktop archives and the emulator test of the exact APK. Existing tags are never replaced. Check the published files and SHA256SUMS.txt before updating any download links.

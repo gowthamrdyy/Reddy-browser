@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.0-alpha.1
+
+- Added Find in page and Share page to Android.
+- Added a device test for navigation, tabs, bookmarks and the find dialog.
+- Added desktop archives, an Android APK, an offline UI study and checksums to the gated GitHub prerelease workflow.
+
 ## 0.2.0-dev
 
 - Adopted prebuilt CEF for macOS and Windows and added a separate Android System WebView application.
