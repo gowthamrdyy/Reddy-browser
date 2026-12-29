@@ -39,4 +39,4 @@ $env:REDDY_PROFILE = "work"
 try { Start-Process .\Reddy.exe -Wait } finally { Remove-Item Env:REDDY_PROFILE }
 ```
 
-Launch normally for the default profile. Both profiles persist and neither provides private browsing. Verify cookie and storage separation with a disposable local fixture before relying on it. Unknown profile names stop startup.
+Launch normally for Personal. Personal, Work and Study persist. Launch Reddy Private to request an in-memory CEF browser context. Private launch stops before showing a page if the global context has a persistent cache path. See [privacy controls](../docs/PRIVACY.md). Verify cookie and storage separation with a disposable local fixture before relying on it. Unknown profile names stop startup.

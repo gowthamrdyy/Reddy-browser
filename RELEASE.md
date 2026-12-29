@@ -1,3 +1,11 @@
+## Reddy Browser 0.6.0 · Alpha 1
+
+Use the shield on Android or the page context menu on desktop to review blocked ads and trackers. Host exceptions last for the session. Reddy uses 100 built-in rules and sends no filter lookups to a server.
+
+Private now supports first-party sign-ins, JavaScript and site storage. Android 9+ starts a fresh WebView directory for each private process. Use End Private or close the last tab. On desktop, launch Reddy Private and close every private window to exit. Check the native profile menu. Use test accounts only.
+
+Open Cloudflare WARP separately for device routing. Reddy does not enable a VPN or change DNS. Read [privacy and network details](docs/PRIVACY.md) in the repository before testing.
+
 ## Reddy Browser 0.5.0 · Alpha 4
 
 On Android 9+, open Profiles → Private for a restricted session that ends when the activity stops. Cookies, scripts, DOM storage, downloads and session restore are off. Some pages will not work. WebView may leave traces. This mode cannot hide traffic from websites or network operators.

@@ -12,9 +12,18 @@
     panel = one("dialog");
   const walls = [...document.querySelectorAll('input[name="wallpaper"]')];
   const key = "reddy.start.1";
+  const privateStart = globalThis.location?.hash === "#private";
+  if (privateStart) {
+    document.documentElement.dataset.private = "true";
+    one("#privateLabel").hidden = one("#privateNote").hidden = false;
+    document.title = "Reddy · Private";
+  }
+  const connection = one("#connection");
+  one("#connect").onclick = () => connection.showModal();
+  one("#closeConnect").onclick = () => connection.close();
   let saved = null;
   try {
-    saved = JSON.parse(localStorage.getItem(key));
+    if (!privateStart) saved = JSON.parse(localStorage.getItem(key));
   } catch {}
   if (providers.has(saved?.engine)) engine.value = saved.engine;
   const wallpaper = walls.find((el) => el.value === saved?.wall);
@@ -113,7 +122,7 @@
     size.setAttribute("aria-pressed", String(large));
     preview();
     one("input[type=search]").placeholder = "Search " + name;
-    if (save) {
+    if (save && !privateStart) {
       try {
         localStorage.setItem(
           key,

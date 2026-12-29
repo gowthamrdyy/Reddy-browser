@@ -1,10 +1,8 @@
-# Status · 0.5.0-alpha.4
+# Status · 0.6.0-alpha.1
 
-The local Android test APK passed signing and alignment checks. JVM checks include 59 navigation cases plus session metadata, tab ordering, bookmark folder, recent history and download checks. The React preview and desktop controller passed 23 Node tests. Ten Python tests passed, including simulated restart test sequencing and failure classification. Forty-five C++ URL, profile and command checks passed.
+Local developer checks passed for WebView APK building, alignment and signing, the separate test-only APK build, JVM logic including directory cleanup, 24 Node tests, 11 Python tests and 57 C++ assertions. The previous 0.5.0-alpha.4 emulator, project checks and desktop builds passed on a92e2ab.
 
-The previous 0.4.0-alpha.4 Android emulator run passed on commit 8b2b30e after waiting for input focus and exact address entry. Both desktop builds passed on 03ead9a. Alpha 3 adds profile smoke coverage. Verify cookies, local storage, service workers and desktop private session cleanup before relying on isolation. Android Personal, Work and Study profiles persist. Alpha 4 private session cleanup, device lock and desktop cookie scope require native verification.
-
-Pending: native macOS and Windows compilation and launch, Android device testing, visual checks of tab transitions, memory pressure and keyboard accessibility. Custom desktop tab cards remain an offline study. Public download links still target 0.3.0-alpha.1. Android test builds use disposable signing keys.
+Verify the current emulator and native CEF builds in Actions. Still pending are physical device and desktop runtime checks, private profile residue inspection across WebView versions, memory pressure and visual accessibility checks. Cloudflare handoff needs testing with and without the official app installed. No public release or stable signing keys.
 
 ## Previous evidence · 0.3.0-alpha.1
 

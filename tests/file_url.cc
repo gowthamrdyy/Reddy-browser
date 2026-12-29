@@ -1,6 +1,8 @@
 #include "../browser/desktop/tab_actions.h"
 #include "../browser/desktop/file_url.h"
 #include "../browser/desktop/profile.h"
+#include "../browser/desktop/protection.h"
+#include <fstream>
 #include <cassert>
 #include <iostream>
 int main() {
@@ -44,7 +46,7 @@ int main() {
   assert(reddy::MacProfile("/Users/test", "private") == "/Users/test/Library/Application Support/ReddyDev-Private");
   assert(reddy::WindowsProfile(L"C:\\Local", L"study") == L"C:\\Local\\ReddyDev-Study\\User Data");
   assert(reddy::WindowsProfile(L"C:\\Local", L"private") == L"C:\\Local\\ReddyDev-Private\\User Data");
-  assert(std::string(reddy::ProfileLabel("")) == "Private (experimental)");
+  assert(std::string(reddy::ProfileLabel("")) == "Private");
   assert(std::string(reddy::ProfileLabel("/home/ReddyDev-Private")) == "Persistent session");
   assert(std::string(reddy::ProfileLabel("C:\\Local\\ReddyDev-Study\\User Data")) == "Study");
   assert(std::string(reddy::ProfileLabel("/home/ReddyDev-Work")) == "Work");
@@ -56,5 +58,27 @@ int main() {
   assert(!reddy::CanClearHost(url,url,""));
   assert(!reddy::CanClearHost(url,url,"user@host"));
   assert(!reddy::CanClearHost("file:///a","file:///a","a"));
-  std::cout << "24 desktop action, 5 start URL and 16 profile checks passed\n";
+  std::ifstream source("android/res/raw/protection.txt");
+  reddy::Rules rules;
+  std::string kind, host;
+  while (source >> kind >> host)
+    rules[host] = kind == "ad" ? reddy::Category::ad : reddy::Category::tracker;
+  assert(rules.size() >= 90);
+  reddy::Protection filter(rules);
+  const std::string ad = "ads.doubleclick.net";
+  const std::string top = "news.example";
+  assert(!filter.Block(top,ad,true));
+  assert(!filter.Block(ad,ad,false));
+  assert(!filter.Block(top,"fakedoubleclick.net",false));
+  assert(!filter.Block(top,"doubleclick.net.example",false));
+  assert(filter.Block(top,ad,false));
+  assert(filter.Block(top,reddy::CanonicalHost("www.google-analytics.com."),false));
+  assert(filter.Block(top,"stats.g.doubleclick.net",false));
+  filter.Toggle(top);
+  assert(!filter.Block(top,ad,false));
+  assert(filter.Block("other.example",ad,false));
+  filter.Toggle(top);
+  assert(filter.Block(top,ad,false));
+  assert(filter.ads.load()==3 && filter.trackers.load()==2);
+  std::cout << "12 protection checks, 24 desktop action, 5 start URL and 16 profile checks passed\n";
 }

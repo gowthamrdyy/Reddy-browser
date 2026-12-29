@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 const controller = readFileSync("browser/desktop/start.js", "utf8");
-function launch(storage) {
+function launch(storage, hash = "") {
   const nodes = {};
   const walls = ["Munnar", "Twilight", "Solid"].map((value) => ({
     value,
@@ -21,6 +21,7 @@ function launch(storage) {
   vm.runInNewContext(controller, {
     document,
     localStorage: storage,
+    location: { hash },
     setInterval() {},
   });
   return one;
@@ -143,4 +144,35 @@ test("engine shortcuts only change the submitted search", () => {
   field.oninput();
   assert.equal(form.action, "https://duckduckgo.com/");
   assert.equal(page("#engines").hidden, true);
+});
+
+test("private start page avoids persistent preferences and exposes session guidance", () => {
+  let accessed = false;
+  const page = launch(
+    {
+      getItem() {
+        accessed = true;
+      },
+      setItem() {
+        accessed = true;
+      },
+    },
+    "#private",
+  );
+  page("#engine").value = "Google";
+  page("#engine").onchange();
+  assert.equal(page("form").action, "https://www.google.com/search");
+  assert.equal(page("#privateNote").hidden, false);
+  assert.equal(accessed, false);
+  let open = false;
+  page("#connection").showModal = () => {
+    open = true;
+  };
+  page("#connection").close = () => {
+    open = false;
+  };
+  page("#connect").onclick();
+  assert.equal(open, true);
+  page("#closeConnect").onclick();
+  assert.equal(open, false);
 });

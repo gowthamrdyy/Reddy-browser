@@ -28,6 +28,10 @@ class OverlayTest(unittest.TestCase):
                 self.assertIn("REDDY_PROFILE", text)
                 self.assertIn("MacProfile" if mac else "WindowsProfile", text)
                 self.assertTrue((sample / "profile.h").is_file())
+                self.assertTrue((sample / "protection.h").is_file())
+                self.assertEqual((sample / "protection.inc").read_text(), build.protection_rules())
+                self.assertIn("GetResourceRequestHandler", (sample / "simple_app.cc").read_text())
+                self.assertIn("requested_private && !context->GetCachePath().empty()", (sample / "simple_app.cc").read_text())
                 self.assertIn("profile_root.empty()",text)
                 self.assertIn("if (!private_session) {",text)
                 self.assertEqual(text.count("settings.cache_path"),1)
@@ -88,11 +92,18 @@ class OverlayTest(unittest.TestCase):
             if name=="Private":
                 self.assertEqual(a.get(attr+"excludeFromRecents"),"true")
 
+    def test_bundled_rules_and_network_handoff(self):
+        rules = build.protection_rules()
+        self.assertIn('{"doubleclick.net", reddy::Category::ad}',rules)
+        self.assertIn('{"google-analytics.com", reddy::Category::tracker}',rules)
+        self.assertEqual(len(rules.splitlines()),len((ROOT/"android/res/raw/protection.txt").read_text().splitlines()))
+        self.assertIn('href="https://one.one.one.one/"',build.landing())
+
     def test_android_manifest(self):
         tree = ET.parse(ROOT / 'android/AndroidManifest.xml')
         attr = '{http://schemas.android.com/apk/res/android}'
         self.assertEqual([p.get(attr+'name') for p in tree.findall('uses-permission')],
-                         ['android.permission.INTERNET'])
+                         ['android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'])
         for key in ('allowBackup', 'usesCleartextTraffic'):
             self.assertEqual(tree.find('application').get(attr+key), 'false')
         source = (ROOT / 'android/src/org/reddybrowser/mobile/MainActivity.java').read_text()

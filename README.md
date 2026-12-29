@@ -6,9 +6,15 @@
 
 Reddy aims to make everyday browsing feel personal without requiring an account. The desktop experiment uses prebuilt Chromium Embedded Framework (CEF) binaries. Android uses the device's WebView. Both focus on familiar navigation, local preferences and a small set of controls.
 
-**Developer preview.** Use test data only. [macOS and Windows builds](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354261347) and the [Android APK build](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354061981) passed. Desktop startup and Android behavior on physical devices still need testing. Ad blocking, private browsing and automatic security updates are unfinished. Please keep using a maintained browser for sensitive work.
+**Developer preview.** Use test data only. [macOS and Windows builds](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354261347) and the [Android APK build](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354061981) passed. Desktop startup and Android behavior on physical devices still need testing. Version 0.6 adds private sessions and local request filtering. Native privacy verification is ongoing and there are no automatic security updates. Please keep using a maintained browser for sensitive work.
 
 [Download test builds](https://github.com/gowthamrdyy/Reddy-browser/releases) · [Read the alpha notes](RELEASE.md)
+
+## Privacy and connection
+
+On Android, use the shield next to the address bar. On macOS and Windows, right-click a page and choose **Protection**. Filtering is on by default. View actual counts and pause filtering for a host if a site breaks.
+
+On Android 9+, open the browser menu, tap the profile name and choose **Private**. On desktop use **Reddy Private** from the extracted package. Read the [session boundaries, test steps and network options](docs/PRIVACY.md).
 
 ## Pick a starting point
 

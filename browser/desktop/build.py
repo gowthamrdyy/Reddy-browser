@@ -96,6 +96,21 @@ def configure_host(src, mac):
     return '#include "tests/cefsimple/profile.h"\n#include <cstdlib>\n#include <string>\n' + src.replace(declaration, setting)
 
 
+def protection_rules():
+    lines = (ROOT / "android/res/raw/protection.txt").read_text(encoding="ascii").splitlines()
+    hosts = {}
+    for line in lines:
+        if not re.fullmatch(r"(ad|tracker) [a-z0-9-]+(?:[.][a-z0-9-]+)+", line):
+            raise ValueError("Invalid filter rule")
+        kind, host = line.split()
+        if host in hosts:
+            raise ValueError("Duplicate filter rule")
+        hosts[host] = kind
+    if not hosts:
+        raise ValueError("Empty protection rules")
+    return "".join('    {"%s", reddy::Category::%s},\n' % (h, k) for h, k in hosts.items())
+
+
 def overlay(root, mac):
     sample = root / 'tests' / 'cefsimple'
     cmake = sample / 'CMakeLists.txt'
@@ -118,6 +133,8 @@ add_custom_command(TARGET Reddy POST_BUILD
     shutil.copyfile(HERE / 'reddy_app.cc', sample / 'simple_app.cc')
     shutil.copyfile(HERE / 'file_url.h', sample / 'file_url.h')
     shutil.copyfile(HERE / 'profile.h', sample / 'profile.h')
+    shutil.copyfile(HERE / 'protection.h', sample / 'protection.h')
+    (sample / 'protection.inc').write_text(protection_rules(), encoding='ascii')
     shutil.copyfile(HERE / 'tab_actions.h', sample / 'tab_actions.h')
     ext = '*.mm' if mac else '*_win.cc'
     entries = [p for p in sample.glob(ext) if 'CefSettings settings;' in p.read_text(encoding='utf-8')]

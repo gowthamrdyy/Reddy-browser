@@ -7,6 +7,10 @@
 #include "include/cef_cookie.h"
 #include "include/cef_parser.h"
 #include "include/cef_request_context.h"
+#include "include/cef_request_handler.h"
+#include "include/cef_resource_request_handler.h"
+#include "tests/cefsimple/protection.h"
+#include <cstdlib>
 #include "tests/cefsimple/profile.h"
 #include "include/cef_path_util.h"
 #include "include/wrapper/cef_helpers.h"
@@ -35,11 +39,56 @@ std::string CookieHost(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuPa
   return host;
 }
 
+constexpr int kProtection = kTabMenu + 66;
+constexpr int kStats = kTabMenu + 67;
+constexpr int kToggle = kTabMenu + 68;
 constexpr int kPage = kTabMenu + 62;
 static_assert(kTabMenu + reddy::command_count < kLibrary);
 
+std::string WebHost(const CefString& url) {
+  CefURLParts parts;
+  if (!CefParseURL(url, parts)) return {};
+  const auto scheme = CefString(&parts.scheme).ToString();
+  if (scheme != "http" && scheme != "https") return {};
+  return reddy::CanonicalHost(CefString(&parts.host).ToString());
+}
+
+class CancelLoad final : public CefResourceRequestHandler {
+ public:
+  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                   CefRefPtr<CefRequest>, CefRefPtr<CefCallback>) override {
+    return RV_CANCEL;
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(CancelLoad);
+};
+
+class FilterHandler final : public CefRequestHandler {
+ public:
+  FilterHandler() : protection(reddy::Rules{
+#include "tests/cefsimple/protection.inc"
+  }) {}
+
+  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
+      CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
+      bool, bool download, const CefString&, bool&) override {
+    if (download || !browser || request->GetResourceType() == RT_MAIN_FRAME) return nullptr;
+    const auto top = browser->GetMainFrame();
+    if (!top) return nullptr;
+    if (!protection.Block(WebHost(top->GetURL()), WebHost(request->GetURL()), false))
+      return nullptr;
+    return new CancelLoad();
+  }
+
+  reddy::Protection protection;
+ private:
+  IMPLEMENT_REFCOUNTING(FilterHandler);
+};
+
 class TabControls final : public CefContextMenuHandler, public CefKeyboardHandler {
  public:
+  explicit TabControls(CefRefPtr<FilterHandler> filter) : filter_(filter) {}
+
   void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                            CefRefPtr<CefContextMenuParams> params,
                            CefRefPtr<CefMenuModel> model) override {
@@ -53,6 +102,18 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
           reddy::ProfileLabel(context->GetCachePath().ToString());
       model->AddItem(kProfile, label);
       model->SetEnabled(kProfile, false);
+    }
+    auto panel = model->AddSubMenu(kProtection, "Protection");
+    if (panel) {
+      const auto& guard = filter_->protection;
+      panel->AddItem(kStats, "Session blocked: " + std::to_string(guard.ads.load()) +
+          " ads, " + std::to_string(guard.trackers.load()) + " trackers");
+      panel->SetEnabled(kStats, false);
+      const auto domain = WebHost(params->GetPageUrl());
+      if (!domain.empty()) {
+        const std::string verb = guard.Paused(domain) ? "Resume for " : "Pause for ";
+        panel->AddItem(kToggle, verb + domain);
+      }
     }
     const auto site = CookieHost(browser, params);
     if (context && !site.empty()) {
@@ -86,6 +147,12 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
   bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                             CefRefPtr<CefContextMenuParams> params, int id,
                             cef_event_flags_t) override {
+    if (id == kToggle) {
+      const auto main = browser->GetMainFrame();
+      const auto domain = WebHost(params->GetPageUrl());
+      if (main && domain == WebHost(main->GetURL())) filter_->protection.Toggle(domain);
+      return true;
+    }
     if (id == kClearHost) {
       auto context = browser->GetHost()->GetRequestContext();
       if (!context || CookieHost(browser, params).empty()) return true;
@@ -131,13 +198,15 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
     return true;
   }
 
+  CefRefPtr<FilterHandler> filter_;
   IMPLEMENT_REFCOUNTING(TabControls);
 };
 
 // Leave CEF's lifetime, permission handling, navigation and site identity UI intact.
 class ReddyClient final : public SimpleHandler {
  public:
-  ReddyClient() : SimpleHandler(false), controls_(new TabControls()) {}
+  ReddyClient() : SimpleHandler(false), filter_(new FilterHandler()), controls_(new TabControls(filter_)) {}
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return filter_; }
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override {
     return controls_;
   }
@@ -146,6 +215,7 @@ class ReddyClient final : public SimpleHandler {
   }
 
  private:
+  CefRefPtr<FilterHandler> filter_;
   CefRefPtr<TabControls> controls_;
 };
 }  // namespace
@@ -158,15 +228,26 @@ void SimpleApp::OnContextInitialized() {
 #if defined(OS_WIN)
   window.SetAsPopup(nullptr, "Reddy");
   constexpr bool mac = false;
+  wchar_t mode[16] = {};
+  const DWORD count = GetEnvironmentVariableW(L"REDDY_PROFILE", mode, 16);
+  const bool requested_private = count == 7 && std::wstring(mode, count) == L"private";
 #elif defined(OS_MAC)
   constexpr bool mac = true;
+  const char* mode = std::getenv("REDDY_PROFILE");
+  const bool requested_private = mode && std::string(mode) == "private";
 #else
 #error This desktop build supports macOS and Windows.
 #endif
   window.runtime_style = CEF_RUNTIME_STYLE_CHROME;
+  const auto context = CefRequestContext::GetGlobalContext();
+  if (!context || (requested_private && !context->GetCachePath().empty())) {
+    CefQuitMessageLoop();
+    return;
+  }
   CefString directory;
-  const std::string url = CefGetPath(PK_DIR_EXE, directory)
+  std::string url = CefGetPath(PK_DIR_EXE, directory)
       ? reddy::StartURL(directory.ToString(), mac) : "about:blank";
+  if (requested_private && url != "about:blank") url += "#private";
   // Use CEF's real address, certificate and tab controls for this first build.
   CefRefPtr<SimpleHandler> client(new ReddyClient());
   CefBrowserSettings options;

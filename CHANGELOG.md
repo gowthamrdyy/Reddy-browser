@@ -1,5 +1,12 @@
 # Changes
 
+## 0.6.0-alpha.1 · Development
+
+- Share bundled host rules across WebView and CEF. Count blocked subrequests and support session exceptions.
+- Isolate Android private session storage. Support JavaScript, first-party cookies, temporary site storage and optional background exit.
+- Check for a nonpersistent desktop private context before launch. Skip private start page preference writes.
+- Add an Android connection panel and user-initiated Cloudflare WARP handoffs on all three platforms.
+
 ## 0.5.0-alpha.4 · Development
 
 - Android adds optional device credential gates, experimental restricted private sessions and controls for visit history by HTTPS origin.

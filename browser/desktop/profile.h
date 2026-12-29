@@ -23,7 +23,7 @@ inline std::wstring WindowsProfile(const std::wstring& local, const std::wstring
 }
 // Use the actual CEF context, never page-provided text, for the menu label.
 inline const char* ProfileLabel(std::string path) {
-  if (path.empty()) return "Private (experimental)";
+  if (path.empty()) return "Private";
   for (char& ch : path) if (ch == '\\') ch = '/';
   const auto start = path.rfind("/ReddyDev");
   if (start == std::string::npos) return "Browser";

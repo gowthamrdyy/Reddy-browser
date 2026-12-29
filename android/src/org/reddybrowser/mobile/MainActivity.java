@@ -37,6 +37,9 @@ public class MainActivity extends Activity {
     private SharedPreferences preferences;
     private Profile profile;
     private boolean temporary;
+    private boolean closeOnBackground;
+    private Protection protection;
+    private ImageButton shield;
     private static final int UNLOCK = 401;
     private final Set<String> skipHistory = new HashSet<>();
     private Tab current;
@@ -47,7 +50,7 @@ public class MainActivity extends Activity {
 
     private static final class Tab {
         WebView web;
-        String url = "";
+        volatile String url = "";
         String title = "New Tab";
         int percent = 100;
         boolean pinned;
@@ -124,11 +127,8 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(profile.color);
         getWindow().setNavigationBarColor(profile.color);
         setTitle("Reddy · "+profile.label);
-        if (temporary) {
-            CookieManager.getInstance().setAcceptCookie(false);
-            CookieManager.getInstance().removeAllCookies(null);
-            WebStorage.getInstance().deleteAllData();
-        }
+        protection = new Protection(getResources().openRawResource(R.raw.protection));
+        if (temporary) CookieManager.getInstance().setAcceptCookie(true);
         if (!temporary) saved.addAll(preferences.getStringSet("bookmarks",Collections.emptySet()));
         folders.putAll(LibraryData.folders(preferences.getStringSet("folders",Collections.emptySet()),saved));
         if (!temporary && preferences.getBoolean("keepHistory",false))
@@ -177,8 +177,14 @@ public class MainActivity extends Activity {
             return false;
         });
         top.addView(input,new LinearLayout.LayoutParams(0,dp(43),1));
+        shield = icon(R.drawable.protect,"Protection",v -> protectionPanel());
+        top.addView(shield,dp(48),dp(48));
         star = icon(R.drawable.star,"Bookmark",v -> bookmark());
-        top.addView(star,dp(48),dp(48));
+        if (!temporary) top.addView(star,dp(48),dp(48));
+        else {
+            ImageButton end = icon(R.drawable.close,"End private session",v -> confirmEnd());
+            top.addView(end,dp(48),dp(48));
+        }
         strip = new HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(false);
         strip.setVisibility(View.GONE);
@@ -407,7 +413,7 @@ public class MainActivity extends Activity {
         center.addView(provider,WRAP,dp(48));
         TextView bookmarks = label("Bookmarks",14);
         if (temporary) {
-            bookmarks.setText("No cookies or scripts · Close to end");
+            bookmarks.setText("Private session · How it works");
             bookmarks.setOnClickListener(v -> privateInfo());
         } else bookmarks.setOnClickListener(v -> bookmarks());
         center.addView(bookmarks,MATCH,dp(48));
@@ -431,12 +437,12 @@ public class MainActivity extends Activity {
         options.setAllowContentAccess(false);
         options.setSafeBrowsingEnabled(true);
         options.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        options.setJavaScriptEnabled(!temporary);
+        options.setJavaScriptEnabled(true);
         if (temporary) {
             options.setCacheMode(WebSettings.LOAD_NO_CACHE);
             web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         }
-        options.setDomStorageEnabled(!temporary);
+        options.setDomStorageEnabled(true);
         options.setGeolocationEnabled(false);
         options.setJavaScriptCanOpenWindowsAutomatically(false);
         options.setSupportMultipleWindows(true);
@@ -449,7 +455,14 @@ public class MainActivity extends Activity {
             if (temporary) tip("Downloads are off in Private");
             else confirmDownload(owner,web,url,mime,size);
         });
+        final Protection rules = protection;
         web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (!rules.block(Protection.host(owner.url),request.getUrl().toString(),request.isForMainFrame()))
+                    return null;
+                return new WebResourceResponse("text/plain","UTF-8",403,"Blocked by Reddy",
+                    Collections.singletonMap("Cache-Control","no-store"),new java.io.ByteArrayInputStream(new byte[0]));
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 boolean blocked = !Navigation.allowed(request.getUrl().toString());
                 if (blocked && request.isForMainFrame() && current == owner) tip("Only HTTPS websites can open.");
@@ -674,6 +687,9 @@ public class MainActivity extends Activity {
         enableControl(back,web != null);
         enableControl(forward,web != null && web.canGoForward());
         enableControl(reload,web != null);
+        boolean paused = protection.paused(Protection.host(current.url));
+        shield.setColorFilter(paused ? 0xffffbe8c : 0xff92e8cc);
+        shield.setContentDescription(paused ? "Protection paused" : "Protection");
         enableControl(star,!temporary && Navigation.allowed(current.url));
         boolean savedHere = saved.contains(current.url);
         star.setColorFilter(savedHere ? PINK : Color.WHITE);
@@ -734,7 +750,7 @@ public class MainActivity extends Activity {
         if (tab.web == null) return;
         WebView old = tab.web;
         tab.web = null;
-        if (temporary) old.clearCache(true);
+        if (temporary && isFinishing()) old.clearCache(true);
         if (old.getParent() != null) ((ViewGroup)old.getParent()).removeView(old);
         old.destroy();
         tab.title = "New Tab";
@@ -747,6 +763,7 @@ public class MainActivity extends Activity {
     private void closeTab(Tab target) {
         int index = tabs.indexOf(target);
         if (index < 0) return;
+        if (temporary && tabs.size()==1) { finishAndRemoveTask(); return; }
         if (!temporary && Navigation.allowed(target.url) && !skipHistory.contains(LibraryData.site(target.url))) {
             closed.push(target.url);
             if (closed.size() > Session.LIMIT) closed.removeLast();
@@ -959,6 +976,7 @@ public class MainActivity extends Activity {
         if (current.web != null && current.web.canGoBack()) current.web.goBack();
         else if (current.web != null) showHome();
         else if (tabs.size() > 1) closeTab();
+        else if (temporary) finishAndRemoveTask();
         else finish();
     }
     @Override public void onBackPressed() { goBack(); }
@@ -1297,12 +1315,61 @@ public class MainActivity extends Activity {
     }
 
     private static final String PRIVATE_NOTE =
-        "Private closes when the app goes into the background. Cookies, scripts, downloads, history and tab backups are off. Some sites may not work. WebView can leave device traces. Websites and networks can still see activity.";
+        "Tabs share temporary cookies and site storage. Sign-ins and scripts work within this session. History, downloads, bookmarks and tab backups are off. End Private or close the last tab to discard the session. Websites and network providers can still see activity.";
+
+    private void confirmEnd() {
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("End private session?")
+            .setMessage("Close all private tabs and discard session data. Other profiles stay open.")
+            .setNegativeButton("Cancel",null).setPositiveButton("End Private",(d,i) -> finishAndRemoveTask()).show();
+    }
 
     private void privateInfo() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
-            .setTitle("Experimental private session").setMessage(PRIVATE_NOTE)
-            .setPositiveButton("OK",null).show();
+        Sheet sheet = new Sheet("Private session");
+        TextView note = sheetText(PRIVATE_NOTE,15,GRAY);
+        note.setPadding(dp(12),dp(10),dp(12),dp(14));
+        sheet.list.addView(note,MATCH,WRAP);
+        sheet.item("End in background · "+(closeOnBackground ? "On":"Off"),R.drawable.tabs,true,() -> {
+            closeOnBackground=!closeOnBackground;
+            privateInfo();
+        });
+        sheet.button("End Private",true,this::confirmEnd);
+        sheet.present();
+    }
+
+    private TextView metric(String title,long value) {
+        TextView v = label(value+"\n"+title,16);
+        v.setTextColor(0xffa9f5dc);
+        v.setPadding(dp(5),dp(14),dp(5),dp(14));
+        return v;
+    }
+
+    private void protectionPanel() {
+        Sheet sheet = new Sheet("Protection");
+        String host = Protection.host(current.url);
+        boolean paused = protection.paused(host);
+        sheet.group("BLOCKED IN THIS WINDOW");
+        LinearLayout stats = row(false);
+        stats.setBackground(surface(0xff162d37,18));
+        stats.addView(metric("Ads",protection.ads.get()),new LinearLayout.LayoutParams(0,WRAP,1));
+        stats.addView(metric("Trackers",protection.trackers.get()),new LinearLayout.LayoutParams(0,WRAP,1));
+        sheet.list.addView(stats,MATCH,WRAP);
+        TextView note = sheetText(protection.size()+" local host rules · Third-party cookies blocked",14,GRAY);
+        note.setPadding(dp(8),dp(12),dp(8),dp(12));
+        sheet.list.addView(note,MATCH,WRAP);
+        if (!host.isEmpty()) {
+            sheet.item((paused ? "Resume for " : "Pause for ")+host,R.drawable.protect,true,() -> {
+                if (!host.equals(Protection.host(current.url))) { tip("Page changed. Open Protection again."); return; }
+                protection.setPaused(host,!paused);
+                renderControls();
+                tip("Applies to new requests in this window. Reload to update the page.");
+            });
+            sheet.item("Site controls",R.drawable.settings,true,this::siteControls);
+        }
+        sheet.group("CONNECTION");
+        sheet.item(NetworkTools.status(this),R.drawable.info,true,() -> NetworkTools.settings(this));
+        sheet.item("1.1.1.1 with WARP",R.drawable.protect,true,() -> NetworkTools.warp(this));
+        sheet.present();
     }
 
     private void profileLock() {
@@ -1332,8 +1399,8 @@ public class MainActivity extends Activity {
         sheet.list.addView(address,MATCH,WRAP);
         sheet.group("PERMISSIONS");
         for (String rule : new String[]{"Camera and microphone blocked","Location blocked",
-                temporary ? "All cookies blocked" : "Third-party cookies blocked",
-                temporary ? "JavaScript off" : "JavaScript on"}) {
+                "Third-party cookies blocked",
+                "JavaScript on"}) {
             TextView item = sheetText(rule,15,GRAY);
             item.setPadding(dp(8),dp(9),0,dp(9));
             sheet.list.addView(item,MATCH,WRAP);
@@ -1545,7 +1612,7 @@ public class MainActivity extends Activity {
                     intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
                     if (p==Profile.PRIVATE) {
                         new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
-                            .setTitle("Experimental private session")
+                            .setTitle("Private browsing")
                             .setMessage(PRIVATE_NOTE).setNegativeButton("Cancel",null)
                             .setPositiveButton("Open Private",(d,i) -> startActivity(intent)).show();
                     } else startActivity(intent);
@@ -1620,8 +1687,8 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.5.0 · Alpha 4")
-            .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. No ad blocker is included. Avoid sensitive browsing.")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 1")
+            .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
     @Override protected void onPause() {
@@ -1635,14 +1702,14 @@ public class MainActivity extends Activity {
     @Override protected void onStop() {
         super.onStop();
         if (root==null || isChangingConfigurations()) return;
-        if (temporary) finishAndRemoveTask();
-        else if (preferences.getBoolean("locked",false)) {
+        if (temporary && closeOnBackground) finishAndRemoveTask();
+        else if (!temporary && preferences.getBoolean("locked",false)) {
             remember();
             finish();
         }
     }
     @Override protected void onDestroy() {
-        if (temporary && root!=null) {
+        if (temporary && root!=null && isFinishing()) {
             CookieManager.getInstance().removeAllCookies(null);
             WebStorage.getInstance().deleteAllData();
         }

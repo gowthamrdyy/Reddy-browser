@@ -1,6 +1,6 @@
 # Roadmap
 
-## Now · 0.4 developer builds
+## Now · 0.6 developer builds
 
 - Keep the pinned CEF builds working on Apple Silicon and Windows x64. Run the first-launch checklist, check helper processes, confirm the sandbox and verify isolated profile paths.
 - Exercise Android 8+ on real devices or emulators. Start with HTTPS redirects, history navigation, keyboard focus, tab closure, cookie cleanup, downloads and certificate errors. Verify no page is trusted as native UI.
@@ -13,7 +13,7 @@ Test permission denial, Android session recovery and confirmed downloads on devi
 
 ## Later · privacy and productivity
 
-Evaluate licensed network and cosmetic filters with local fixtures, per-site exceptions and a known-good fallback. Display real event counts only. Add Spaces, Split View and notes progressively. Benchmark cold and warm startup, battery and equal tab loads. Extensions are a low priority.
+Expand the initial network rules with reviewed licensed lists, signed updates and cosmetic filtering. Test rollback with local fixtures. Display real event counts only. Add Spaces, Split View and notes progressively. Benchmark cold and warm startup, battery and equal tab loads. Extensions are a low priority.
 
 ## Before a stable build
 

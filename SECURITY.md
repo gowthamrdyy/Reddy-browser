@@ -1,6 +1,6 @@
 # Security and reporting
 
-Reddy is experimental. No stable builds are supported yet. Avoid personal accounts, payments, credentials and other sensitive browsing. Keep the operating system and WebView updated. Do not assume desktop or Android has ad blocking.
+Reddy is experimental. No stable builds are supported yet. Avoid personal accounts, payments, credentials and other sensitive browsing. Keep the operating system and WebView updated. The local host list has limited coverage. Private browsing cannot guarantee erasure of all device traces. See [privacy boundaries](docs/PRIVACY.md).
 
 ## Report a concern
 

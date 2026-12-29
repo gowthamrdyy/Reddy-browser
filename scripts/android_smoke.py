@@ -39,7 +39,7 @@ def find(label, timeout=40, *, focused=False, expected_text=None):
                 if expected_text is not None and node.get("text") != expected_text:
                     continue
                 values = (node.get("text", ""), node.get("content-desc", ""))
-                if any(value.casefold() == label.casefold() for value in values):
+                if any(value.casefold().split() == label.casefold().split() for value in values):
                     print("Found", label, flush=True)
                     return node
         time.sleep(0.5)
@@ -216,16 +216,28 @@ def main():
     tap("Switch profile · Personal")
     tap("Private")
     tap("Open Private")
-    find("No cookies or scripts · Close to end")
+    find("Private session · How it works")
+    tap("Protection")
+    find("1.1.1.1 with WARP")
+    tap("Dismiss Protection")
     tap("Browser menu")
     tap("End Private")
     find("Remove bookmark")
+    tap("Protection")
+    tap("Pause for example.org")
+    tap("Protection paused")
+    tap("Resume for example.org")
+    find("Protection")
     print("Navigation, recovery, autocomplete, profiles and site controls passed.")
 
 
 if __name__ == "__main__":
     try:
         main()
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            import private_probe
+            import sys
+            private_probe.run(sys.modules[__name__])
     except TimeoutError:
         for line in adb("shell", "dumpsys", "window", "windows").splitlines():
             if "mCurrentFocus=" in line or "mFocusedApp=" in line:
