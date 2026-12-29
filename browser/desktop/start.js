@@ -20,6 +20,10 @@
   const wallpaper = walls.find((el) => el.value === saved?.wall);
   if (wallpaper) wallpaper.checked = true;
   let large = saved?.large === true;
+  const layout = one("#layout");
+  layout.value = ["Center", "Split", "Minimal"].includes(saved?.layout)
+    ? saved.layout
+    : "Center";
   const accent = one("#accent");
   const safeAccent = (name) =>
     ["Rose", "Ocean", "Forest"].includes(name) ? name : "Rose";
@@ -42,8 +46,13 @@
   function update(save) {
     paint();
     document.documentElement.dataset.accent = safeAccent(accent.value);
-    one("#clock").hidden = one("#date").hidden = !visible.checked;
-    format.disabled = !visible.checked;
+    const minimal = layout.value === "Minimal";
+    const showClock = visible.checked && !minimal;
+    document.documentElement.dataset.layout = layout.value;
+    document.documentElement.dataset.clock = showClock ? "on" : "off";
+    one("#clock").hidden = one("#date").hidden = !showClock;
+    visible.disabled = minimal;
+    format.disabled = !showClock;
     clock();
     const wall = walls.find((el) => el.checked)?.value || "Munnar";
     const name = providers.has(engine.value) ? engine.value : "DuckDuckGo";
@@ -53,6 +62,7 @@
     size.setAttribute("aria-pressed", String(large));
     one("form").action = providers.get(name);
     one("input[type=search]").placeholder = "Search " + name;
+    one("#hint").className = "";
     one("#hint").textContent = "Enter to search with " + name;
     if (save) {
       try {
@@ -62,6 +72,7 @@
             engine: name,
             wall,
             large,
+            layout: layout.value,
             accent: safeAccent(accent.value),
             visible: visible.checked,
             format: format.checked,
@@ -70,18 +81,20 @@
           }),
         );
       } catch {
+        one("#hint").className = "warning";
         one("#hint").textContent = "Settings apply to this page only";
       }
     }
   }
   dim.oninput = blur.oninput = paint;
-  for (const control of [dim, blur, visible, format, accent])
+  for (const control of [dim, blur, visible, format, accent, layout])
     control.onchange = () => update(true);
   one("#reset").onclick = () => {
     walls[0].checked = true;
     visible.checked = format.checked = true;
     dim.value = blur.value = 0;
     accent.value = "Rose";
+    layout.value = "Center";
     large = false;
     update(true);
   };

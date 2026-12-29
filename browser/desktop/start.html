@@ -81,6 +81,27 @@ dialog :focus-visible,dialog label:has(:focus-visible){outline-color:var(--tone,
   @keyframes panel{from{opacity:0;transform:translateY(-7px)}}
 }
 @media(max-height:500px){dialog{top:10px;max-height:95dvh}}
+.brand{font-weight:720;letter-spacing:-.045em}
+.tools{padding:4px;background:#10192e85}
+.tools button{min-height:40px}
+#clock{font-family:"SF Pro Display","Segoe UI Variable Display",system-ui,sans-serif;font-weight:280;letter-spacing:-.06em}
+#date{font-weight:520;letter-spacing:.015em}
+.finder{min-width:0}
+form.glass{border-radius:24px;background:#fffffff5;box-shadow:0 16px 46px #0d162f40}
+form.glass select{border-radius:15px}
+form.glass button[type=submit]{border-radius:17px}
+form.glass:focus-within{box-shadow:0 0 0 3px var(--accent),0 16px 48px #0b123444}
+input[type=search]{font-size:1.05em}
+#hint{text-shadow:0 1px 4px #0c142b}
+[data-layout="Minimal"] main{width:min(90vw,600px);padding:0}
+[data-layout="Minimal"] #hint:not(.warning){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+@media(min-width:1050px){
+  [data-layout="Split"]:not([data-clock="off"]) main{display:grid;grid-template-columns:4fr 6fr;align-items:center;gap:4vw;width:min(90vw,1240px);text-align:left}
+  [data-layout="Split"] #clock{font-size:min(7.2vw,96px);line-height:1.05}
+  [data-layout="Split"] #date{margin:10px 0 0}
+  [data-layout="Split"] #hint{margin-left:12px}
+}
+@media(max-width:560px){form.glass select{max-width:100%;flex:1}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -93,7 +114,8 @@ dialog :focus-visible,dialog label:has(:focus-visible){outline-color:var(--tone,
 </div>
 </header>
 <main>
-<time id="clock"></time><div id="date"></div>
+<div class="time"><time id="clock"></time><div id="date"></div></div>
+<div class="finder">
 <form class="glass" role="search" method="get" action="https://duckduckgo.com/" autocomplete="off">
 <select id="engine" aria-label="Search engine">
 <option selected>DuckDuckGo</option><option>Google</option><option>Bing</option><option>Brave</option>
@@ -102,6 +124,7 @@ dialog :focus-visible,dialog label:has(:focus-visible){outline-color:var(--tone,
 <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
 </form>
 <div id="hint" role="status"></div>
+</div>
 </main>
 <footer><span>Development build · Use sample data only</span><span id="wall"></span></footer>
 <dialog aria-labelledby="title">
@@ -111,6 +134,7 @@ dialog :focus-visible,dialog label:has(:focus-visible){outline-color:var(--tone,
 <label><input type="radio" name="wallpaper" value="Twilight"><i></i>Twilight</label>
 <label><input type="radio" name="wallpaper" value="Solid"><i></i>Solid</label>
 </div>
+<label class="pref">Layout<select id="layout"><option>Center</option><option>Split</option><option>Minimal</option></select></label>
 <label class="pref">Accent colour<select id="accent"><option>Rose</option><option>Ocean</option><option>Forest</option></select></label>
 <label class="pref">Show clock and date<input id="timeVisible" type="checkbox" checked></label>
 <label class="pref">24-hour clock<input id="format" type="checkbox" checked></label>

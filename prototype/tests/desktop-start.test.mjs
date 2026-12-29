@@ -85,3 +85,21 @@ test("desktop accent is validated, retained and reset", () => {
   page("#reset").onclick();
   assert.equal(launch(storage)("#accent").value, "Rose");
 });
+
+test("minimal layout preserves clock preferences across layout changes", () => {
+  let data = '{"layout":"unknown"}';
+  const storage = { getItem: () => data, setItem: (_, v) => (data = v) };
+  const start = launch(storage);
+  assert.equal(start("#layout").value, "Center");
+  start("#layout").value = "Minimal";
+  start("#layout").onchange();
+  const page = launch(storage);
+  assert.equal(page("#clock").hidden, true);
+  assert.equal(page("#timeVisible").disabled, true);
+  page("#layout").value = "Split";
+  page("#layout").onchange();
+  assert.equal(page("#clock").hidden, false);
+  assert.equal(launch(storage)("#layout").value, "Split");
+  page("#reset").onclick();
+  assert.equal(launch(storage)("#layout").value, "Center");
+});

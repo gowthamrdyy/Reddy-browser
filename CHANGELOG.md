@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.0-alpha.1 · Development
+
+Android adds a high-contrast new tab button, an active tab highlight and short incoming tab motion. History, bookmarks and downloads are one tap away in the menu.
+
+On macOS and Windows, choose Center, Split or Minimal under Customize → Layout. Split places the clock beside search on wide screens. Minimal keeps clock preferences for later. The native CEF tab bar and address bar are unchanged.
+
 ## 0.4.0-alpha.4 · Local development
 
 - Reopening the last closed Android page reuses a single empty, unpinned, ungrouped start tab. Smoke checks verify the tab count before saving and after relaunch.

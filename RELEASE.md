@@ -1,4 +1,10 @@
-## Reddy Browser 0.4.0 · Alpha 4
+## Reddy Browser 0.5.0 · Alpha 1
+
+Android adds a high-contrast new tab button, an active tab highlight and short incoming tab motion. History, bookmarks and downloads are one tap away in the menu.
+
+On macOS and Windows, choose Center, Split or Minimal under Customize → Layout. Split places the clock beside search on wide screens. Minimal keeps clock preferences for later. The native CEF tab bar and address bar are unchanged.
+
+## Previous changes
 
 Android now reuses the empty start tab when undoing a last-tab close. Tap Settings → Address bar to switch positions. On macOS and Windows, try Customize → Accent colour and right-click a page for supported zoom, find, print, full screen and settings commands.
 
