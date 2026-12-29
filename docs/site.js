@@ -16,7 +16,7 @@ const panels = [
 const features=[...document.querySelectorAll('.stack details')];
 function draw(i){
  const [color,title,...items]=panels[i];
- one('.illustration').style.background=color;
+ one('.illustration').style.setProperty('--tone',color);
  one('#sheet').innerHTML='<b>'+title+'</b>'+items.map(t=>'<span>'+t+'</span>').join('');
 }
 features.forEach((f,i)=>f.ontoggle=()=>{if(f.open){features.forEach(a=>{if(a!==f)a.open=false});draw(i)}});
