@@ -31,3 +31,7 @@ Under Browser menu → Settings, choose DuckDuckGo (default), Google or Bing and
 ## Automated device check
 
 The **Android emulator** workflow builds a fresh APK and launches it on an Android 14 virtual device. The test exercises the tab switcher, loads the public example.org page over HTTPS, saves a bookmark and reopens it. It requires network access. To repeat on a clean emulator with the APK already installed, set `ANDROID_SERIAL` to its emulator ID and run `python3 scripts/android_smoke.py` with ADB on PATH. Do not use a personal profile.
+
+## Alpha 5 checks
+
+Choose Munnar, Twilight or Solid under Settings → Background, then restart to confirm the selection. Open a page in the first tab and a new tab in the second. Filter by page title or domain and close the first tab from its row. Confirm the second tab remains selected and the first page can be reopened. With restoration enabled, check that closing a background tab also updates the saved list.

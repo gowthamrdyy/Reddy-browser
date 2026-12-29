@@ -1,6 +1,6 @@
-# Status · 0.3.0-alpha.4
+# Status · 0.3.0-alpha.5
 
-Local Android builds through alpha 4 use disposable signing keys. Navigation, session and download policy checks run on the JVM. Device tests for restart, cleanup and downloads are pending. Desktop source changed since the last build. Public links still point to alpha 1.
+Local Android builds through alpha 5 use disposable signing keys. Alpha 5 passed 45 navigation checks, session and download tests, 15 preview tests, 5 Python tests and 12 C++ URL and profile path checks. macOS and Windows host changes have only been checked with fixtures locally. Native builds require the desktop workflow. Navigation, session and download policy checks run on the JVM. Device tests for restart, cleanup and downloads are pending. Desktop source changed since the last build. Public links still point to alpha 1.
 
 ## Previous evidence · 0.3.0-alpha.1
 

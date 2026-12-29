@@ -34,6 +34,7 @@ public final class MainActivity extends Activity {
     private SharedPreferences preferences;
     private Tab current;
     private View home;
+    private ImageView scene;
     private boolean clearing;
     private final java.util.ArrayDeque<String> closed = new java.util.ArrayDeque<>();
 
@@ -192,9 +193,9 @@ public final class MainActivity extends Activity {
 
     private View homePage() {
         FrameLayout frame = new FrameLayout(this);
-        ImageView scene = new ImageView(this);
+        scene = new ImageView(this);
         scene.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        scene.setImageResource(R.drawable.hills);
+        applyWallpaper();
         frame.addView(scene,MATCH,MATCH);
         LinearLayout center = row(true);
         center.setPadding(dp(24),dp(10),dp(24),dp(10));
@@ -404,27 +405,73 @@ public final class MainActivity extends Activity {
         tab.percent = 100;
     }
     private void showHome() { discard(current); select(current); }
-    private void closeTab() {
-        int index = tabs.indexOf(current);
-        if (Navigation.allowed(current.url)) {
-            closed.push(current.url);
+    private void closeTab() { closeTab(current); }
+
+    private void closeTab(Tab target) {
+        int index = tabs.indexOf(target);
+        if (index < 0) return;
+        if (Navigation.allowed(target.url)) {
+            closed.push(target.url);
             if (closed.size() > Session.LIMIT) closed.removeLast();
         }
-        tabs.remove(current);
-        discard(current);
-        if (tabs.isEmpty()) addTab();
+        tabs.remove(index);
+        discard(target);
+        if (target != current) {
+            remember();
+            renderControls();
+        } else if (tabs.isEmpty()) addTab();
         else select(tabs.get(Math.min(index,tabs.size()-1)));
     }
+
     private void listTabs() {
-        String[] names = new String[tabs.size()];
-        for (int i=0; i<tabs.size(); i++) {
-            Tab t = tabs.get(i);
-            names[i] = (t == current ? "•  " : "") + t.title +
-                (t.url.isEmpty() ? "" : "\n" + Navigation.origin(t.url));
-        }
-        new AlertDialog.Builder(this).setTitle("Tabs").setItems(names,(d,i) -> select(tabs.get(i)))
+        LinearLayout panel = row(true);
+        EditText filter = new EditText(this);
+        filter.setHint("Search tabs");
+        filter.setSingleLine();
+        filter.setSaveEnabled(false);
+        filter.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        filter.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
+        panel.addView(filter,MATCH,WRAP);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout items = row(true);
+        scroll.addView(items,MATCH,WRAP);
+        panel.addView(scroll,new LinearLayout.LayoutParams(MATCH,WRAP,1));
+        panel.setPadding(dp(16),0,dp(16),0);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Tabs").setView(panel)
             .setPositiveButton("New tab",(d,i) -> addTab())
-            .setNeutralButton("Close current",(d,i) -> closeTab()).show();
+            .setNeutralButton("Close current",(d,i) -> closeTab()).create();
+        Runnable refresh = new Runnable() {
+            @Override public void run() {
+                items.removeAllViews();
+                String query = filter.getText().toString();
+                for (Tab tab : tabs) {
+                    String origin = Navigation.origin(tab.url);
+                    if (!Session.matches(tab.title,origin,query)) continue;
+                    LinearLayout line = row(false);
+                    TextView title = label((tab == current ? "•  " : "") + tab.title +
+                        (origin.isEmpty() ? "" : "\n" + origin),15);
+                    title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                    title.setTextColor(tab == current ? PINK : Color.WHITE);
+                    title.setMinHeight(dp(56));
+                    title.setMaxLines(3);
+                    title.setOnClickListener(v -> { dialog.dismiss(); select(tab); });
+                    line.addView(title,new LinearLayout.LayoutParams(0,WRAP,1));
+                    line.addView(icon(R.drawable.close,"Close tab " + (tabs.indexOf(tab)+1),v -> {
+                        closeTab(tab);
+                        run();
+                    }),dp(48),dp(48));
+                    items.addView(line,MATCH,WRAP);
+                }
+                if (items.getChildCount() == 0) items.addView(label("No matching tabs",15),MATCH,dp(56));
+            }
+        };
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            public void onTextChanged(CharSequence s,int start,int before,int count) {}
+            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            public void afterTextChanged(android.text.Editable s) { refresh.run(); }
+        });
+        refresh.run();
+        dialog.show();
     }
     private void goBack() {
         if (input.hasFocus()) { content.requestFocus(); displayOrigin(); return; }
@@ -531,10 +578,30 @@ public final class MainActivity extends Activity {
         return java.util.Arrays.binarySearch(SIZES,stored) < 0 ? 100 : stored;
     }
 
+    private static final String[] WALLPAPERS = {"Munnar","Twilight","Solid"};
+    private int wallpaper() {
+        int choice = preferences.getInt("wallpaper",0);
+        return choice < 0 || choice >= WALLPAPERS.length ? 0 : choice;
+    }
+    private void applyWallpaper() {
+        scene.setBackgroundColor(INK);
+        scene.setImageResource(wallpaper() == 0 ? R.drawable.hills :
+            wallpaper() == 1 ? R.drawable.evening : 0);
+    }
+    private void chooseWallpaper() {
+        new AlertDialog.Builder(this).setTitle("Start page background")
+            .setSingleChoiceItems(WALLPAPERS,wallpaper(),(dialog,i) -> {
+                preferences.edit().putInt("wallpaper",i).apply();
+                applyWallpaper();
+                dialog.dismiss();
+            }).setNegativeButton("Cancel",null).show();
+    }
+
     private void settings() {
         new AlertDialog.Builder(this).setTitle("Settings")
-            .setItems(new String[]{"Search engine · " + engine().label,"Website text · " + textSize() + "%"},
-                (d,i) -> { if (i == 0) chooseEngine(); else chooseSize(); })
+            .setItems(new String[]{"Search engine · " + engine().label,"Website text · " + textSize() + "%",
+                "Background · " + WALLPAPERS[wallpaper()]},
+                (d,i) -> { if (i == 0) chooseEngine(); else if (i == 1) chooseSize(); else chooseWallpaper(); })
             .setNegativeButton("Done",null).show();
     }
 
@@ -572,7 +639,7 @@ public final class MainActivity extends Activity {
             if (i == 5) share();
             if (i == 6) reopen();
             if (i == 7) startup();
-            if (i == 3) new AlertDialog.Builder(this).setTitle("Reddy 0.3.0 · Alpha 4")
+            if (i == 3) new AlertDialog.Builder(this).setTitle("Reddy 0.3.0 · Alpha 5")
                 .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Browsing protections and compatibility are still being tested. No ad blocker is included. Avoid sensitive browsing.")
                 .setPositiveButton("OK",null).show();
         }).show();

@@ -1,4 +1,6 @@
-## Reddy Browser 0.3.0 · Alpha 4
+## Reddy Browser 0.3.0 · Alpha 5
+
+All three start pages offer Munnar, Twilight and Solid backgrounds. Android adds tab search and individual close buttons. Desktop adds a separate Work profile directory selectable with REDDY_PROFILE=work. Profile isolation is unverified.
 
 Experimental builds for testers. Use sample data only. Avoid personal accounts, passwords and payments. No automatic security updates, ad blocker or private mode yet.
 

@@ -44,6 +44,7 @@ def landing():
     html = (HERE / 'start.html').read_text(encoding='utf-8')
     for key, file, mime in [
         ('mark', 'design/branding/reverse.svg', 'svg+xml'),
+        ('evening', 'android/res/drawable-nodpi/evening.webp', 'webp'),
         ('wallpaper', 'android/res/drawable-nodpi/hills.webp', 'webp'),
     ]:
         encoded = base64.b64encode((ROOT / file).read_bytes()).decode('ascii')
@@ -61,16 +62,21 @@ def configure_host(src, mac):
         profile = '''
   const char* home = std::getenv("HOME");
   if (!home || home[0] != '/') { return 1; }
-  const std::string profile_root =
-      std::string(home) + "/Library/Application Support/ReddyDev";
+  const char* reddy_mode = std::getenv("REDDY_PROFILE");
+  const auto profile_root = reddy::MacProfile(home, reddy_mode ? reddy_mode : "");
+  if (profile_root.empty()) { return 1; }
 '''
     else:
         profile = r'''
   wchar_t folder[32768];
   const DWORD count = GetEnvironmentVariableW(L"LOCALAPPDATA", folder, 32768);
   if (count == 0 || count >= 32768) { return 1; }
-  const std::wstring profile_root =
-      std::wstring(folder, count) + L"\\ReddyDev\\User Data";
+  wchar_t reddy_mode[16] = {};
+  const DWORD mode_size = GetEnvironmentVariableW(L"REDDY_PROFILE", reddy_mode, 16);
+  if (mode_size >= 16) { return 1; }
+  const auto profile_root = reddy::WindowsProfile(std::wstring(folder, count),
+                                                 std::wstring(reddy_mode, mode_size));
+  if (profile_root.empty()) { return 1; }
 '''
     setting = (declaration + profile + '''
   CefString(&settings.root_cache_path) = profile_root;
@@ -78,7 +84,7 @@ def configure_host(src, mac):
   settings.command_line_args_disabled = true;
   settings.log_severity = LOGSEVERITY_DISABLE;
 ''')
-    return '#include <cstdlib>\n#include <string>\n' + src.replace(declaration, setting)
+    return '#include "tests/cefsimple/profile.h"\n#include <cstdlib>\n#include <string>\n' + src.replace(declaration, setting)
 
 
 def overlay(root, mac):
@@ -102,6 +108,7 @@ add_custom_command(TARGET Reddy POST_BUILD
     (sample / 'ReddyStart.html').write_text(landing(), encoding='utf-8')
     shutil.copyfile(HERE / 'reddy_app.cc', sample / 'simple_app.cc')
     shutil.copyfile(HERE / 'file_url.h', sample / 'file_url.h')
+    shutil.copyfile(HERE / 'profile.h', sample / 'profile.h')
     ext = '*.mm' if mac else '*_win.cc'
     entries = [p for p in sample.glob(ext) if 'CefSettings settings;' in p.read_text(encoding='utf-8')]
     if len(entries) != 1:

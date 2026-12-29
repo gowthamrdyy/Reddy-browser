@@ -9,6 +9,12 @@ public final class Session {
     public final List<String> urls = new ArrayList<>();
     public int selected;
 
+    public static boolean matches(String title, String origin, String input) {
+        String needle = input.trim().toLowerCase(java.util.Locale.ROOT);
+        return title.toLowerCase(java.util.Locale.ROOT).contains(needle)
+            || origin.toLowerCase(java.util.Locale.ROOT).contains(needle);
+    }
+
     public static Session read(String data) {
         Session result = new Session();
         if (data == null || data.length() > LIMIT * 8193 + 2) return result;

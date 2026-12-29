@@ -23,3 +23,16 @@ The first window uses Chrome-style CEF UI for its address and navigation control
 Run the manual **Desktop CEF build** workflow or use `python scripts/inspect_desktop.py <target>` after compiling. The workflow builds on macOS and Windows, checks expected files and uploads a report and a test archive. Review runtime licenses, signatures and sandbox behavior before distributing any binaries. [Both hosted builds](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354261347) passed with CEF 158.0.6. Launch and sandbox behavior still need validation.
 
 The pin in `desktop/build.py` follows the [upstream example](https://github.com/chromiumembedded/cef-project/blob/master/CMakeLists.txt) inspected during development. Confirm the version is maintained and available for every target before testing with live sites. The upstream checksum checks for corruption. It is not an independent release signature. Before shipping, lock independently reviewed SHA-256 values per platform, include notices and test updates.
+
+## Alpha 5 profiles and appearance
+
+Use the background and text controls at the bottom of the start page. They apply to that page until it reloads. The three backgrounds are bundled with the application.
+
+A second development profile uses the sibling ReddyDev-Work directory. Close Reddy before switching. On macOS, from the directory containing Reddy.app, run `REDDY_PROFILE=work ./Reddy.app/Contents/MacOS/Reddy`. In Windows PowerShell, from the extracted program directory, run the following.
+
+```powershell
+$env:REDDY_PROFILE = "work"
+try { Start-Process .\Reddy.exe -Wait } finally { Remove-Item Env:REDDY_PROFILE }
+```
+
+Launch normally for the default profile. Both profiles persist and neither provides private browsing. Verify cookie and storage separation with a disposable local fixture before relying on it. Unknown profile names stop startup.

@@ -9,6 +9,8 @@
   *{box-sizing:border-box}
   body{margin:0;min-height:100vh;background:#151518;color:white;font:100%/1.5 system-ui;display:flex;flex-direction:column}
   body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#080a1d4d,#08091fba),url('@wallpaper@') center/cover}
+  body:has(#evening:checked)::before{background-image:linear-gradient(#100b2040,#0d071bc9),url('@evening@')}
+  body:has(#plain:checked)::before{background:#151518}
   main{text-align:center;width:min(92vw,42em);padding:3em 0;margin:auto}
   img{width:4.25em}
   h1{font-size:3.5em;letter-spacing:-.06em;font-weight:560;margin:0 auto .45em}
@@ -40,6 +42,11 @@
   <p id="hint">Choose a search engine or press Enter for DuckDuckGo.</p>
 </main>
 <footer>
+  <fieldset aria-label="Start page wallpaper">
+    <label><input type="radio" name="wallpaper" checked>Munnar</label>
+    <label><input type="radio" name="wallpaper" id="evening">Twilight</label>
+    <label><input type="radio" name="wallpaper" id="plain">Solid</label>
+  </fieldset>
   <fieldset aria-label="Start page text size">
     <label><input type="radio" name="size" checked>Standard text</label>
     <label><input type="radio" name="size" id="large">Large text</label>

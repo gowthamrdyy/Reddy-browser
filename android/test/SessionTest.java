@@ -12,6 +12,10 @@ public class SessionTest {
         assert Session.write(Arrays.asList("a\nhttps://example.org"), 0).equals("0\n");
         assert Session.read(Session.write(Collections.nCopies(12, ""), 11)).urls.size() == 12;
         assert Session.write(Collections.nCopies(13, ""), 0).isEmpty();
+        assert Session.matches("New Tab","","  ");
+        assert Session.matches("My Article","https://example.org"," ARTICLE ");
+        assert Session.matches("My Article","https://example.org","ExAmPlE");
+        assert !Session.matches("My Article","https://example.org","missing");
         System.out.println("Session checks passed");
     }
 }

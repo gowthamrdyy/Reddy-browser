@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.0-alpha.5 · Local development
+
+- Android, macOS and Windows start pages offer Munnar, Twilight and Solid. Android remembers the selection.
+- The desktop hosts accept a fixed Work profile at launch. Storage isolation still needs runtime testing.
+- Android can filter tabs by title or origin and close background tabs without switching.
+
 ## 0.3.0-alpha.4 · Local test build
 
 - On macOS and Windows, choose a search provider at submission and switch to large text on the start page. Desktop builds now run on relevant main branch pushes.
