@@ -10,6 +10,7 @@ public class SessionTest {
         assert !Session.reuseForReopen(1,"",true,"");
         assert !Session.reuseForReopen(1,"",false,"Work");
         assert Profile.forProcess("app","app").preferences().equals("local");
+        assert Profile.forProcess("app","app:private")==Profile.PRIVATE;
         assert Profile.forProcess("app","app:work")==Profile.WORK;
         assert Profile.forProcess("app","app:study")==Profile.STUDY;
         assert !Profile.WORK.preferences().equals(Profile.STUDY.preferences());

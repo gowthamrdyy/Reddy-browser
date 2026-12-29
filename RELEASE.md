@@ -1,3 +1,15 @@
+## Reddy Browser 0.5.0 · Alpha 4
+
+On Android 9+, open Profiles → Private for a restricted session that ends when the activity stops. Cookies, scripts, DOM storage, downloads and session restore are off. Some pages will not work. WebView may leave traces. This mode cannot hide traffic from websites or network operators.
+
+Profiles → Lock uses the device credential. A locked profile closes its window when stopped. Save tabs first. The lock does not encrypt profile files or restrict other people who can unlock the phone.
+
+On an Android page, open Site controls to inspect restrictions, pause recording new visits to this origin for this session, or remove recent visits and closed tab entries. Open tabs, Back lists, bookmarks, backups, cookies and site storage remain. Profile-wide cleanup is a separate confirmed action. Share page is now in Site controls.
+
+Downloads shows byte counts and details. Hiding a transfer keeps the file and leaves any transfer running. Completed files with matching supported MIME types can open through the device chooser.
+
+On desktop, right-click an HTTPS page → Site cookies to request deletion of host-only cookies for the named host. Domain cookies and site storage remain. Page and settings → Clear browsing data is available when supported by the host.
+
 ## Reddy Browser 0.5.0 · Alpha 3
 
 On Android 9 and later, tap the profile in the browser menu or hold the tiger icon. Personal keeps the original data. Work and Study each use a dedicated app process, WebView directory and preferences. Android 8 supports Personal only. Profiles share the same OS account, permissions and system Downloads folder. The browser download list includes items tracked since this update.

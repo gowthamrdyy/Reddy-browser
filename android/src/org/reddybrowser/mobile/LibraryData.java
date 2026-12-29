@@ -7,6 +7,17 @@ public final class LibraryData {
     private LibraryData() {}
     public static final int LIMIT = 100;
 
+    public static String site(String url) {
+        if (!Navigation.allowed(url)) return "";
+        java.net.URI u = java.net.URI.create(url);
+        int port = u.getPort();
+        return "https://"+u.getHost().toLowerCase(Locale.ROOT)+(port<0 || port==443 ? "" : ":"+port);
+    }
+
+    public static void forget(Collection<String> addresses, String origin) {
+        if (!origin.isEmpty()) addresses.removeIf(url -> origin.equals(site(url)));
+    }
+
     public static void visit(List<String> history, String url) {
         if (!Navigation.allowed(url)) return;
         history.remove(url);

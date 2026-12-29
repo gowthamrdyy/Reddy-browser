@@ -4,6 +4,8 @@
 #include "tests/cefsimple/simple_handler.h"
 #include "tests/cefsimple/file_url.h"
 #include "include/cef_browser.h"
+#include "include/cef_cookie.h"
+#include "include/cef_parser.h"
 #include "include/cef_request_context.h"
 #include "tests/cefsimple/profile.h"
 #include "include/cef_path_util.h"
@@ -19,6 +21,20 @@ constexpr int kTabMenu = MENU_ID_USER_FIRST + 100;
 constexpr int kLibrary = kTabMenu + 60;
 constexpr int kAudio = kTabMenu + 61;
 constexpr int kProfile = kTabMenu + 63;
+constexpr int kSite = kTabMenu + 64;
+constexpr int kClearHost = kTabMenu + 65;
+
+std::string CookieHost(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params) {
+  const auto frame = browser->GetMainFrame();
+  if (!frame) return {};
+  const auto url = params->GetPageUrl();
+  CefURLParts parts;
+  if (!CefParseURL(url, parts)) return {};
+  const std::string host = CefString(&parts.host).ToString();
+  if (!reddy::CanClearHost(url.ToString(), frame->GetURL().ToString(), host)) return {};
+  return host;
+}
+
 constexpr int kPage = kTabMenu + 62;
 static_assert(kTabMenu + reddy::command_count < kLibrary);
 
@@ -37,6 +53,11 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
           reddy::ProfileLabel(context->GetCachePath().ToString());
       model->AddItem(kProfile, label);
       model->SetEnabled(kProfile, false);
+    }
+    const auto site = CookieHost(browser, params);
+    if (context && !site.empty()) {
+      auto controls = model->AddSubMenu(kSite, "Site cookies");
+      if (controls) controls->AddItem(kClearHost, "Delete host-only cookies for " + site);
     }
     auto tabs = model->AddSubMenu(kTabMenu, "Tabs");
     if (tabs) {
@@ -63,8 +84,16 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
   }
 
   bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
-                            CefRefPtr<CefContextMenuParams>, int id,
+                            CefRefPtr<CefContextMenuParams> params, int id,
                             cef_event_flags_t) override {
+    if (id == kClearHost) {
+      auto context = browser->GetHost()->GetRequestContext();
+      if (!context || CookieHost(browser, params).empty()) return true;
+      auto cookies = context->GetCookieManager(nullptr);
+      const auto url = params->GetPageUrl();
+      if (cookies && !url.empty()) cookies->DeleteCookies(url, CefString(), nullptr);
+      return true;
+    }
     if (id == kAudio) {
       auto host = browser->GetHost();
       host->SetAudioMuted(!host->IsAudioMuted());

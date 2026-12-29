@@ -36,3 +36,11 @@ Check search, YouTube, Gmail, Drive, Docs, GitHub, Instagram, Reddit, Wikipedia,
 3. Save a grouped, pinned tab backup, open another page and restore. Check the selected tab and group. Repeat at the tab limit and confirm no tabs are lost.
 4. On desktop, check each packaged launcher and native profile menu entry. Close every Private window, wait for process exit, reopen and verify no previous cookies, local storage, history or saved start page settings are visible. Check the private root for retained data.
 5. On Android 8 verify only Personal can run. On Android 9+ verify separate tasks, process death and reentry via the app icon.
+
+## Alpha 4 controls
+
+- Use a test phone with a screen lock. Enable a profile lock, switch tasks, cancel the prompt and verify the profile stays closed. Check successful reentry and that another profile opens independently.
+- Test Private in a fresh process, after normal exit and after process death. Check cookies, local storage, cache and recovery with sample data. Check the task switcher and keyboard suggestions.
+- Pause visits for one HTTPS origin, visit a subdomain and a different port, and confirm only the intended origin is skipped. Forget visits and verify backups and bookmarks remain.
+- Download an allowed sample file. Check size and type, open it through the chooser, hide the entry and verify that the file remains.
+- Desktop: use test host-only and domain cookies. Check host-only deletion leaves domain cookies and unrelated sites intact. Navigate away while the menu is open and check that the action is ignored.

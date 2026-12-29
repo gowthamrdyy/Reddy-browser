@@ -49,5 +49,12 @@ int main() {
   assert(std::string(reddy::ProfileLabel("C:\\Local\\ReddyDev-Study\\User Data")) == "Study");
   assert(std::string(reddy::ProfileLabel("/home/ReddyDev-Work")) == "Work");
   assert(std::string(reddy::ProfileLabel("/Users/ReddyDev-Work/Library/ReddyDev/Default")) == "Personal");
-  std::cout << "18 desktop action, 5 start URL and 16 profile checks passed\n";
+  const std::string url = "https://example.org/a";
+  assert(reddy::CanClearHost(url,url,"example.org"));
+  assert(!reddy::CanClearHost("","",""));
+  assert(!reddy::CanClearHost(url,"https://other.example","example.org"));
+  assert(!reddy::CanClearHost(url,url,""));
+  assert(!reddy::CanClearHost(url,url,"user@host"));
+  assert(!reddy::CanClearHost("file:///a","file:///a","a"));
+  std::cout << "24 desktop action, 5 start URL and 16 profile checks passed\n";
 }

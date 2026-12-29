@@ -1,6 +1,16 @@
 #pragma once
+#include <string>
 
 namespace reddy {
+// CEF treats an empty URL as "all cookies". Never dispatch an empty or stale target.
+inline bool CanClearHost(const std::string& menu_url, const std::string& current_url,
+                         const std::string& host) {
+  return menu_url == current_url && menu_url.rfind("https://", 0) == 0 &&
+         !host.empty() && host.size() <= 253 &&
+         host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:[]") ==
+             std::string::npos;
+}
+
 struct TabAction {
   const char* command;
   const char* label;
@@ -40,6 +50,7 @@ inline constexpr TabAction page[] = {
     {"IDC_FIND", "Find in page", 0},
     {"IDC_PRINT", "Print", 0},
     {"IDC_FULLSCREEN", "Toggle full screen", 0},
+    {"IDC_CLEAR_BROWSING_DATA", "Clear browsing data...", 0},
     {"IDC_OPTIONS", "Settings", 0},
 };
 inline constexpr int action_count = sizeof(actions) / sizeof(actions[0]);

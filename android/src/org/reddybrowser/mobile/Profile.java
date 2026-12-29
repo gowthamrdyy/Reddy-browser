@@ -3,7 +3,8 @@ package org.reddybrowser.mobile;
 public enum Profile {
     PERSONAL("Personal","personal",0xff172033),
     WORK("Work","work",0xff164b50),
-    STUDY("Study","study",0xff493476);
+    STUDY("Study","study",0xff493476),
+    PRIVATE("Private","private",0xff32203f);
 
     public final String label, key;
     public final int color;

@@ -36,6 +36,9 @@ public class MainActivity extends Activity {
     private ImageButton back, forward, reload, star;
     private SharedPreferences preferences;
     private Profile profile;
+    private boolean temporary;
+    private static final int UNLOCK = 401;
+    private final Set<String> skipHistory = new HashSet<>();
     private Tab current;
     private View home;
     private ImageView scene;
@@ -96,12 +99,39 @@ public class MainActivity extends Activity {
         profile = ((ProfileApp)getApplication()).profile;
         if (profileActivity(profile)!=getClass()) { finish(); return; }
         preferences = getSharedPreferences(profile.preferences(),MODE_PRIVATE);
+        temporary = profile==Profile.PRIVATE;
+        boolean locked = preferences.getBoolean("locked",false);
+        if (locked || temporary) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        if (locked) {
+            android.app.KeyguardManager manager = getSystemService(android.app.KeyguardManager.class);
+            android.content.Intent prompt = manager.createConfirmDeviceCredentialIntent(
+                "Unlock "+profile.label, "Confirm your screen lock to open Reddy");
+            if (prompt==null) { tip("Set up a device screen lock to unlock this profile."); finish(); return; }
+            startActivityForResult(prompt,UNLOCK);
+            return;
+        }
+        startBrowser();
+    }
+
+    @Override protected void onActivityResult(int request,int result,android.content.Intent data) {
+        super.onActivityResult(request,result,data);
+        if (request!=UNLOCK || root!=null) return;
+        if (result!=RESULT_OK) { finish(); return; }
+        startBrowser();
+    }
+
+    private void startBrowser() {
         getWindow().setStatusBarColor(profile.color);
         getWindow().setNavigationBarColor(profile.color);
         setTitle("Reddy · "+profile.label);
-        saved.addAll(preferences.getStringSet("bookmarks",Collections.emptySet()));
+        if (temporary) {
+            CookieManager.getInstance().setAcceptCookie(false);
+            CookieManager.getInstance().removeAllCookies(null);
+            WebStorage.getInstance().deleteAllData();
+        }
+        if (!temporary) saved.addAll(preferences.getStringSet("bookmarks",Collections.emptySet()));
         folders.putAll(LibraryData.folders(preferences.getStringSet("folders",Collections.emptySet()),saved));
-        if (preferences.getBoolean("keepHistory",false))
+        if (!temporary && preferences.getBoolean("keepHistory",false))
             recent.addAll(LibraryData.read(preferences.getString("recent","")));
         WebView.setWebContentsDebuggingEnabled(false);
         root = row(true);
@@ -234,7 +264,7 @@ public class MainActivity extends Activity {
         home = homePage();
         setContentView(root);
         Session previous = Session.read(preferences.getString("session", ""));
-        if (!preferences.getBoolean("restore",false) || previous.urls.isEmpty()) addTab();
+        if (temporary || !preferences.getBoolean("restore",false) || previous.urls.isEmpty()) addTab();
         else appendSession(previous);
     }
 
@@ -267,7 +297,7 @@ public class MainActivity extends Activity {
 
     private boolean savingRestore;
     private void remember() {
-        if (savingRestore || !preferences.getBoolean("restore",false)) return;
+        if (temporary || savingRestore || !preferences.getBoolean("restore",false)) return;
         String data = snapshot();
         if (!data.equals(preferences.getString("session","")))
             preferences.edit().putString("session",data).apply();
@@ -376,7 +406,10 @@ public class MainActivity extends Activity {
         provider.setOnClickListener(v -> chooseEngine());
         center.addView(provider,WRAP,dp(48));
         TextView bookmarks = label("Bookmarks",14);
-        bookmarks.setOnClickListener(v -> bookmarks());
+        if (temporary) {
+            bookmarks.setText("No cookies or scripts · Close to end");
+            bookmarks.setOnClickListener(v -> privateInfo());
+        } else bookmarks.setOnClickListener(v -> bookmarks());
         center.addView(bookmarks,MATCH,dp(48));
         ScrollView homeScroll = new ScrollView(this);
         homeScroll.setFillViewport(true);
@@ -398,8 +431,12 @@ public class MainActivity extends Activity {
         options.setAllowContentAccess(false);
         options.setSafeBrowsingEnabled(true);
         options.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        options.setJavaScriptEnabled(true);
-        options.setDomStorageEnabled(true);
+        options.setJavaScriptEnabled(!temporary);
+        if (temporary) {
+            options.setCacheMode(WebSettings.LOAD_NO_CACHE);
+            web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        }
+        options.setDomStorageEnabled(!temporary);
         options.setGeolocationEnabled(false);
         options.setJavaScriptCanOpenWindowsAutomatically(false);
         options.setSupportMultipleWindows(true);
@@ -408,7 +445,10 @@ public class MainActivity extends Activity {
         options.setUseWideViewPort(true);
         options.setLoadWithOverviewMode(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
-        web.setDownloadListener((url,ua,disposition,mime,size) -> confirmDownload(owner,web,url,mime,size));
+        web.setDownloadListener((url,ua,disposition,mime,size) -> {
+            if (temporary) tip("Downloads are off in Private");
+            else confirmDownload(owner,web,url,mime,size);
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 boolean blocked = !Navigation.allowed(request.getUrl().toString());
@@ -634,7 +674,7 @@ public class MainActivity extends Activity {
         enableControl(back,web != null);
         enableControl(forward,web != null && web.canGoForward());
         enableControl(reload,web != null);
-        enableControl(star,Navigation.allowed(current.url));
+        enableControl(star,!temporary && Navigation.allowed(current.url));
         boolean savedHere = saved.contains(current.url);
         star.setColorFilter(savedHere ? PINK : Color.WHITE);
         star.setContentDescription(savedHere ? "Remove bookmark" : "Add bookmark");
@@ -694,6 +734,7 @@ public class MainActivity extends Activity {
         if (tab.web == null) return;
         WebView old = tab.web;
         tab.web = null;
+        if (temporary) old.clearCache(true);
         if (old.getParent() != null) ((ViewGroup)old.getParent()).removeView(old);
         old.destroy();
         tab.title = "New Tab";
@@ -706,7 +747,7 @@ public class MainActivity extends Activity {
     private void closeTab(Tab target) {
         int index = tabs.indexOf(target);
         if (index < 0) return;
-        if (Navigation.allowed(target.url)) {
+        if (!temporary && Navigation.allowed(target.url) && !skipHistory.contains(LibraryData.site(target.url))) {
             closed.push(target.url);
             if (closed.size() > Session.LIMIT) closed.removeLast();
         }
@@ -761,6 +802,8 @@ public class MainActivity extends Activity {
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
             w.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             w.setDimAmount(.34f);
+            if (temporary || preferences.getBoolean("locked",false))
+                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
             w.setWindowAnimations(R.style.PanelMotion);
             w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE |
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
@@ -930,6 +973,7 @@ public class MainActivity extends Activity {
     private final java.util.Map<String,String> folders = new java.util.HashMap<>();
 
     private void recordVisit(String url) {
+        if (temporary || skipHistory.contains(LibraryData.site(url))) return;
         if (clearing || !Navigation.allowed(url) || (!recent.isEmpty() && recent.get(0).equals(url))) return;
         LibraryData.visit(recent,url);
         saveHistory();
@@ -1120,6 +1164,37 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void transferDetails(long id,String summary,boolean completed) {
+        String key = Long.toString(id);
+        if (!preferences.getStringSet("downloadIds",Collections.emptySet()).contains(key)) return;
+        AlertDialog.Builder details = new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Download details").setMessage(summary+"\n\nRemoving this entry keeps the file and does not stop an active transfer.")
+            .setNegativeButton("Back",(d,i) -> downloads())
+            .setNeutralButton("Hide entry",(d,i) -> {
+                Set<String> ids = new HashSet<>(preferences.getStringSet("downloadIds",Collections.emptySet()));
+                ids.remove(key);
+                preferences.edit().putStringSet("downloadIds",ids).apply();
+                downloads();
+            });
+        if (completed) details.setPositiveButton("Open file",(d,i) -> {
+            try {
+                android.app.DownloadManager dm = getSystemService(android.app.DownloadManager.class);
+                android.net.Uri uri = dm.getUriForDownloadedFile(id);
+                if (uri==null || !"content".equals(uri.getScheme())) { tip("File unavailable"); return; }
+                String mime = dm.getMimeTypeForDownloadedFile(id);
+                if (!DownloadPolicy.canOpen(summary.split("\n",2)[0],mime)) {
+                    tip("Download type unavailable or unexpected. Check Files.");
+                    return;
+                }
+                android.content.Intent view = new android.content.Intent(android.content.Intent.ACTION_VIEW)
+                    .setDataAndType(uri,mime)
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(android.content.Intent.createChooser(view,"Open download"));
+            } catch (RuntimeException unavailable) { tip("Cannot open this download"); }
+        });
+        details.show();
+    }
+
     private void downloads() {
         Sheet sheet = new Sheet("Downloads");
         sheet.button("All device downloads",true,this::openDownloads);
@@ -1130,7 +1205,8 @@ public class MainActivity extends Activity {
             public void run() {
                 if (!sheet.isShowing() || isDestroyed() || isFinishing()) return;
                 new Thread(() -> {
-                    ArrayList<String> rows = new ArrayList<>();
+                    java.util.Map<Long,String> rows = new java.util.LinkedHashMap<>();
+                    Set<Long> completed = new HashSet<>();
                     boolean active = false;
                     android.app.DownloadManager dm = getSystemService(android.app.DownloadManager.class);
                     Set<String> ids = preferences.getStringSet("downloadIds",Collections.emptySet());
@@ -1145,18 +1221,22 @@ public class MainActivity extends Activity {
                             if (!ids.contains(Long.toString(cursor.getLong(rowId)))) continue;
                             String state;
                             switch (cursor.getInt(status)) {
-                                case android.app.DownloadManager.STATUS_SUCCESSFUL: state="Complete"; break;
+                                case android.app.DownloadManager.STATUS_SUCCESSFUL: state="Complete"; completed.add(cursor.getLong(rowId)); break;
                                 case android.app.DownloadManager.STATUS_FAILED: state="Failed"; break;
                                 case android.app.DownloadManager.STATUS_PAUSED: state="Paused by Android"; active=true; break;
                                 case android.app.DownloadManager.STATUS_PENDING: state="Queued"; active=true; break;
                                 default: state="Downloading"; active=true;
                             }
                             int progress = LibraryData.progress(cursor.getLong(done),cursor.getLong(total));
-                            rows.add(cursor.getString(title)+"\n"+state+(progress<0 ? "" : " · "+progress+"%"));
+                            String size = android.text.format.Formatter.formatFileSize(MainActivity.this,Math.max(0L,cursor.getLong(done)));
+                            if (cursor.getLong(total)>0 && !completed.contains(cursor.getLong(rowId)))
+                                size += " / "+android.text.format.Formatter.formatFileSize(MainActivity.this,cursor.getLong(total));
+                            rows.put(cursor.getLong(rowId),cursor.getString(title)+"\n"+state+" · "+size+
+                                (progress<0 || completed.contains(cursor.getLong(rowId)) ? "" : " · "+progress+"%"));
                         }
                     } catch (RuntimeException unavailable) {
                         rows.clear();
-                        rows.add("Status unavailable. Check Files.");
+                        rows.put(-1L,"Status unavailable. Check Files.");
                         active=false;
                     }
                     final boolean again=active;
@@ -1164,7 +1244,13 @@ public class MainActivity extends Activity {
                         if (!sheet.isShowing() || isDestroyed() || isFinishing()) return;
                         sheet.list.removeAllViews();
                         if (rows.isEmpty()) sheet.item("No downloads yet",R.drawable.download,false,() -> {});
-                        for (String row : rows) sheet.item(row,R.drawable.download,true,MainActivity.this::openDownloads);
+                        for (java.util.Map.Entry<Long,String> row : rows.entrySet()) {
+                            long id = row.getKey();
+                            sheet.item(row.getValue(),R.drawable.download,true,() -> {
+                                if (id<0) openDownloads();
+                                else transferDetails(id,row.getValue(),completed.contains(id));
+                            });
+                        }
                         if (again) handler.postDelayed(this,1800);
                     });
                 },"ReddyTransfers").start();
@@ -1207,6 +1293,71 @@ public class MainActivity extends Activity {
         for (Tab tab : tabs) if (!tab.group.isEmpty()) groups.add(tab.group);
         for (String group : groups)
             sheet.item(group,R.drawable.folder,!group.equals(target.group),() -> { target.group=group; orderTabs(); });
+        sheet.present();
+    }
+
+    private static final String PRIVATE_NOTE =
+        "Private closes when the app goes into the background. Cookies, scripts, downloads, history and tab backups are off. Some sites may not work. WebView can leave device traces. Websites and networks can still see activity.";
+
+    private void privateInfo() {
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Experimental private session").setMessage(PRIVATE_NOTE)
+            .setPositiveButton("OK",null).show();
+    }
+
+    private void profileLock() {
+        boolean locked = preferences.getBoolean("locked",false);
+        if (!locked && !getSystemService(android.app.KeyguardManager.class).isDeviceSecure()) {
+            tip("Set up a device screen lock first.");
+            return;
+        }
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle((locked ? "Remove lock from " : "Lock ")+profile.label+"?")
+            .setMessage(locked ? "This profile will open without device confirmation." :
+                "Require your device screen lock to reopen. Leaving this profile closes its window. Unsaved tabs and forms can be lost. Anyone who can unlock this device can open the profile.")
+            .setNegativeButton("Cancel",null).setPositiveButton(locked ? "Remove" : "Enable",(d,i) -> {
+                preferences.edit().putBoolean("locked",!locked).apply();
+                if (locked) getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                tip(locked ? "Profile lock off" : "Profile lock on");
+            }).show();
+    }
+
+    private void siteControls() {
+        final String origin = LibraryData.site(current.url);
+        if (origin.isEmpty()) { tip("Open an HTTPS site first."); return; }
+        Sheet sheet = new Sheet("Site controls");
+        TextView address = sheetText(origin,15,TEXT);
+        address.setTextIsSelectable(true);
+        sheet.list.addView(address,MATCH,WRAP);
+        sheet.group("PERMISSIONS");
+        for (String rule : new String[]{"Camera and microphone blocked","Location blocked",
+                temporary ? "All cookies blocked" : "Third-party cookies blocked",
+                temporary ? "JavaScript off" : "JavaScript on"}) {
+            TextView item = sheetText(rule,15,GRAY);
+            item.setPadding(dp(8),dp(9),0,dp(9));
+            sheet.list.addView(item,MATCH,WRAP);
+        }
+        if (!temporary) {
+            sheet.item("Share page",R.drawable.share,true,this::share);
+            boolean skip = skipHistory.contains(origin);
+            sheet.item("Pause history · "+(skip ? "On" : "Off"),R.drawable.history,true,() -> {
+                if (skip) skipHistory.remove(origin);
+                else skipHistory.add(origin);
+                tip(skip ? "History resumed" : "New visits and closed tabs skipped until profile closes. Tab backups still apply.");
+            });
+            sheet.item("Forget visits",R.drawable.clear,true,() ->
+                new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+                    .setTitle("Forget visits to "+origin+"?")
+                    .setMessage("Remove this origin from recent history and recently closed tabs. Open tabs, Back lists, backups, cookies, site storage and bookmarks stay.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Forget",(d,i) -> {
+                        LibraryData.forget(recent,origin);
+                        LibraryData.forget(closed,origin);
+                        saveHistory();
+                        tip("Visits removed");
+                    }).show());
+            sheet.item("Clear all profile site data",R.drawable.clear,!clearing,this::clearSites);
+        }
         sheet.present();
     }
 
@@ -1272,7 +1423,9 @@ public class MainActivity extends Activity {
         send.putExtra(android.content.Intent.EXTRA_TEXT, current.url);
         startActivity(android.content.Intent.createChooser(send,"Share page"));
     }
+    private Navigation.Engine privateEngine = Navigation.Engine.DUCK;
     private Navigation.Engine engine() {
+        if (temporary) return privateEngine;
         return Navigation.Engine.from(preferences.getString("engine","DUCK"));
     }
 
@@ -1354,7 +1507,8 @@ public class MainActivity extends Activity {
         String[] labels = new String[engines.length];
         for (int i=0; i<labels.length; i++) labels[i] = engines[i].label;
         choices("Send searches to",labels,engine().ordinal(),i -> {
-            preferences.edit().putString("engine",engines[i].name()).apply();
+            if (temporary) privateEngine = engines[i];
+            else preferences.edit().putString("engine",engines[i].name()).apply();
             search.setText("Search " + engines[i].label);
             provider.setText(engines[i].label + "  ▾");
             input.setHint("Search " + engines[i].label + " or enter address");
@@ -1372,6 +1526,7 @@ public class MainActivity extends Activity {
 
     private static Class<? extends MainActivity> profileActivity(Profile p) {
         switch (p) {
+            case PRIVATE: return PrivateActivity.class;
             case WORK: return WorkActivity.class;
             case STUDY: return StudyActivity.class;
             default: return MainActivity.class;
@@ -1388,10 +1543,21 @@ public class MainActivity extends Activity {
                     remember();
                     android.content.Intent intent = new android.content.Intent(this,profileActivity(p));
                     intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(intent);
+                    if (p==Profile.PRIVATE) {
+                        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+                            .setTitle("Experimental private session")
+                            .setMessage(PRIVATE_NOTE).setNegativeButton("Cancel",null)
+                            .setPositiveButton("Open Private",(d,i) -> startActivity(intent)).show();
+                    } else startActivity(intent);
                 });
         }
-        sheet.item("Clear "+profile.label+" site data",R.drawable.clear,!clearing,this::clearSites);
+        if (temporary) {
+            sheet.button("End Private",true,this::finishAndRemoveTask);
+            sheet.present();
+            return;
+        }
+        sheet.button(preferences.getBoolean("locked",false) ? "Lock · On" : "Lock · Off",false,this::profileLock);
+        sheet.button("Clear site data",false,this::clearSites);
         sheet.group(profile.label.toUpperCase(java.util.Locale.ROOT)+" TAB BACKUP");
         Session backup = Session.read(preferences.getString("backup",""));
         sheet.item("Save open tabs",R.drawable.tabs,!clearing,() ->
@@ -1434,13 +1600,19 @@ public class MainActivity extends Activity {
         switcher.setOnClickListener(v -> { sheet.dismiss(); profiles(); });
         header.addView(switcher,1,new LinearLayout.LayoutParams(WRAP,dp(48)));
         boolean page = current.web != null;
-        sheet.item("Settings",R.drawable.settings,true,this::settings);
-        sheet.shortcuts();
+        if (temporary) {
+            sheet.item("Private session details",R.drawable.info,true,this::privateInfo);
+            sheet.item("End Private",R.drawable.clear,true,this::finishAndRemoveTask);
+        } else {
+            sheet.item("Settings",R.drawable.settings,true,this::settings);
+            sheet.shortcuts();
+        }
         sheet.item("Find in page",R.drawable.search,page,this::findText);
-        sheet.item("Share page",R.drawable.share,page,this::share);
+        sheet.item("Site controls",R.drawable.settings,page,this::siteControls);
+
         sheet.group("TABS");
-        sheet.item("Reopen closed tab",R.drawable.refresh,!closed.isEmpty(),this::reopen);
-        sheet.item("Restore tabs · " + (preferences.getBoolean("restore",false) ? "On" : "Off"),
+        if (!temporary) sheet.item("Reopen closed tab",R.drawable.refresh,!closed.isEmpty(),this::reopen);
+        if (!temporary) sheet.item("Restore tabs · " + (preferences.getBoolean("restore",false) ? "On" : "Off"),
             R.drawable.tabs,true,this::startup);
         sheet.item("Close tab",R.drawable.close,true,this::closeTab);
         sheet.button("All tabs",false,this::listTabs);
@@ -1448,7 +1620,7 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.5.0 · Alpha 3")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.5.0 · Alpha 4")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. No ad blocker is included. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
@@ -1460,7 +1632,20 @@ public class MainActivity extends Activity {
         super.onResume();
         if (current != null && current.web != null) current.web.onResume();
     }
+    @Override protected void onStop() {
+        super.onStop();
+        if (root==null || isChangingConfigurations()) return;
+        if (temporary) finishAndRemoveTask();
+        else if (preferences.getBoolean("locked",false)) {
+            remember();
+            finish();
+        }
+    }
     @Override protected void onDestroy() {
+        if (temporary && root!=null) {
+            CookieManager.getInstance().removeAllCookies(null);
+            WebStorage.getInstance().deleteAllData();
+        }
         for (Tab tab:tabs) discard(tab);
         super.onDestroy();
     }

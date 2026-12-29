@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.0-alpha.4 · Development
+
+- Android adds optional device credential gates, experimental restricted private sessions and controls for visit history by HTTPS origin.
+- Review download progress, open supported files and hide entries without deleting files.
+- Desktop adds a host-only cookie removal action and an engine-provided browsing data dialog where supported.
+
 ## 0.5.0-alpha.3 · Development
 
 - Switch Personal, Work and Study on Android 9+. Save and restore a manual tab backup per profile.

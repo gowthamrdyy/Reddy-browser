@@ -78,13 +78,15 @@ class OverlayTest(unittest.TestCase):
         app = manifest.find("application")
         self.assertEqual(app.get(attr+"name"),".ProfileApp")
         activities = {a.get(attr+"name"):a for a in app.findall("activity")}
-        for name in ("Work", "Study"):
+        for name in ("Work", "Study", "Private"):
             a = activities["."+name+"Activity"]
             self.assertEqual(a.get(attr+"exported"),"false")
             self.assertEqual(a.get(attr+"process"),":"+name.lower())
             self.assertEqual(a.get(attr+"taskAffinity"),"org.reddybrowser.mobile."+name.lower())
             self.assertEqual(a.get(attr+"launchMode"),"singleTask")
             self.assertIsNone(a.find("intent-filter"))
+            if name=="Private":
+                self.assertEqual(a.get(attr+"excludeFromRecents"),"true")
 
     def test_android_manifest(self):
         tree = ET.parse(ROOT / 'android/AndroidManifest.xml')

@@ -22,6 +22,12 @@ public class LibraryTest {
         assert LibraryData.progress(10,0)==-1;
         assert LibraryData.progress(15,10)==100;
         assert LibraryData.progress(7,10)==70;
+        List<String> visits = new ArrayList<>(Arrays.asList("https://EXAMPLE.org:443/path","https://example.org/?id=1",
+            "https://example.org:8443/","https://sub.example.org/","https://example.org.evil/"));
+        LibraryData.forget(visits,"https://example.org");
+        assert visits.equals(Arrays.asList("https://example.org:8443/","https://sub.example.org/","https://example.org.evil/"));
+        assert LibraryData.site("file:///a").isEmpty();
+        assert LibraryData.site("https://user@example.org").isEmpty();
         System.out.println("History, bookmark folder and transfer progress checks passed");
     }
 }
