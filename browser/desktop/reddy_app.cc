@@ -14,6 +14,10 @@
 namespace {
 constexpr int kTabMenu = MENU_ID_USER_FIRST + 100;
 
+constexpr int kLibrary = kTabMenu + 60;
+constexpr int kAudio = kTabMenu + 61;
+static_assert(kTabMenu + reddy::action_count + reddy::library_count < kLibrary);
+
 class TabControls final : public CefContextMenuHandler, public CefKeyboardHandler {
  public:
   void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
@@ -22,25 +26,36 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
     if (params->IsEditable() || (params->GetTypeFlags() & CM_TYPEFLAG_SELECTION) != 0)
       return;
     auto host = browser->GetHost();
-    CefRefPtr<CefMenuModel> tabs;
-    for (int i = 0; i < reddy::action_count; ++i) {
+    if (model->GetCount()) model->AddSeparator();
+    auto tabs = model->AddSubMenu(kTabMenu, "Tabs");
+    if (tabs) {
+      tabs->AddItem(kAudio, host->IsAudioMuted() ? "Unmute tab" : "Mute tab");
+      tabs->AddSeparator();
+    }
+    CefRefPtr<CefMenuModel> library;
+    for (int i = 0; i < reddy::action_count + reddy::library_count; ++i) {
       if (Command(host, i) < 0) continue;
-      if (!tabs) {
-        if (model->GetCount()) model->AddSeparator();
-        tabs = model->AddSubMenu(kTabMenu, "Tabs");
-        if (!tabs) return;
-      }
+      const bool is_library = i >= reddy::action_count;
+      if (is_library && !library) library = model->AddSubMenu(kLibrary, "Library");
+      auto menu = is_library ? library : tabs;
+      if (!menu) continue;
+      const auto& action = *reddy::ActionAt(i);
       const int item = kTabMenu + 1 + i;
-      tabs->AddItem(item, reddy::actions[i].label);
-      if (reddy::actions[i].key)
-        tabs->SetAccelerator(item, reddy::actions[i].key, false, false, true);
+      menu->AddItem(item, action.label);
+      if (action.key) menu->SetAccelerator(item, action.key, false, false, true);
     }
   }
 
   bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                             CefRefPtr<CefContextMenuParams>, int id,
                             cef_event_flags_t) override {
-    if (id <= kTabMenu || id > kTabMenu + reddy::action_count) return false;
+    if (id == kAudio) {
+      auto host = browser->GetHost();
+      host->SetAudioMuted(!host->IsAudioMuted());
+      return true;
+    }
+    if (id <= kTabMenu || id > kTabMenu + reddy::action_count + reddy::library_count)
+      return false;
     return Run(browser, id - kTabMenu - 1);
   }
 

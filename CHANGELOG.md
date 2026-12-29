@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4.0-alpha.3 · Local development
+
+- Android Library includes searchable recent history, saved bookmark folders and live system download status. Keeping recent addresses across launches is optional.
+- Organize Android tabs by pinning, duplicating and grouping. Restore tabs retains group and pin metadata.
+- The macOS and Windows page context menus expose supported native Library and group commands plus per-tab mute.
+
 ## 0.4.0-alpha.2 · Local development
 
 - Android saves the restoration choice and tab snapshot together before dismissing confirmation. The emulator test now distinguishes missing session data from a failed page load and tests disabling restoration.

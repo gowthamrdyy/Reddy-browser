@@ -26,6 +26,15 @@ public class SessionTest {
                 assert next == (i+1)%n;
             }
         }
+        List<String> groups=Arrays.asList("Work","College","");
+        List<Boolean> pins=Arrays.asList(true,false,true);
+        Session tagged=Session.read(Session.write(urls,2,groups,pins));
+        assert tagged.groups.equals(groups) && tagged.pinned.equals(pins);
+        assert tagged.selected==2 && tagged.urls.equals(urls);
+        assert Session.read("0\nhttps://example.org/").groups.get(0).isEmpty();
+        assert Session.compareTabs(true,"",false,"College")<0;
+        assert Session.compareTabs(false,"College",false,"")<0;
+        assert Session.compareTabs(false,"College",false,"College")==0;
         System.out.println("Session checks passed");
     }
 }

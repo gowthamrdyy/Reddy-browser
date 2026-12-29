@@ -1,4 +1,6 @@
-## Reddy Browser 0.4.0 · Alpha 2
+## Reddy Browser 0.4.0 · Alpha 3
+
+Android adds Library and tab organization. On desktop, right-click a page outside text fields to access the available Library and Tabs commands. Native desktop verification is pending.
 
 All three start pages offer Munnar, Twilight and Solid backgrounds. Android adds a scrollable tab strip, light menu panels, an engine shortcut, searchable tab cards and switching by swiping across the tab count. Desktop adds a separate Work profile directory selectable with REDDY_PROFILE=work. Profile isolation is unverified.
 

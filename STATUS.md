@@ -1,6 +1,6 @@
-# Status · 0.4.0-alpha.2
+# Status · 0.4.0-alpha.3
 
-The local Android test APK passed signing and alignment checks. JVM checks include 49 navigation cases plus session, tab cycling and download checks. The React preview and desktop controller passed 20 Node tests. Eight Python tests passed, including simulated restart test sequencing and failure classification. Twenty-three C++ URL, profile and command checks passed.
+The local Android test APK passed signing and alignment checks. JVM checks include 49 navigation cases plus session metadata, tab ordering, bookmark folder, recent history and download checks. The React preview and desktop controller passed 20 Node tests. Eight Python tests passed, including simulated restart test sequencing and failure classification. Twenty-seven C++ URL, profile and command checks passed.
 
 The earlier emulator run timed out waiting for Example Domain after force-stop. This revision addresses a possible save race. The actual restart still needs an emulator rerun.
 

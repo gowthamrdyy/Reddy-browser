@@ -26,7 +26,7 @@ The pin in `desktop/build.py` follows the [upstream example](https://github.com/
 
 ## Desktop tab controls
 
-Right-click a non-editable page area with no selection. The Tabs submenu offers only actions enabled by the current CEF host. Test tab search, previous, next, duplicate, reopen, vertical tab toggles and split view individually. While page content has focus outside input fields, try Alt+A for search and Alt+[ or Alt+] for adjacent tabs (Option on Mac). Check keyboard layout conflicts. The online browser uses native Chrome controls. The card grid remains a design study.
+Right-click a non-editable page area with no selection. Tabs provides per-tab audio mute. Additional pin, group and navigation commands depend on the current CEF host. Library routes to available built-in history, download and bookmark managers. Test tab search, previous, next, duplicate, reopen, vertical tab toggles and split view individually. While page content has focus outside input fields, try Alt+A for search and Alt+[ or Alt+] for adjacent tabs (Option on Mac). Check keyboard layout conflicts. The online browser uses native Chrome controls. The card grid remains a design study.
 
 ## Profiles and appearance
 

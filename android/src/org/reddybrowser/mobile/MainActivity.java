@@ -43,6 +43,11 @@ public final class MainActivity extends Activity {
         String url = "";
         String title = "New Tab";
         int percent = 100;
+        boolean pinned;
+        String group = "";
+        String caption() {
+            return (pinned ? "★ " : "") + (group.isEmpty() ? "" : group+" · ") + title;
+        }
     }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -86,6 +91,9 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         preferences = getSharedPreferences("local",MODE_PRIVATE);
         saved.addAll(preferences.getStringSet("bookmarks",Collections.emptySet()));
+        folders.putAll(LibraryData.folders(preferences.getStringSet("folders",Collections.emptySet()),saved));
+        if (preferences.getBoolean("keepHistory",false))
+            recent.addAll(LibraryData.read(preferences.getString("recent","")));
         WebView.setWebContentsDebuggingEnabled(false);
         LinearLayout root = row(true);
         root.setBackgroundColor(INK);
@@ -195,6 +203,8 @@ public final class MainActivity extends Activity {
             for (String url : previous.urls) {
                 Tab tab = new Tab();
                 tab.url = url;
+                tab.group = previous.groups.get(tabs.size());
+                tab.pinned = previous.pinned.get(tabs.size());
                 if (!url.isEmpty()) tab.title = "Saved tab";
                 tabs.add(tab);
             }
@@ -204,8 +214,14 @@ public final class MainActivity extends Activity {
 
     private String snapshot() {
         ArrayList<String> urls = new ArrayList<>();
-        for (Tab tab : tabs) urls.add(tab.url);
-        return Session.write(urls,tabs.indexOf(current));
+        ArrayList<String> groups = new ArrayList<>();
+        ArrayList<Boolean> pins = new ArrayList<>();
+        for (Tab tab : tabs) {
+            urls.add(tab.url);
+            groups.add(tab.group);
+            pins.add(tab.pinned);
+        }
+        return Session.write(urls,tabs.indexOf(current),groups,pins);
     }
 
     private boolean savingRestore;
@@ -366,6 +382,9 @@ public final class MainActivity extends Activity {
                 remember();
                 if (owner == current) renderControls();
             }
+            @Override public void onPageCommitVisible(WebView v,String url) {
+                if (owner.web == v && owner.url.equals(url)) recordVisit(url);
+            }
             @Override public void onPageFinished(WebView v, String url) {
                 if (owner.web == v && current == owner) renderControls();
             }
@@ -470,6 +489,7 @@ public final class MainActivity extends Activity {
                 title.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 title.setPadding(dp(14),0,0,0);
                 title.setOnClickListener(v -> select(tab));
+                title.setOnLongClickListener(v -> { tabTools(tab); return true; });
                 chip.addView(title,new LinearLayout.LayoutParams(0,MATCH,1));
                 ImageButton close = icon(R.drawable.close,"Close strip tab " + (chips.getChildCount()+1),v -> closeTab(tab));
                 chip.addView(close,dp(48),dp(48));
@@ -483,9 +503,9 @@ public final class MainActivity extends Activity {
             LinearLayout chip = (LinearLayout) chips.getChildAt(i);
             TextView title = (TextView) chip.getChildAt(0);
             boolean active = tab==current;
-            if (!tab.title.contentEquals(title.getText())) {
-                title.setText(tab.title);
-                title.setContentDescription("Open tab " + (i+1) + ", " + tab.title);
+            if (!tab.caption().contentEquals(title.getText())) {
+                title.setText(tab.caption());
+                title.setContentDescription("Open tab " + (i+1) + ", " + tab.caption());
             }
             if (changed || chip.isSelected()!=active) {
                 chip.setSelected(active);
@@ -686,6 +706,7 @@ public final class MainActivity extends Activity {
         filter.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
         sheet.body.addView(filter,1,new LinearLayout.LayoutParams(MATCH,dp(48)));
         sheet.button("Close current",false,this::closeTab);
+        sheet.button("Organize",false,() -> tabTools(current));
         sheet.button("New tab",true,this::addTab);
         Runnable refresh = new Runnable() {
             @Override public void run() {
@@ -694,7 +715,7 @@ public final class MainActivity extends Activity {
                 String query = filter.getText().toString();
                 for (Tab tab : tabs) {
                     String origin = Navigation.origin(tab.url);
-                    if (!Session.matches(tab.title,origin,query)) continue;
+                    if (!Session.matches(tab.caption(),origin,query)) continue;
                     boolean selected = current == tab;
                     int number = tabs.indexOf(tab)+1;
                     LinearLayout line = row(false);
@@ -709,7 +730,7 @@ public final class MainActivity extends Activity {
                     hit.addView(badge,dp(38),dp(38));
                     LinearLayout words = row(true);
                     words.setPadding(dp(12),0,0,0);
-                    TextView title = sheetText(tab.title,16,TEXT);
+                    TextView title = sheetText(tab.caption(),16,TEXT);
                     title.setSingleLine();
                     title.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -723,6 +744,7 @@ public final class MainActivity extends Activity {
                     hit.setOnClickListener(v -> { sheet.dismiss(); select(tab); });
                     hit.setContentDescription("Switch to tab " + number + ", " + detail);
                     hit.setSelected(selected);
+                    hit.setOnLongClickListener(v -> { sheet.dismiss(); tabTools(tab); return true; });
                     line.addView(hit,new LinearLayout.LayoutParams(0,WRAP,1));
                     ImageButton close = icon(R.drawable.close,"Close tab " + number,v -> {
                         closeTab(tab);
@@ -763,36 +785,307 @@ public final class MainActivity extends Activity {
         if (!Navigation.allowed(current.url)) return;
         if (saved.remove(current.url)) tip("Bookmark removed");
         else { saved.add(current.url); tip("Bookmark saved on this device"); }
-        preferences.edit().putStringSet("bookmarks",new HashSet<>(saved)).apply();
+        saveBookmarks();
+    }
+
+    private final java.util.List<String> recent = new ArrayList<>();
+    private final java.util.Map<String,String> folders = new java.util.HashMap<>();
+
+    private void recordVisit(String url) {
+        if (clearing || !Navigation.allowed(url) || (!recent.isEmpty() && recent.get(0).equals(url))) return;
+        LibraryData.visit(recent,url);
+        saveHistory();
+    }
+
+    private void saveHistory() {
+        if (preferences.getBoolean("keepHistory",false))
+            preferences.edit().putString("recent",String.join("\n",recent)).apply();
+    }
+
+    private void historySetting() {
+        boolean keep = preferences.getBoolean("keepHistory",false);
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle(keep ? "Stop saving history?" : "Keep history after restart?")
+            .setMessage(keep ? "Remove the saved list. Recent pages remain in memory until you clear history or the process ends." :
+                "Save up to 100 recent addresses on this device, including searches and current visits.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton(keep ? "Turn off" : "Turn on",(d,i) -> {
+                preferences.edit().putBoolean("keepHistory",!keep)
+                    .putString("recent",keep ? null : String.join("\n",recent)).apply();
+                history();
+            }).show();
+    }
+
+    private void filterLinks(Sheet sheet,int first,String hint) {
+        int end=sheet.list.getChildCount();
+        if (end<=first) return;
+        EditText filter = new EditText(this);
+        filter.setHint(hint);
+        filter.setTextSize(16);
+        filter.setSingleLine();
+        filter.setTextColor(TEXT);
+        filter.setHintTextColor(GRAY);
+        filter.setBackground(surface(0xffe9eaf0,16));
+        filter.setPadding(dp(16),0,dp(12),0);
+        filter.setSaveEnabled(false);
+        filter.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        filter.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
+        sheet.body.addView(filter,1,new LinearLayout.LayoutParams(MATCH,dp(48)));
+        TextView empty=sheetText("No matching addresses",15,GRAY);
+        empty.setVisibility(View.GONE);
+        sheet.list.addView(empty,MATCH,dp(56));
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence t,int start,int count,int after) {}
+            public void onTextChanged(CharSequence t,int start,int before,int count) {}
+            public void afterTextChanged(android.text.Editable t) {
+                boolean any=false;
+                for(int i=first;i<end;i++) {
+                    TextView entry=(TextView)sheet.list.getChildAt(i);
+                    boolean show=Session.matches(entry.getText().toString(),"",t.toString());
+                    entry.setVisibility(show ? View.VISIBLE : View.GONE);
+                    any |= show;
+                }
+                empty.setVisibility(any ? View.GONE : View.VISIBLE);
+                sheet.scroll.scrollTo(0,0);
+            }
+        });
+    }
+
+    private void history() {
+        Sheet sheet = new Sheet("History");
+        sheet.item("Keep after restart · " + (preferences.getBoolean("keepHistory",false) ? "On" : "Off"),
+            R.drawable.history,true,this::historySetting);
+        sheet.group("RECENT PAGES");
+        if (recent.isEmpty()) sheet.item("No recent pages",R.drawable.history,false,() -> {});
+        for (String url : new ArrayList<>(recent)) {
+            sheet.item(url,R.drawable.history,true,() -> navigate(url));
+            TextView item = (TextView)sheet.list.getChildAt(sheet.list.getChildCount()-1);
+            item.setMaxLines(2);
+            item.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            item.setOnLongClickListener(v -> {
+                recent.remove(url);
+                saveHistory();
+                sheet.dismiss();
+                history();
+                return true;
+            });
+        }
+        if (!recent.isEmpty()) filterLinks(sheet,2,"Search history");
+        if (!recent.isEmpty()) sheet.button("Clear history",false,() ->
+            new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+                .setTitle("Clear recent addresses?")
+                .setMessage("Open tabs, their Back lists, saved tabs and bookmarks will stay.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Clear",(d,i) -> {recent.clear(); saveHistory(); history();}).show());
+        sheet.present();
+    }
+
+    private void saveBookmarks() {
+        folders.keySet().retainAll(saved);
+        preferences.edit().putStringSet("bookmarks",new HashSet<>(saved))
+            .putStringSet("folders",LibraryData.encode(folders)).apply();
         renderControls();
     }
-    private void bookmarks() {
-        if (saved.isEmpty()) { tip("Use the star on a website to save it."); return; }
-        ArrayList<String> urls = new ArrayList<>(saved);
-        Collections.sort(urls);
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Bookmarks")
-            .setItems(urls.toArray(new String[0]),(d,i) -> navigate(urls.get(i)))
-            .setNeutralButton("Manage",(d,i) -> {
-                Set<String> removing = new HashSet<>();
-                new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Select bookmarks to remove")
-                    .setMultiChoiceItems(urls.toArray(new String[0]),null,(dialog,index,checked) -> {
-                        if (checked) removing.add(urls.get(index));
-                        else removing.remove(urls.get(index));
-                    }).setNegativeButton("Cancel",null).setPositiveButton("Remove",(dialog,which) -> {
-                        saved.removeAll(removing);
-                        preferences.edit().putStringSet("bookmarks",new HashSet<>(saved)).apply();
-                        renderControls();
-                    }).show();
-            })
-            .setNegativeButton("Cancel",null).show();
+
+    private void askName(String title,java.util.function.Consumer<String> save) {
+        EditText field = new EditText(new android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Light));
+        field.setHint("Name (up to 32 characters)");
+        field.setSingleLine();
+        field.setSaveEnabled(false);
+        field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        AlertDialog dialog = new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle(title).setView(field).setNegativeButton("Cancel",null)
+            .setPositiveButton("Save",null).create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = LibraryData.name(field.getText().toString());
+            if (name.isEmpty()) { field.setError("Enter a name of 1–32 characters"); return; }
+            dialog.dismiss();
+            save.accept(name);
+        });
     }
+
+    private void moveBookmarks(ArrayList<String> urls) {
+        Sheet sheet = new Sheet("Move to folder");
+        java.util.function.Consumer<String> move = folder -> {
+            for (String url : urls) {
+                if (folder.isEmpty()) folders.remove(url);
+                else folders.put(url,folder);
+            }
+            saveBookmarks();
+            bookmarkFolder(folder);
+        };
+        sheet.item("New folder",R.drawable.add,true,() -> askName("New folder",move));
+        sheet.item("Unfiled bookmarks",R.drawable.star,true,() -> move.accept(""));
+        for (String folder : new java.util.TreeSet<>(folders.values()))
+            sheet.item(folder,R.drawable.folder,true,() -> move.accept(folder));
+        sheet.present();
+    }
+
+    private void manageBookmarks(ArrayList<String> urls) {
+        boolean[] picked = new boolean[urls.size()];
+        AlertDialog dialog = new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Select bookmarks")
+            .setMultiChoiceItems(urls.toArray(new String[0]),picked,(d,i,value) -> picked[i]=value)
+            .setNegativeButton("Cancel",null).setNeutralButton("Remove",null).setPositiveButton("Move",null).create();
+        dialog.show();
+        for (int button : new int[]{AlertDialog.BUTTON_NEUTRAL,AlertDialog.BUTTON_POSITIVE}) {
+            dialog.getButton(button).setOnClickListener(v -> {
+                ArrayList<String> selected = new ArrayList<>();
+                for (int i=0;i<picked.length;i++) if (picked[i]) selected.add(urls.get(i));
+                if (selected.isEmpty()) { tip("Select at least one bookmark"); return; }
+                dialog.dismiss();
+                if (button==AlertDialog.BUTTON_POSITIVE) moveBookmarks(selected);
+                else {
+                    new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+                        .setTitle("Remove " + selected.size() + " selected?")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,i) -> {
+                            saved.removeAll(selected); saveBookmarks(); bookmarks();
+                        }).show();
+                }
+            });
+        }
+    }
+
+    private void bookmarks() { bookmarkFolder(null); }
+
+    private void bookmarkFolder(String folder) {
+        Sheet sheet = new Sheet(folder==null ? "Bookmarks" : folder.isEmpty() ? "Unfiled bookmarks" : folder);
+        if (folder==null && !folders.isEmpty()) {
+            for (String group : new java.util.TreeSet<>(folders.values()))
+                sheet.item(group,R.drawable.folder,true,() -> bookmarkFolder(group));
+            sheet.group("ALL BOOKMARKS");
+        }
+        ArrayList<String> urls = new ArrayList<>();
+        for (String url : saved)
+            if (folder==null || folder.equals(folders.getOrDefault(url,""))) urls.add(url);
+        Collections.sort(urls);
+        int first=sheet.list.getChildCount();
+        for (String url : urls) {
+            sheet.item(url,R.drawable.star,true,() -> navigate(url));
+            TextView row = (TextView) sheet.list.getChildAt(sheet.list.getChildCount()-1);
+            row.setMaxLines(2);
+            row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
+        filterLinks(sheet,first,"Search bookmarks");
+        if (urls.isEmpty()) sheet.item("Use the star to save a page",R.drawable.star,false,() -> {});
+        if (folder!=null) sheet.button("All bookmarks",false,this::bookmarks);
+        if (!urls.isEmpty()) sheet.button("Manage",true,() -> manageBookmarks(urls));
+        sheet.present();
+    }
+
+    private void library() {
+        Sheet sheet = new Sheet("Library");
+        sheet.item("History",R.drawable.history,true,this::history);
+        sheet.item("Bookmarks",R.drawable.star,true,this::bookmarks);
+        sheet.item("Downloads",R.drawable.download,true,this::downloads);
+        sheet.present();
+    }
+
+    private void openDownloads() {
+        try {
+            startActivity(new android.content.Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS));
+        } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+            tip("Open the Downloads folder in Files");
+        }
+    }
+
+    private void downloads() {
+        Sheet sheet = new Sheet("Downloads");
+        sheet.button("Open Downloads folder",true,this::openDownloads);
+        sheet.item("Loading downloads…",R.drawable.download,false,() -> {});
+        sheet.present();
+        android.os.Handler handler = new android.os.Handler(getMainLooper());
+        Runnable poll = new Runnable() {
+            public void run() {
+                if (!sheet.isShowing() || isDestroyed() || isFinishing()) return;
+                new Thread(() -> {
+                    ArrayList<String> rows = new ArrayList<>();
+                    boolean active = false;
+                    android.app.DownloadManager dm = getSystemService(android.app.DownloadManager.class);
+                    try (android.database.Cursor cursor = dm.query(new android.app.DownloadManager.Query())) {
+                        if (cursor == null) throw new IllegalStateException();
+                        int title = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TITLE);
+                        int status = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS);
+                        int done = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR);
+                        int total = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES);
+                        while (rows.size()<50 && cursor.moveToNext()) {
+                            String state;
+                            switch (cursor.getInt(status)) {
+                                case android.app.DownloadManager.STATUS_SUCCESSFUL: state="Complete"; break;
+                                case android.app.DownloadManager.STATUS_FAILED: state="Failed"; break;
+                                case android.app.DownloadManager.STATUS_PAUSED: state="Paused by Android"; active=true; break;
+                                case android.app.DownloadManager.STATUS_PENDING: state="Queued"; active=true; break;
+                                default: state="Downloading"; active=true;
+                            }
+                            int progress = LibraryData.progress(cursor.getLong(done),cursor.getLong(total));
+                            rows.add(cursor.getString(title)+"\n"+state+(progress<0 ? "" : " · "+progress+"%"));
+                        }
+                    } catch (RuntimeException unavailable) {
+                        rows.clear();
+                        rows.add("Status unavailable. Check Files.");
+                        active=false;
+                    }
+                    final boolean again=active;
+                    handler.post(() -> {
+                        if (!sheet.isShowing() || isDestroyed() || isFinishing()) return;
+                        sheet.list.removeAllViews();
+                        if (rows.isEmpty()) sheet.item("No downloads yet",R.drawable.download,false,() -> {});
+                        for (String row : rows) sheet.item(row,R.drawable.download,true,MainActivity.this::openDownloads);
+                        if (again) handler.postDelayed(this,1800);
+                    });
+                },"ReddyTransfers").start();
+            }
+        };
+        sheet.setOnDismissListener(d -> handler.removeCallbacks(poll));
+        poll.run();
+    }
+
+    private void orderTabs() {
+        tabs.sort((a,b) -> Session.compareTabs(a.pinned,a.group,b.pinned,b.group));
+        remember();
+        renderControls();
+    }
+
+    private void tabTools(Tab target) {
+        if (!tabs.contains(target)) return;
+        Sheet sheet = new Sheet("Organize tab");
+        sheet.item(target.pinned ? "Unpin tab" : "Pin tab",R.drawable.pin,true,() -> {
+            target.pinned=!target.pinned;
+            orderTabs();
+        });
+        sheet.item("Duplicate tab",R.drawable.tabs,tabs.size()<Session.LIMIT && !clearing,() -> {
+            Tab copy = new Tab();
+            copy.url=target.url;
+            copy.title=target.title;
+            copy.group=target.group;
+            tabs.add(copy);
+            tabs.sort((a,b) -> Session.compareTabs(a.pinned,a.group,b.pinned,b.group));
+            select(copy);
+        });
+        sheet.group("MOVE TO GROUP");
+        sheet.item("New group",R.drawable.add,true,() -> askName("New tab group",name -> {
+            target.group=name;
+            orderTabs();
+        }));
+        if (!target.group.isEmpty())
+            sheet.item("Remove from " + target.group,R.drawable.close,true,() -> { target.group=""; orderTabs(); });
+        java.util.TreeSet<String> groups = new java.util.TreeSet<>();
+        for (Tab tab : tabs) if (!tab.group.isEmpty()) groups.add(tab.group);
+        for (String group : groups)
+            sheet.item(group,R.drawable.folder,!group.equals(target.group),() -> { target.group=group; orderTabs(); });
+        sheet.present();
+    }
+
     private void clearSites() {
         if (clearing) return;
         new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Clear site data?")
-            .setMessage("Close all tabs and remove cookies, web storage and cache. Bookmarks stay on this device.")
+            .setMessage("Close all tabs and clear recent history, cookies, web storage and cache. Bookmarks stay on this device.")
             .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,i) -> {
                 clearing = true;
                 closed.clear();
+                recent.clear();
+                preferences.edit().remove("recent").apply();
                 preferences.edit().remove("session").apply();
                 for (Tab t:tabs) discard(t);
                 tabs.clear();
@@ -927,7 +1220,7 @@ public final class MainActivity extends Activity {
         Sheet sheet = new Sheet("Reddy");
         boolean page = current.web != null;
         sheet.item("Settings",R.drawable.settings,true,this::settings);
-        sheet.item("Bookmarks",R.drawable.star,true,this::bookmarks);
+        sheet.item("Library",R.drawable.folder,true,this::library);
         sheet.item("Find in page",R.drawable.search,page,this::findText);
         sheet.item("Share page",R.drawable.share,page,this::share);
         sheet.group("TABS");
@@ -940,7 +1233,7 @@ public final class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.4.0 · Alpha 2")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.4.0 · Alpha 3")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. No ad blocker is included. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }

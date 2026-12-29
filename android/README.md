@@ -32,6 +32,13 @@ Under Browser menu → Settings, choose DuckDuckGo (default), Google, Bing or Br
 
 The **Android emulator** workflow builds a fresh APK and launches it on an Android 14 virtual device. The test exercises the tab switcher, loads the public example.org page over HTTPS, saves a bookmark and reopens it. It requires network access. To repeat on a clean emulator with the APK already installed, set `ANDROID_SERIAL` to its emulator ID and run `python3 scripts/android_smoke.py` with ADB on PATH. Do not use a personal profile.
 
+## 0.4.0 Alpha 3
+
+- Browser menu → Library → History lists the last 100 distinct addresses. Long press to forget one. Keep after restart is off by default. Clearing this list preserves open tabs and their Back lists.
+- In Bookmarks, select Manage, check links and choose Move. Folders appear when populated. Move the final link out to remove a folder.
+- Library → Downloads shows up to 50 transfers returned by Android for this app. Open the system Downloads folder for files. Android handles scheduling. Reddy does not implement manual pause or resume.
+- Tap the tab counter → Organize or long press a tab title. Pinned tabs sort first, then named groups and ungrouped tabs. Duplicating loads the address without copying form values or Back history. Per-tab audio mute is desktop-only.
+
 ## 0.4.0 Alpha 2 checks
 
 With two tabs, use the strip to switch and close tabs. Check that the active tab stays in view. Toggle **Settings → Tab strip** and restart. Confirm the counter and the swipe gesture still work with the strip hidden.
