@@ -390,13 +390,53 @@ public final class MainActivity extends Activity {
                 });
             }).show();
     }
+    private void findText() {
+        final WebView page = current.web;
+        if (page == null) { tip("Open a website first."); return; }
+        EditText query = new EditText(this);
+        query.setSingleLine();
+        query.setHint("Text to find");
+        query.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        query.setSaveEnabled(false);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Find in page")
+            .setView(query).setPositiveButton("Next",null).setNeutralButton("Previous",null)
+            .setNegativeButton("Done",null).create();
+        dialog.setOnDismissListener(d -> {
+            if (current.web == page) { page.setFindListener(null); page.clearMatches(); }
+        });
+        dialog.show();
+        page.setFindListener((index,total,done) -> {
+            if (done && dialog.isShowing()) dialog.setTitle(total == 0 ? "No matches" : (index+1)+" of "+total);
+        });
+        query.addTextChangedListener(new android.text.TextWatcher() {
+            public void onTextChanged(CharSequence t,int start,int before,int count) {}
+            public void beforeTextChanged(CharSequence t,int start,int count,int after) {}
+            public void afterTextChanged(android.text.Editable t) {
+                if (current.web != page) return;
+                if (t.length() == 0) { page.clearMatches(); dialog.setTitle("Find in page"); }
+                else page.findAllAsync(t.toString());
+            }
+        });
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> page.findNext(true));
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> page.findNext(false));
+        query.requestFocus();
+    }
+    private void share() {
+        if (!Navigation.allowed(current.url)) { tip("Open a website first."); return; }
+        android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(android.content.Intent.EXTRA_TEXT, current.url);
+        startActivity(android.content.Intent.createChooser(send,"Share page"));
+    }
     private void menu() {
         new AlertDialog.Builder(this).setTitle("Reddy").setItems(new String[]{
-            "Bookmarks","Close tab","Clear site data","About Reddy"},(d,i) -> {
+            "Bookmarks","Close tab","Clear site data","About Reddy","Find in page","Share page"},(d,i) -> {
             if (i == 0) bookmarks();
             if (i == 1) closeTab();
             if (i == 2) clearSites();
-            if (i == 3) new AlertDialog.Builder(this).setTitle("Reddy 0.2 · Test build")
+            if (i == 4) findText();
+            if (i == 5) share();
+            if (i == 3) new AlertDialog.Builder(this).setTitle("Reddy 0.3.0 · Alpha 1")
                 .setMessage("Uses Android System WebView. Searches go to DuckDuckGo. Websites may store data. Browsing protections and compatibility are still being tested. No ad blocker is included. Avoid sensitive browsing.")
                 .setPositiveButton("OK",null).show();
         }).show();
