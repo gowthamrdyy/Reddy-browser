@@ -4,6 +4,8 @@
 #include "tests/cefsimple/simple_handler.h"
 #include "tests/cefsimple/file_url.h"
 #include "include/cef_browser.h"
+#include "include/cef_request_context.h"
+#include "tests/cefsimple/profile.h"
 #include "include/cef_path_util.h"
 #include "include/wrapper/cef_helpers.h"
 
@@ -16,6 +18,7 @@ constexpr int kTabMenu = MENU_ID_USER_FIRST + 100;
 
 constexpr int kLibrary = kTabMenu + 60;
 constexpr int kAudio = kTabMenu + 61;
+constexpr int kProfile = kTabMenu + 63;
 constexpr int kPage = kTabMenu + 62;
 static_assert(kTabMenu + reddy::command_count < kLibrary);
 
@@ -28,6 +31,13 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       return;
     auto host = browser->GetHost();
     if (model->GetCount()) model->AddSeparator();
+    auto context = host->GetRequestContext();
+    if (context) {
+      const std::string label = std::string("Profile: ") +
+          reddy::ProfileLabel(context->GetCachePath().ToString());
+      model->AddItem(kProfile, label);
+      model->SetEnabled(kProfile, false);
+    }
     auto tabs = model->AddSubMenu(kTabMenu, "Tabs");
     if (tabs) {
       tabs->AddItem(kAudio, host->IsAudioMuted() ? "Unmute tab" : "Mute tab");

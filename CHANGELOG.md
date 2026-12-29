@@ -1,5 +1,11 @@
 # Changes
 
+## 0.5.0-alpha.3 · Development
+
+- Switch Personal, Work and Study on Android 9+. Save and restore a manual tab backup per profile.
+- Desktop archives add profile launchers and an experimental in-memory CEF browsing mode.
+- Android smoke coverage now includes profile settings, bookmarks and manual backup recovery.
+
 ## 0.5.0-alpha.2 · Development
 
 Type `!` in the Android address bar or desktop start page to choose a provider for one search. Use `!g` for Google, `!d` for DuckDuckGo, `!b` for Bing or `!br` for Brave, followed by a space and your query. The default provider stays unchanged.

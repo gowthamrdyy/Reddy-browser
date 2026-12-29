@@ -21,7 +21,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
-public final class MainActivity extends Activity {
+public class MainActivity extends Activity {
     private static final int MATCH = -1, WRAP = -2;
     private static final int INK = 0xff172033, MUTED = 0xffc8c9d2, PINK = 0xffff9cb2;
     private final ArrayList<Tab> tabs = new ArrayList<>();
@@ -35,6 +35,7 @@ public final class MainActivity extends Activity {
     private ProgressBar progress;
     private ImageButton back, forward, reload, star;
     private SharedPreferences preferences;
+    private Profile profile;
     private Tab current;
     private View home;
     private ImageView scene;
@@ -92,17 +93,23 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        preferences = getSharedPreferences("local",MODE_PRIVATE);
+        profile = ((ProfileApp)getApplication()).profile;
+        if (profileActivity(profile)!=getClass()) { finish(); return; }
+        preferences = getSharedPreferences(profile.preferences(),MODE_PRIVATE);
+        getWindow().setStatusBarColor(profile.color);
+        getWindow().setNavigationBarColor(profile.color);
+        setTitle("Reddy · "+profile.label);
         saved.addAll(preferences.getStringSet("bookmarks",Collections.emptySet()));
         folders.putAll(LibraryData.folders(preferences.getStringSet("folders",Collections.emptySet()),saved));
         if (preferences.getBoolean("keepHistory",false))
             recent.addAll(LibraryData.read(preferences.getString("recent","")));
         WebView.setWebContentsDebuggingEnabled(false);
         root = row(true);
-        root.setBackgroundColor(INK);
+        root.setBackgroundColor(profile.color);
         LinearLayout top = addressRow = row(false);
         top.setPadding(dp(6),dp(5),dp(6),dp(5));
         ImageButton logo = icon(R.drawable.tiger_white,"Show start page",v -> showHome());
+        logo.setOnLongClickListener(v -> { profiles(); return true; });
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setPadding(dp(9),dp(9),dp(9),dp(9));
         top.addView(logo,dp(48),dp(48));
@@ -228,17 +235,22 @@ public final class MainActivity extends Activity {
         setContentView(root);
         Session previous = Session.read(preferences.getString("session", ""));
         if (!preferences.getBoolean("restore",false) || previous.urls.isEmpty()) addTab();
-        else {
-            for (String url : previous.urls) {
-                Tab tab = new Tab();
-                tab.url = url;
-                tab.group = previous.groups.get(tabs.size());
-                tab.pinned = previous.pinned.get(tabs.size());
-                if (!url.isEmpty()) tab.title = "Saved tab";
-                tabs.add(tab);
-            }
-            select(tabs.get(previous.selected));
+        else appendSession(previous);
+    }
+
+    private void appendSession(Session previous) {
+        int start = tabs.size();
+        for (int i=0;i<previous.urls.size();i++) {
+            Tab tab = new Tab();
+            tab.url = previous.urls.get(i);
+            tab.group = previous.groups.get(i);
+            tab.pinned = previous.pinned.get(i);
+            if (!tab.url.isEmpty()) tab.title = "Saved tab";
+            tabs.add(tab);
         }
+        Tab selected = tabs.get(start+previous.selected);
+        tabs.sort((a,b) -> Session.compareTabs(a.pinned,a.group,b.pinned,b.group));
+        select(selected);
     }
 
     private String snapshot() {
@@ -371,7 +383,7 @@ public final class MainActivity extends Activity {
         homeScroll.addView(center,MATCH,WRAP);
         homeScroll.setPadding(0,0,0,dp(44));
         frame.addView(homeScroll,MATCH,MATCH);
-        TextView status = label("Reddy  /  Test build · Use sample data",12);
+        TextView status = label("Reddy  /  "+profile.label+" · Use sample data",12);
         frame.addView(status,new FrameLayout.LayoutParams(MATCH,dp(44),Gravity.BOTTOM));
         return frame;
     }
@@ -476,7 +488,10 @@ public final class MainActivity extends Activity {
                     request.setTitle(name)
                         .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,name)
                         .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                    getSystemService(android.app.DownloadManager.class).enqueue(request);
+                    long id = getSystemService(android.app.DownloadManager.class).enqueue(request);
+                    Set<String> ids = new HashSet<>(preferences.getStringSet("downloadIds",Collections.emptySet()));
+                    ids.add(Long.toString(id));
+                    preferences.edit().putStringSet("downloadIds",ids).apply();
                     tip("Download queued. Check Android notifications for progress.");
                 } catch (RuntimeException unavailable) {
                     tip("Android could not start the download.");
@@ -1107,7 +1122,7 @@ public final class MainActivity extends Activity {
 
     private void downloads() {
         Sheet sheet = new Sheet("Downloads");
-        sheet.button("Open Downloads folder",true,this::openDownloads);
+        sheet.button("All device downloads",true,this::openDownloads);
         sheet.item("Loading downloads…",R.drawable.download,false,() -> {});
         sheet.present();
         android.os.Handler handler = new android.os.Handler(getMainLooper());
@@ -1118,13 +1133,16 @@ public final class MainActivity extends Activity {
                     ArrayList<String> rows = new ArrayList<>();
                     boolean active = false;
                     android.app.DownloadManager dm = getSystemService(android.app.DownloadManager.class);
+                    Set<String> ids = preferences.getStringSet("downloadIds",Collections.emptySet());
                     try (android.database.Cursor cursor = dm.query(new android.app.DownloadManager.Query())) {
                         if (cursor == null) throw new IllegalStateException();
+                        int rowId = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_ID);
                         int title = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TITLE);
                         int status = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS);
                         int done = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR);
                         int total = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES);
                         while (rows.size()<50 && cursor.moveToNext()) {
+                            if (!ids.contains(Long.toString(cursor.getLong(rowId)))) continue;
                             String state;
                             switch (cursor.getInt(status)) {
                                 case android.app.DownloadManager.STATUS_SUCCESSFUL: state="Complete"; break;
@@ -1195,13 +1213,13 @@ public final class MainActivity extends Activity {
     private void clearSites() {
         if (clearing) return;
         new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Clear site data?")
-            .setMessage("Close all tabs and clear recent history, cookies, web storage and cache. Bookmarks stay on this device.")
+            .setMessage("Close all "+profile.label+" tabs and clear this profile’s tab backup, recent history, cookies, web storage and cache. Bookmarks stay on this device.")
             .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,i) -> {
                 clearing = true;
                 closed.clear();
                 recent.clear();
                 preferences.edit().remove("recent").apply();
-                preferences.edit().remove("session").apply();
+                preferences.edit().remove("session").remove("backup").apply();
                 for (Tab t:tabs) discard(t);
                 tabs.clear();
                 addTab();
@@ -1352,8 +1370,69 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private static Class<? extends MainActivity> profileActivity(Profile p) {
+        switch (p) {
+            case WORK: return WorkActivity.class;
+            case STUDY: return StudyActivity.class;
+            default: return MainActivity.class;
+        }
+    }
+
+    private void profiles() {
+        Sheet sheet = new Sheet("Profiles");
+        boolean supported = android.os.Build.VERSION.SDK_INT >= 28;
+        sheet.group(supported ? "SEPARATE TABS & SITE DATA" : "MORE PROFILES REQUIRE ANDROID 9");
+        for (Profile p : Profile.values()) {
+            sheet.item(p.label+(profile==p ? " · Current" : ""),
+                profile==p ? R.drawable.check : R.drawable.circle,supported && profile!=p,() -> {
+                    remember();
+                    android.content.Intent intent = new android.content.Intent(this,profileActivity(p));
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(intent);
+                });
+        }
+        sheet.item("Clear "+profile.label+" site data",R.drawable.clear,!clearing,this::clearSites);
+        sheet.group(profile.label.toUpperCase(java.util.Locale.ROOT)+" TAB BACKUP");
+        Session backup = Session.read(preferences.getString("backup",""));
+        sheet.item("Save open tabs",R.drawable.tabs,!clearing,() ->
+            new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+                .setTitle("Save "+profile.label+" tabs?")
+                .setMessage("Full addresses including searches will replace this profile’s last backup on this device. Page contents and forms are excluded.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Save",(d,i) -> {
+                    preferences.edit().putString("backup",snapshot()).apply();
+                    tip("Saved "+profile.label+" tabs");
+                }).show());
+        if (!backup.urls.isEmpty()) {
+            sheet.item("Restore backup · "+backup.urls.size()+(backup.urls.size()==1 ? " tab" : " tabs"),R.drawable.refresh,!clearing,() -> restoreBackup(backup));
+            sheet.item("Delete backup",R.drawable.clear,true,() ->
+                new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+                    .setTitle("Delete "+profile.label+" tab backup?")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,i) ->
+                        preferences.edit().remove("backup").apply()).show());
+        }
+        sheet.present();
+    }
+
+    private void restoreBackup(Session backup) {
+        boolean reuse = current.web==null && Session.reuseForReopen(tabs.size(),current.url,current.pinned,current.group);
+        if (tabs.size()+backup.urls.size()-(reuse ? 1 : 0)>Session.LIMIT) {
+            tip("Close some tabs first. The backup is unchanged.");
+            return;
+        }
+        if (reuse) tabs.clear();
+        appendSession(backup);
+    }
+
     private void menu() {
         Sheet sheet = new Sheet("Reddy");
+        LinearLayout header = (LinearLayout)sheet.heading.getParent();
+        TextView switcher = label(profile.label+"  ▾",14);
+        switcher.setMinWidth(dp(80));
+        switcher.setContentDescription("Switch profile · "+profile.label);
+        switcher.setBackground(surface(profile.color,18));
+        switcher.setPadding(dp(14),0,dp(14),0);
+        switcher.setOnClickListener(v -> { sheet.dismiss(); profiles(); });
+        header.addView(switcher,1,new LinearLayout.LayoutParams(WRAP,dp(48)));
         boolean page = current.web != null;
         sheet.item("Settings",R.drawable.settings,true,this::settings);
         sheet.shortcuts();
@@ -1369,7 +1448,7 @@ public final class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.5.0 · Alpha 2")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.5.0 · Alpha 3")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. No ad blocker is included. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }

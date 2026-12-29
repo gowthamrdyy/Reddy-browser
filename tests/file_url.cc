@@ -40,5 +40,14 @@ int main() {
   assert(reddy::WindowsProfile(L"C:\\Local", L"default") == L"C:\\Local\\ReddyDev\\User Data");
   assert(reddy::WindowsProfile(L"C:\\Local", L"work") == L"C:\\Local\\ReddyDev-Work\\User Data");
   assert(reddy::WindowsProfile(L"C:\\Local", L"..\\other").empty());
-  std::cout << "18 desktop action, 5 start URL and 7 profile checks passed\n";
+  assert(reddy::MacProfile("/Users/test", "study") == "/Users/test/Library/Application Support/ReddyDev-Study");
+  assert(reddy::MacProfile("/Users/test", "private") == "/Users/test/Library/Application Support/ReddyDev-Private");
+  assert(reddy::WindowsProfile(L"C:\\Local", L"study") == L"C:\\Local\\ReddyDev-Study\\User Data");
+  assert(reddy::WindowsProfile(L"C:\\Local", L"private") == L"C:\\Local\\ReddyDev-Private\\User Data");
+  assert(std::string(reddy::ProfileLabel("")) == "Private (experimental)");
+  assert(std::string(reddy::ProfileLabel("/home/ReddyDev-Private")) == "Persistent session");
+  assert(std::string(reddy::ProfileLabel("C:\\Local\\ReddyDev-Study\\User Data")) == "Study");
+  assert(std::string(reddy::ProfileLabel("/home/ReddyDev-Work")) == "Work");
+  assert(std::string(reddy::ProfileLabel("/Users/ReddyDev-Work/Library/ReddyDev/Default")) == "Personal");
+  std::cout << "18 desktop action, 5 start URL and 16 profile checks passed\n";
 }

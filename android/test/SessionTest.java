@@ -1,3 +1,4 @@
+import org.reddybrowser.mobile.Profile;
 import java.util.*;
 import org.reddybrowser.mobile.Session;
 
@@ -8,6 +9,14 @@ public class SessionTest {
         assert !Session.reuseForReopen(1,"https://example.org/",false,"");
         assert !Session.reuseForReopen(1,"",true,"");
         assert !Session.reuseForReopen(1,"",false,"Work");
+        assert Profile.forProcess("app","app").preferences().equals("local");
+        assert Profile.forProcess("app","app:work")==Profile.WORK;
+        assert Profile.forProcess("app","app:study")==Profile.STUDY;
+        assert !Profile.WORK.preferences().equals(Profile.STUDY.preferences());
+        try {
+            Profile.forProcess("app","app:other");
+            throw new AssertionError("Unknown process accepted");
+        } catch (IllegalStateException expected) {}
         Session single = Session.read(Session.write(Collections.singletonList("https://example.org/"),0));
         assert single.selected == 0 && single.urls.equals(Collections.singletonList("https://example.org/"));
         assert Session.read(null).urls.isEmpty();

@@ -28,3 +28,11 @@ Inspect focus, escape dismissal, form errors, disabled and selected controls, re
 Add upstream unit, component, integration, browser, visual regression, accessibility, security, private-profile, installer, update and crash-recovery tests. Compare cold and warm starts, idle and 10/20-tab memory, CPU, GPU, page loads and battery against stock Chromium on the same machine, revision, sites and profiles. Use multiple runs, report spread and document methodology.
 
 Check search, YouTube, Gmail, Drive, Docs, GitHub, Instagram, Reddit, Wikipedia, Amazon, Microsoft 365, Canva, university portals, PDFs, conferencing and supported streaming services. Use authorized test fixtures without real purchases, credentials or private data. Classify limitations by baseline, patch, filter or licensing issue.
+
+## Alpha 3 profile checks
+
+1. With test data, set a distinct cookie and local storage value on the same controlled HTTPS origin in Personal, Work and Study. Revisit each, restart the app and verify that each sees only its own values. Repeat with a service worker and cached response.
+2. Change engine and bookmarks in Work. Check Personal and Study before and after clearing Work data. The shared system Downloads folder is outside this boundary.
+3. Save a grouped, pinned tab backup, open another page and restore. Check the selected tab and group. Repeat at the tab limit and confirm no tabs are lost.
+4. On desktop, check each packaged launcher and native profile menu entry. Close every Private window, wait for process exit, reopen and verify no previous cookies, local storage, history or saved start page settings are visible. Check the private root for retained data.
+5. On Android 8 verify only Personal can run. On Android 9+ verify separate tasks, process death and reentry via the app icon.

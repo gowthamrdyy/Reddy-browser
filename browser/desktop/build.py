@@ -65,6 +65,7 @@ def configure_host(src, mac):
   const char* home = std::getenv("HOME");
   if (!home || home[0] != '/') { return 1; }
   const char* reddy_mode = std::getenv("REDDY_PROFILE");
+  const bool private_session = reddy_mode && std::string(reddy_mode) == "private";
   const auto profile_root = reddy::MacProfile(home, reddy_mode ? reddy_mode : "");
   if (profile_root.empty()) { return 1; }
 '''
@@ -76,13 +77,18 @@ def configure_host(src, mac):
   wchar_t reddy_mode[16] = {};
   const DWORD mode_size = GetEnvironmentVariableW(L"REDDY_PROFILE", reddy_mode, 16);
   if (mode_size >= 16) { return 1; }
+  const bool private_session = std::wstring(reddy_mode, mode_size) == L"private";
   const auto profile_root = reddy::WindowsProfile(std::wstring(folder, count),
                                                  std::wstring(reddy_mode, mode_size));
   if (profile_root.empty()) { return 1; }
 '''
     setting = (declaration + profile + '''
   CefString(&settings.root_cache_path) = profile_root;
-  CefString(&settings.cache_path) = profile_root;
+  // CEF uses an in-memory browser cache when cache_path is empty.
+  // Each launch mode still needs its own installation root and process lock.
+  if (!private_session) {
+    CefString(&settings.cache_path) = profile_root;
+  }
   settings.background_color = CefColorSetARGB(255, 246, 247, 250);
   settings.command_line_args_disabled = true;
   settings.log_severity = LOGSEVERITY_DISABLE;

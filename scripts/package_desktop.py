@@ -19,6 +19,22 @@ else:
     assert app.name == "Reddy.exe" and (app.parent / "locales").is_dir()
     shutil.copytree(app.parent, out, dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("*.pdb", "*.ilk", "*.lib", "*.exp", "*.obj"))
+# Ship fixed choices alongside the unmodified app bundle and sandbox helpers.
+for mode in ("default", "work", "study", "private"):
+    label = {"default": "Personal", "private": "Private (experimental)"}.get(mode, mode.title())
+    if mac:
+        launcher = out / f"Reddy {label}.command"
+        launcher.write_text(
+            '#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\n'
+            f'export REDDY_PROFILE={mode}\nexec "./Reddy.app/Contents/MacOS/Reddy"\n',
+            encoding="utf-8")
+        launcher.chmod(0o755)
+    else:
+        launcher = out / f"Reddy {label}.cmd"
+        launcher.write_bytes((
+            '@echo off\r\nsetlocal\r\n'
+            f'set "REDDY_PROFILE={mode}"\r\nstart "" "%~dp0Reddy.exe"\r\n'
+        ).encode("ascii"))
 sdk = next(root.glob("cef_binary_*/LICENSE.txt"))
 shutil.copyfile(sdk, out / "CEF-LICENSE.txt")
 for doc in ("LICENSE", "THIRD_PARTY_NOTICES.md", "SECURITY.md", "RELEASE.md"):

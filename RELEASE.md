@@ -1,3 +1,11 @@
+## Reddy Browser 0.5.0 · Alpha 3
+
+On Android 9 and later, tap the profile in the browser menu or hold the tiger icon. Personal keeps the original data. Work and Study each use a dedicated app process, WebView directory and preferences. Android 8 supports Personal only. Profiles share the same OS account, permissions and system Downloads folder. The browser download list includes items tracked since this update.
+
+Save a tab backup from Profiles to keep one manual snapshot per profile. This stores full URLs locally, including searches. Restore adds the tabs without replacing open pages, subject to the 12-tab limit. Clearing profile site data removes the backup. Turning off automatic restore leaves manual backups intact.
+
+Desktop packages include Personal, Work, Study and experimental Private launchers (.command on Mac and .cmd on Windows). Keep them beside the app. Right-click a page to check the active profile. Private leaves the CEF browser cache path empty. Installation data and downloaded files can remain. Use sample data until native isolation and cleanup tests pass. Android profiles are persistent and do not provide private browsing.
+
 ## Reddy Browser 0.5.0 · Alpha 2
 
 Type `!` in the Android address bar or desktop start page to choose a provider for one search. Use `!g` for Google, `!d` for DuckDuckGo, `!b` for Bing or `!br` for Brave, followed by a space and your query. The default provider stays unchanged.

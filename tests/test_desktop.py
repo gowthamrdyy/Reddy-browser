@@ -29,6 +29,8 @@ class OverlayTest(unittest.TestCase):
                 self.assertIn("MacProfile" if mac else "WindowsProfile", text)
                 self.assertTrue((sample / "profile.h").is_file())
                 self.assertIn("profile_root.empty()",text)
+                self.assertIn("if (!private_session) {",text)
+                self.assertEqual(text.count("settings.cache_path"),1)
                 self.assertIn("command_line_args_disabled = true", text)
                 self.assertNotIn("no_sandbox", text)
                 self.assertIn("if(NOT USE_SANDBOX)", config.read_text())
@@ -69,6 +71,20 @@ class OverlayTest(unittest.TestCase):
         self.assertIn("form-action https://duckduckgo.com", html)
         self.assertIn("data:image/webp;base64,", html)
         self.assertIn('name="referrer" content="no-referrer"', html)
+
+    def test_profile_processes_are_internal_and_distinct(self):
+        manifest = ET.parse(ROOT / "android/AndroidManifest.xml")
+        attr = "{http://schemas.android.com/apk/res/android}"
+        app = manifest.find("application")
+        self.assertEqual(app.get(attr+"name"),".ProfileApp")
+        activities = {a.get(attr+"name"):a for a in app.findall("activity")}
+        for name in ("Work", "Study"):
+            a = activities["."+name+"Activity"]
+            self.assertEqual(a.get(attr+"exported"),"false")
+            self.assertEqual(a.get(attr+"process"),":"+name.lower())
+            self.assertEqual(a.get(attr+"taskAffinity"),"org.reddybrowser.mobile."+name.lower())
+            self.assertEqual(a.get(attr+"launchMode"),"singleTask")
+            self.assertIsNone(a.find("intent-filter"))
 
     def test_android_manifest(self):
         tree = ET.parse(ROOT / 'android/AndroidManifest.xml')
