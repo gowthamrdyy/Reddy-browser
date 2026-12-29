@@ -26,6 +26,7 @@ public final class MainActivity extends Activity {
     private static final int INK = 0xff202437, MUTED = 0xffc8c9d2, PINK = 0xffff9cb2;
     private final ArrayList<Tab> tabs = new ArrayList<>();
     private final Set<String> saved = new HashSet<>();
+    private LinearLayout root, addressRow;
     private FrameLayout content;
     private EditText input;
     private TextView count, search, provider;
@@ -95,9 +96,9 @@ public final class MainActivity extends Activity {
         if (preferences.getBoolean("keepHistory",false))
             recent.addAll(LibraryData.read(preferences.getString("recent","")));
         WebView.setWebContentsDebuggingEnabled(false);
-        LinearLayout root = row(true);
+        root = row(true);
         root.setBackgroundColor(INK);
-        LinearLayout top = row(false);
+        LinearLayout top = addressRow = row(false);
         top.setPadding(dp(6),dp(5),dp(6),dp(5));
         ImageButton logo = icon(R.drawable.tiger_white,"Show start page",v -> showHome());
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -195,6 +196,7 @@ public final class MainActivity extends Activity {
         }
         bar.setPadding(dp(5),dp(5),dp(5),dp(7));
         root.addView(bar,MATCH,WRAP);
+        if (preferences.getBoolean("bottomAddress",false)) placeAddress(true);
         home = homePage();
         setContentView(root);
         Session previous = Session.read(preferences.getString("session", ""));
@@ -284,7 +286,9 @@ public final class MainActivity extends Activity {
     private void reopen() {
         if (closed.isEmpty()) { tip("No recently closed pages"); return; }
         if (tabs.size() >= Session.LIMIT || clearing) { tip("Cannot open a tab right now"); return; }
-        addTab();
+        // Closing the last page creates a start tab. Reuse it on undo.
+        if (current.web != null || !Session.reuseForReopen(tabs.size(),current.url,current.pinned,current.group))
+            addTab();
         navigate(closed.pop());
     }
 
@@ -1177,12 +1181,25 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void placeAddress(boolean bottom) {
+        root.removeView(addressRow);
+        root.removeView(progress);
+        int index = bottom ? root.indexOfChild(content)+1 : root.indexOfChild(strip)+1;
+        root.addView(bottom ? progress : addressRow,index);
+        root.addView(bottom ? addressRow : progress,index+1);
+    }
+
     private void settings() {
         Sheet sheet = new Sheet("Settings");
         sheet.group("BROWSING");
         sheet.item("Search engine · " + engine().label,R.drawable.search,true,this::chooseEngine);
         sheet.item("Website text · " + textSize() + "%",R.drawable.text,true,this::chooseSize);
         sheet.item("Background · " + WALLPAPERS[wallpaper()],R.drawable.home,true,this::chooseWallpaper);
+        boolean bottom = preferences.getBoolean("bottomAddress",false);
+        sheet.item("Address bar · " + (bottom ? "Bottom" : "Top"),R.drawable.search,true,() -> {
+            preferences.edit().putBoolean("bottomAddress",!bottom).apply();
+            placeAddress(!bottom);
+        });
         boolean visible = preferences.getBoolean("strip",true);
         sheet.item("Tab strip · " + (visible ? "On" : "Off"),R.drawable.tabs,true,() -> {
             preferences.edit().putBoolean("strip",!visible).apply();
@@ -1233,7 +1250,7 @@ public final class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.4.0 · Alpha 3")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.4.0 · Alpha 4")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. No ad blocker is included. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }

@@ -73,3 +73,15 @@ test("appearance survives reopening and reset keeps the search provider", () => 
   assert.equal(again("#engine").value, "Google");
   assert.equal(again("#blur").value, 0);
 });
+
+test("desktop accent is validated, retained and reset", () => {
+  let data = '{"accent":"unknown"}';
+  const storage = { getItem: () => data, setItem: (_, v) => (data = v) };
+  const page = launch(storage);
+  assert.equal(page("#accent").value, "Rose");
+  page("#accent").value = "Ocean";
+  page("#accent").onchange();
+  assert.equal(launch(storage)("#accent").value, "Ocean");
+  page("#reset").onclick();
+  assert.equal(launch(storage)("#accent").value, "Rose");
+});

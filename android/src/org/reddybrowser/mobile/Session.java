@@ -11,6 +11,10 @@ public final class Session {
     public final List<Boolean> pinned = new ArrayList<>();
     public int selected;
 
+    public static boolean reuseForReopen(int count, String url, boolean pinned, String group) {
+        return count == 1 && url.isEmpty() && !pinned && group.isEmpty();
+    }
+
     public static int compareTabs(boolean a,String first,boolean b,String second) {
         if (a!=b) return a ? -1 : 1;
         if (first.isEmpty()!=second.isEmpty()) return first.isEmpty() ? 1 : -1;

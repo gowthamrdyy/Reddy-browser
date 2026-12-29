@@ -14,10 +14,13 @@ int main() {
   const auto resolve = [](const char*) { return 51; };
   const auto enabled = [](int id) { return id == 51; };
   assert(reddy::AvailableCommand(-1,resolve,enabled) == -1);
-  assert(reddy::AvailableCommand(reddy::action_count+reddy::library_count,resolve,enabled) == -1);
+  assert(reddy::AvailableCommand(reddy::command_count,resolve,enabled) == -1);
   assert(std::string(reddy::ActionAt(reddy::action_count)->command) == "IDC_SHOW_HISTORY");
   assert(std::string(reddy::ActionAt(reddy::action_count+1)->command) == "IDC_SHOW_DOWNLOADS");
   assert(reddy::AvailableCommand(reddy::action_count+2,resolve,enabled) == 51);
+  assert(std::string(reddy::ActionAt(reddy::page_start)->command) == "IDC_ZOOM_PLUS");
+  assert(std::string(reddy::ActionAt(reddy::command_count-1)->command) == "IDC_OPTIONS");
+  assert(reddy::AvailableCommand(reddy::page_start,resolve,[](int){return false;}) == -1);
   assert(reddy::ActionAt(-1) == nullptr);
   assert(reddy::AvailableCommand(0,resolve,enabled) == 51);
   assert(reddy::AvailableCommand(0,resolve,[](int){ return false; }) == -1);
@@ -37,5 +40,5 @@ int main() {
   assert(reddy::WindowsProfile(L"C:\\Local", L"default") == L"C:\\Local\\ReddyDev\\User Data");
   assert(reddy::WindowsProfile(L"C:\\Local", L"work") == L"C:\\Local\\ReddyDev-Work\\User Data");
   assert(reddy::WindowsProfile(L"C:\\Local", L"..\\other").empty());
-  std::cout << "15 desktop action, 5 start URL and 7 profile checks passed\n";
+  std::cout << "18 desktop action, 5 start URL and 7 profile checks passed\n";
 }

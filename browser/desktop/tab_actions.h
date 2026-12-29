@@ -33,7 +33,19 @@ inline constexpr TabAction library[] = {
     {"IDC_SHOW_BOOKMARK_BAR", "Toggle bookmarks bar", 0},
 };
 inline constexpr int library_count = sizeof(library) / sizeof(library[0]);
+inline constexpr TabAction page[] = {
+    {"IDC_ZOOM_PLUS", "Zoom in", 0},
+    {"IDC_ZOOM_MINUS", "Zoom out", 0},
+    {"IDC_ZOOM_NORMAL", "Reset zoom", 0},
+    {"IDC_FIND", "Find in page", 0},
+    {"IDC_PRINT", "Print", 0},
+    {"IDC_FULLSCREEN", "Toggle full screen", 0},
+    {"IDC_OPTIONS", "Settings", 0},
+};
 inline constexpr int action_count = sizeof(actions) / sizeof(actions[0]);
+
+inline constexpr int page_start = action_count + library_count;
+inline constexpr int command_count = page_start + sizeof(page) / sizeof(page[0]);
 
 inline int ShortcutIndex(int code, bool alt_only, bool editing) {
   if (!alt_only || editing || !code) return -1;
@@ -43,7 +55,8 @@ inline int ShortcutIndex(int code, bool alt_only, bool editing) {
 }
 
 inline const TabAction* ActionAt(int index) {
-  if (index < 0 || index >= action_count + library_count) return nullptr;
+  if (index < 0 || index >= command_count) return nullptr;
+  if (index >= page_start) return &page[index - page_start];
   return index < action_count ? &actions[index] : &library[index - action_count];
 }
 

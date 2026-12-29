@@ -14,19 +14,26 @@ def adb(*args):
 
 def find(label, timeout=40):
     end = time.monotonic() + timeout
+    counts = set()
     while time.monotonic() < end:
-        xml = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+        try:
+            xml = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+            time.sleep(0.5)
+            continue
         if "<hierarchy" in xml and "</hierarchy>" in xml:
             tree = ET.fromstring(xml[xml.index("<hierarchy"):xml.index("</hierarchy>") + len("</hierarchy>")])
             for node in tree.iter("node"):
                 if node.get("package") != PACKAGE:
                     continue
+                if re.fullmatch(r"Show tabs, [0-9]+ open", node.get("content-desc", "")):
+                    counts.add(node.get("content-desc"))
                 values = (node.get("text", ""), node.get("content-desc", ""))
                 if any(value.casefold() == label.casefold() for value in values):
                     print("Found", label, flush=True)
                     return node
         time.sleep(0.5)
-    raise TimeoutError(f"Missing visible control or content: {label}")
+    raise TimeoutError(f"Missing visible control or content: {label}. Tab controls seen: {sorted(counts)}")
 
 
 def tap(label):
@@ -110,11 +117,18 @@ def main():
     tap("Close tab")
     tap("Browser menu")
     tap("Reopen closed tab")
+    find("Show tabs, 1 open")
     find("Example Domain")
+    tap("Browser menu")
+    tap("Settings")
+    tap("Address bar · Top")
     tap("Browser menu")
     tap("Restore tabs · Off")
     tap("Turn on")
     restart_after_save(True)
+    tap("Browser menu")
+    tap("Settings")
+    tap("Address bar · Bottom")
     tap("Browser menu")
     tap("Settings")
     tap("Background · Twilight")

@@ -16,7 +16,8 @@ constexpr int kTabMenu = MENU_ID_USER_FIRST + 100;
 
 constexpr int kLibrary = kTabMenu + 60;
 constexpr int kAudio = kTabMenu + 61;
-static_assert(kTabMenu + reddy::action_count + reddy::library_count < kLibrary);
+constexpr int kPage = kTabMenu + 62;
+static_assert(kTabMenu + reddy::command_count < kLibrary);
 
 class TabControls final : public CefContextMenuHandler, public CefKeyboardHandler {
  public:
@@ -32,12 +33,17 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       tabs->AddItem(kAudio, host->IsAudioMuted() ? "Unmute tab" : "Mute tab");
       tabs->AddSeparator();
     }
-    CefRefPtr<CefMenuModel> library;
-    for (int i = 0; i < reddy::action_count + reddy::library_count; ++i) {
+    CefRefPtr<CefMenuModel> library, page;
+    for (int i = 0; i < reddy::command_count; ++i) {
       if (Command(host, i) < 0) continue;
-      const bool is_library = i >= reddy::action_count;
-      if (is_library && !library) library = model->AddSubMenu(kLibrary, "Library");
-      auto menu = is_library ? library : tabs;
+      auto menu = tabs;
+      if (i >= reddy::page_start) {
+        if (!page) page = model->AddSubMenu(kPage, "Page and settings");
+        menu = page;
+      } else if (i >= reddy::action_count) {
+        if (!library) library = model->AddSubMenu(kLibrary, "Library");
+        menu = library;
+      }
       if (!menu) continue;
       const auto& action = *reddy::ActionAt(i);
       const int item = kTabMenu + 1 + i;
@@ -54,7 +60,7 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       host->SetAudioMuted(!host->IsAudioMuted());
       return true;
     }
-    if (id <= kTabMenu || id > kTabMenu + reddy::action_count + reddy::library_count)
+    if (id <= kTabMenu || id > kTabMenu + reddy::command_count)
       return false;
     return Run(browser, id - kTabMenu - 1);
   }

@@ -20,6 +20,10 @@
   const wallpaper = walls.find((el) => el.value === saved?.wall);
   if (wallpaper) wallpaper.checked = true;
   let large = saved?.large === true;
+  const accent = one("#accent");
+  const safeAccent = (name) =>
+    ["Rose", "Ocean", "Forest"].includes(name) ? name : "Rose";
+  accent.value = safeAccent(saved?.accent);
   const visible = one("#timeVisible"),
     format = one("#format"),
     dim = one("#dim"),
@@ -37,6 +41,7 @@
   }
   function update(save) {
     paint();
+    document.documentElement.dataset.accent = safeAccent(accent.value);
     one("#clock").hidden = one("#date").hidden = !visible.checked;
     format.disabled = !visible.checked;
     clock();
@@ -57,6 +62,7 @@
             engine: name,
             wall,
             large,
+            accent: safeAccent(accent.value),
             visible: visible.checked,
             format: format.checked,
             dim: Number(dim.value),
@@ -69,12 +75,13 @@
     }
   }
   dim.oninput = blur.oninput = paint;
-  for (const control of [dim, blur, visible, format])
+  for (const control of [dim, blur, visible, format, accent])
     control.onchange = () => update(true);
   one("#reset").onclick = () => {
     walls[0].checked = true;
     visible.checked = format.checked = true;
     dim.value = blur.value = 0;
+    accent.value = "Rose";
     large = false;
     update(true);
   };

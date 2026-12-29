@@ -3,6 +3,11 @@ import org.reddybrowser.mobile.Session;
 
 public class SessionTest {
     public static void main(String[] args) {
+        assert Session.reuseForReopen(1,"",false,"");
+        assert !Session.reuseForReopen(2,"",false,"");
+        assert !Session.reuseForReopen(1,"https://example.org/",false,"");
+        assert !Session.reuseForReopen(1,"",true,"");
+        assert !Session.reuseForReopen(1,"",false,"Work");
         Session single = Session.read(Session.write(Collections.singletonList("https://example.org/"),0));
         assert single.selected == 0 && single.urls.equals(Collections.singletonList("https://example.org/"));
         assert Session.read(null).urls.isEmpty();

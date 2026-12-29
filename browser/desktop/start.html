@@ -62,12 +62,15 @@ form.glass:focus-within{background:white;box-shadow:0 0 0 4px #ffffff40,0 16px 5
 form.glass select{color-scheme:light;background:#e9edf4;font-weight:550}
 form.glass option{background:white;color:#202437}
 form input::placeholder{color:#656e80}
-form button[type=submit]{background:#aa304c;color:white}
-form button[type=submit]:hover{background:#842139}
+[data-accent="Ocean"]{--tone:#18549b;--deep:#103967;--accent:#a8dfff}
+[data-accent="Forest"]{--tone:#126353;--deep:#094539;--accent:#a0f4d4}
+.pref select{max-width:55%;background:#e8ebf2;color:#202437;padding:8px 12px}
+form button[type=submit]{background:var(--tone,#aa304c);color:white}
+form button[type=submit]:hover{background:var(--deep,#842139)}
 dialog{color-scheme:light;max-height:calc(100dvh - 96px);overflow:auto;box-shadow:0 18px 80px #11173155}
-dialog :focus-visible,dialog label:has(:focus-visible){outline-color:#ac2d4d}
+dialog :focus-visible,dialog label:has(:focus-visible){outline-color:var(--tone,#ac2d4d)}
 .pref{display:flex;justify-content:space-between;min-height:50px;border-bottom:1px solid #dfe1e9;gap:14px;font-size:14px;font-weight:550}
-.pref input{accent-color:#a12e48;width:110px}
+.pref input{accent-color:var(--tone,#a12e48);width:110px}
 .pref input[type=checkbox]{width:20px;height:20px}
 .choices{margin-bottom:18px}
 #reset{margin-top:14px;padding:10px 14px;background:#e8ebf2;font-size:14px}
@@ -108,6 +111,7 @@ dialog :focus-visible,dialog label:has(:focus-visible){outline-color:#ac2d4d}
 <label><input type="radio" name="wallpaper" value="Twilight"><i></i>Twilight</label>
 <label><input type="radio" name="wallpaper" value="Solid"><i></i>Solid</label>
 </div>
+<label class="pref">Accent colour<select id="accent"><option>Rose</option><option>Ocean</option><option>Forest</option></select></label>
 <label class="pref">Show clock and date<input id="timeVisible" type="checkbox" checked></label>
 <label class="pref">24-hour clock<input id="format" type="checkbox" checked></label>
 <label class="pref">Dim wallpaper<input id="dim" type="range" min="0" max="55" value="0"></label>

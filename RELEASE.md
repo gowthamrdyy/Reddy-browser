@@ -1,4 +1,6 @@
-## Reddy Browser 0.4.0 · Alpha 3
+## Reddy Browser 0.4.0 · Alpha 4
+
+Android now reuses the empty start tab when undoing a last-tab close. Tap Settings → Address bar to switch positions. On macOS and Windows, try Customize → Accent colour and right-click a page for supported zoom, find, print, full screen and settings commands.
 
 Android adds Library and tab organization. On desktop, right-click a page outside text fields to access the available Library and Tabs commands. Native desktop verification is pending.
 

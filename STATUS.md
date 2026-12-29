@@ -1,8 +1,8 @@
-# Status · 0.4.0-alpha.3
+# Status · 0.4.0-alpha.4
 
-The local Android test APK passed signing and alignment checks. JVM checks include 49 navigation cases plus session metadata, tab ordering, bookmark folder, recent history and download checks. The React preview and desktop controller passed 20 Node tests. Eight Python tests passed, including simulated restart test sequencing and failure classification. Twenty-seven C++ URL, profile and command checks passed.
+The local Android test APK passed signing and alignment checks. JVM checks include 49 navigation cases plus session metadata, tab ordering, bookmark folder, recent history and download checks. The React preview and desktop controller passed 21 Node tests. Eight Python tests passed, including simulated restart test sequencing and failure classification. Thirty C++ URL, profile and command checks passed.
 
-The earlier emulator run timed out waiting for Example Domain after force-stop. This revision addresses a possible save race. The actual restart still needs an emulator rerun.
+Alpha 3 reached Restore tabs On, then timed out waiting for one tab. Closing the last page created a start tab and reopening added a second tab. Alpha 4 reuses the empty tab and checks the count before saving. The emulator rerun and address bar placement check are pending.
 
 Pending: native macOS and Windows compilation and launch, Android device testing, visual checks of tab transitions, memory pressure and keyboard accessibility. Custom desktop tab cards remain an offline study. Public download links still target 0.3.0-alpha.1. Android test builds use disposable signing keys.
 

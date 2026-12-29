@@ -32,6 +32,10 @@ Under Browser menu → Settings, choose DuckDuckGo (default), Google, Bing or Br
 
 The **Android emulator** workflow builds a fresh APK and launches it on an Android 14 virtual device. The test exercises the tab switcher, loads the public example.org page over HTTPS, saves a bookmark and reopens it. It requires network access. To repeat on a clean emulator with the APK already installed, set `ANDROID_SERIAL` to its emulator ID and run `python3 scripts/android_smoke.py` with ADB on PATH. Do not use a personal profile.
 
+## 0.4.0 Alpha 4
+
+Settings → Address bar moves the URL field and progress indicator together. Reopen closed tab reuses a lone blank start page unless pinned or grouped. The smoke test checks for one tab immediately after reopen and again after force-stop. It also checks that the address bar preference survives.
+
 ## 0.4.0 Alpha 3
 
 - Browser menu → Library → History lists the last 100 distinct addresses. Long press to forget one. Keep after restart is off by default. Clearing this list preserves open tabs and their Back lists.

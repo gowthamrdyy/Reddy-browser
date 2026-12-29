@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4.0-alpha.4 · Local development
+
+- Reopening the last closed Android page reuses a single empty, unpinned, ungrouped start tab. Smoke checks verify the tab count before saving and after relaunch.
+- Android Settings can move the address bar and loading indicator above or below the page. The preference survives restarts.
+- macOS and Windows add a Page and settings menu for supported native commands. The start page remembers Rose, Ocean or Forest accents.
+
 ## 0.4.0-alpha.3 · Local development
 
 - Android Library includes searchable recent history, saved bookmark folders and live system download status. Keeping recent addresses across launches is optional.
