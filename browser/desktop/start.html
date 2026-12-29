@@ -2,39 +2,48 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action https://duckduckgo.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action https://duckduckgo.com https://www.google.com https://www.bing.com">
 <meta name="referrer" content="no-referrer">
 <title>Reddy • Start</title>
 <style>
   *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;background:#151518 linear-gradient(#11132645,#08091f77);
-       font:16px system-ui;color:#fff;display:grid;place-items:center}
-  body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#0f12272e,#070a247a),url('@wallpaper@') center/cover}
-  main{text-align:center;width:min(92vw,580px);padding:32px 0 11vh}
-  img{width:70px;filter:drop-shadow(0 1px 8px #14203430)}
-  h1{font-size:48px;letter-spacing:-.05em;font-weight:550;margin:10px auto 34px}
-  form{display:flex;align-items:center;background:#191b30aa;border-radius:18px;padding:6px;border:1px solid #fff6;backdrop-filter:blur(20px)}
-  input,button{font:inherit;color:inherit;background:none;border:0;border-radius:12px;padding:12px 16px}
-  input{flex:1;min-width:0}input::placeholder{color:#eeedf6}
-  button{background:#ffffff22;cursor:pointer}button:hover{background:#ffffff33}
-  :focus-visible{outline:3px solid #ffb78c;outline-offset:3px}
-  form:focus-within{border-color:#ffbb88;background:#121527ed}
-  @media(max-width:420px){
-    form{flex-direction:column;gap:8px}
-    input,button{width:100%}
-    h1{font-size:38px;margin-bottom:24px}
-  }
-  @media(forced-colors:active){input,button{border:1px solid ButtonText}}
-  footer{position:absolute;bottom:24px;text-align:center;color:#f2f2fa;font-size:13px}
-  @media(max-height:410px){footer{position:static}}
+  body{margin:0;min-height:100vh;background:#151518;color:white;font:100%/1.5 system-ui;display:flex;flex-direction:column}
+  body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#080a1d4d,#08091fba),url('@wallpaper@') center/cover}
+  main{text-align:center;width:min(92vw,42em);padding:3em 0;margin:auto}
+  img{width:4.25em}
+  h1{font-size:3.5em;letter-spacing:-.06em;font-weight:560;margin:0 auto .45em}
+  form,fieldset{display:flex;align-items:center;justify-content:center;gap:.5em;flex-wrap:wrap;border:0}
+  form{background:#101222cf;border-radius:1.6em;padding:1em;border:1px solid #ffffff42;backdrop-filter:blur(20px)}
+  input[type=search],button,label{font:inherit;color:inherit;border:0;border-radius:2em;padding:.72em 1em}
+  input[type=search]{width:100%;background:#fff1;margin-bottom:.45em}
+  input::placeholder{color:#eeedf6}
+  button,label{background:#fff1;cursor:pointer}
+  button:first-of-type,button:hover,label:has(:checked){background:#ffb78c;color:#261507}
+  :focus-visible{outline:3px solid white;outline-offset:3px}
+  fieldset{margin:0;padding:.4em}
+  label{font-size:.875em;padding:.5em .9em}
+  input[type=radio]{margin:0 .35em 0 0;accent-color:#231912}
+  body:has(#large:checked) main{font-size:125%}
+  footer{text-align:center;padding:1em;background:#0c0b1299;font-size:.875rem}
+  @media(max-width:480px){button{width:100%}h1{font-size:2.3em}}
+  @media(forced-colors:active){input,button,label{border:1px solid ButtonText}}
 </style>
 <main>
   <img src="@mark@" alt="">
   <h1>Reddy</h1>
-  <form method="get" action="https://duckduckgo.com/" autocomplete="off">
-    <input autofocus name="q" type="search" placeholder="Search DuckDuckGo" aria-label="Search DuckDuckGo" required maxlength="1024">
-    <button>Search</button>
+  <form method="get" action="https://duckduckgo.com/" autocomplete="off" role="search">
+    <input autofocus name="q" type="search" placeholder="Enter a search" aria-label="Search terms" aria-describedby="hint" required maxlength="1024">
+    <button type="submit">DuckDuckGo</button>
+    <button type="submit" formaction="https://www.google.com/search">Google</button>
+    <button type="submit" formaction="https://www.bing.com/search">Bing</button>
   </form>
+  <p id="hint">Choose a search engine or press Enter for DuckDuckGo.</p>
 </main>
-<footer>Development build · Use sample data only</footer>
+<footer>
+  <fieldset aria-label="Start page text size">
+    <label><input type="radio" name="size" checked>Standard text</label>
+    <label><input type="radio" name="size" id="large">Large text</label>
+  </fieldset>
+  Development build · Use sample data only
+</footer>
 </html>

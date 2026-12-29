@@ -31,6 +31,13 @@ class OverlayTest(unittest.TestCase):
                 self.assertTrue((sample / "file_url.h").is_file())
                 self.assertIn("CEF_RUNTIME_STYLE_CHROME", (sample / "simple_app.cc").read_text())
                 self.assertIn("ReddyStart.html", config.read_text())
+                page = (sample / "ReddyStart.html").read_text(encoding="utf-8")
+                self.assertEqual(page, build.landing())
+                self.assertIn('action="https://duckduckgo.com/"',page)
+                for host in ("www.google.com","www.bing.com"):
+                    self.assertIn('formaction="https://' + host + '/search"',page)
+                self.assertIn('id="large"',page)
+                self.assertEqual(page.count('name="q"'),1)
 
     def test_changed_host_stops_build(self):
         for stub in ["", "CefSettings settings;\nCefSettings settings;"]:

@@ -24,7 +24,26 @@ public final class Navigation {
         return allowed(url) ? "https://" + URI.create(url).getRawAuthority().toLowerCase(Locale.ROOT) : "";
     }
 
+    public enum Engine {
+        DUCK("DuckDuckGo","https://duckduckgo.com/?q="),
+        GOOGLE("Google","https://www.google.com/search?q="),
+        BING("Bing","https://www.bing.com/search?q=");
+
+        public final String label;
+        private final String prefix;
+        Engine(String label, String prefix) { this.label = label; this.prefix = prefix; }
+
+        public static Engine from(String key) {
+            for (Engine engine : values()) if (engine.name().equals(key)) return engine;
+            return DUCK;
+        }
+    }
+
     public static String resolve(String input) {
+        return resolve(input, Engine.DUCK);
+    }
+
+    public static String resolve(String input, Engine engine) {
         if (input == null) return null;
         String value = input.trim();
         if (value.isEmpty() || value.length() > 2048) return null;
@@ -38,7 +57,8 @@ public final class Navigation {
         if (value.matches("(?is)^[a-z][a-z0-9+.-]*:.*") || value.contains("@")
             || value.contains("\\") || value.startsWith("/") || value.contains("://")) return null;
         try {
-            return "https://duckduckgo.com/?q=" + URLEncoder.encode(value, "UTF-8");
+            String url = engine.prefix + URLEncoder.encode(value, "UTF-8");
+            return allowed(url) ? url : null;
         } catch (UnsupportedEncodingException impossible) {
             throw new AssertionError(impossible);
         }

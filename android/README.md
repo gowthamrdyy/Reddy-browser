@@ -20,7 +20,7 @@ The second command produces `android/build/Reddy-Android-test.apk`. It signs wit
 3. Use the numbered button to select or close tabs. Up to twelve in-memory tabs share one website data store. The tiger returns the current tab to its start screen and discards that tab's navigation history.
 4. Choose **Clear site data** with disposable data only. Confirm that tabs close, bookmarks remain and session cookies disappear. Cookie and web-storage cleanup is asynchronous and needs device verification.
 
-Search terms go to DuckDuckGo on submission. Plain HTTP addresses entered into the bar are upgraded to HTTPS. The app requests only Internet permission. It disables cleartext traffic, mixed content, third-party cookies and local content/file access. No permission grant UI, private browsing or ad blocker is present. The UI, site behavior and privacy protections still require device testing. Do not enter sensitive information.
+Under Browser menu → Settings, choose DuckDuckGo (default), Google or Bing and adjust website text from 80% to 200%. These preferences persist across launches. Plain HTTP addresses entered into the bar are upgraded to HTTPS. The app requests only Internet permission. It disables cleartext traffic, mixed content, third-party cookies and local content/file access. No permission grant UI, private browsing or ad blocker is present. The UI, site behavior and privacy protections still require device testing. Do not enter sensitive information.
 
 ## Alpha 2 and 3 checks
 

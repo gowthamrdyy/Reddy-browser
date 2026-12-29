@@ -1,5 +1,10 @@
 # Changes
 
+## 0.3.0-alpha.4 · Local test build
+
+- On macOS and Windows, choose a search provider at submission and switch to large text on the start page. Desktop builds now run on relevant main branch pushes.
+- Select a search provider and adjust website text across open and future tabs in Android Settings.
+
 ## 0.3.0-alpha.3 · Local test build
 
 - Android 10 and later can confirm selected HTTPS downloads in a native dialog. Android Download Manager handles transfers. No extra app permissions.

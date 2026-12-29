@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private final Set<String> saved = new HashSet<>();
     private FrameLayout content;
     private EditText input;
-    private TextView count;
+    private TextView count, search;
     private ProgressBar progress;
     private ImageButton back, forward, reload, star;
     private SharedPreferences preferences;
@@ -118,7 +118,7 @@ public final class MainActivity extends Activity {
         input.setOnEditorActionListener((v,action,key) -> {
             if (action == EditorInfo.IME_ACTION_GO || (key != null &&
                     key.getKeyCode() == KeyEvent.KEYCODE_ENTER && key.getAction() == KeyEvent.ACTION_DOWN)) {
-                navigate(Navigation.resolve(v.getText().toString()));
+                navigate(Navigation.resolve(v.getText().toString(),engine()));
                 return true;
             }
             return false;
@@ -212,7 +212,7 @@ public final class MainActivity extends Activity {
         date.setTextSize(16);
         date.setTextColor(Color.WHITE);
         center.addView(date);
-        TextView search = label("Search DuckDuckGo",16);
+        search = label("Search " + engine().label,16);
         search.setCompoundDrawablesWithIntrinsicBounds(R.drawable.search,0,0,0);
         search.setPadding(dp(18),0,dp(34),0);
         search.setBackground(surface(0xad151522,24));
@@ -237,6 +237,7 @@ public final class MainActivity extends Activity {
     private WebView createBrowser(final Tab owner) {
         WebView web = new WebView(this);
         WebSettings options = web.getSettings();
+        options.setTextZoom(textSize());
         options.setAllowFileAccess(false);
         options.setAllowContentAccess(false);
         options.setSafeBrowsingEnabled(true);
@@ -520,8 +521,48 @@ public final class MainActivity extends Activity {
         send.putExtra(android.content.Intent.EXTRA_TEXT, current.url);
         startActivity(android.content.Intent.createChooser(send,"Share page"));
     }
+    private Navigation.Engine engine() {
+        return Navigation.Engine.from(preferences.getString("engine","DUCK"));
+    }
+
+    private static final int[] SIZES = {80,90,100,110,125,150,175,200};
+    private int textSize() {
+        int stored = preferences.getInt("textSize",100);
+        return java.util.Arrays.binarySearch(SIZES,stored) < 0 ? 100 : stored;
+    }
+
+    private void settings() {
+        new AlertDialog.Builder(this).setTitle("Settings")
+            .setItems(new String[]{"Search engine · " + engine().label,"Website text · " + textSize() + "%"},
+                (d,i) -> { if (i == 0) chooseEngine(); else chooseSize(); })
+            .setNegativeButton("Done",null).show();
+    }
+
+    private void chooseEngine() {
+        Navigation.Engine[] engines = Navigation.Engine.values();
+        String[] labels = new String[engines.length];
+        for (int i=0; i<labels.length; i++) labels[i] = engines[i].label;
+        new AlertDialog.Builder(this).setTitle("Send searches to")
+            .setSingleChoiceItems(labels,engine().ordinal(),(d,i) -> {
+                preferences.edit().putString("engine",engines[i].name()).apply();
+                search.setText("Search " + engines[i].label);
+                d.dismiss();
+            }).setNegativeButton("Cancel",null).show();
+    }
+
+    private void chooseSize() {
+        String[] labels = new String[SIZES.length];
+        for (int i=0; i<SIZES.length; i++) labels[i] = SIZES[i] + "%";
+        new AlertDialog.Builder(this).setTitle("Website text size")
+            .setSingleChoiceItems(labels,java.util.Arrays.binarySearch(SIZES,textSize()),(d,i) -> {
+                preferences.edit().putInt("textSize",SIZES[i]).apply();
+                for (Tab tab : tabs) if (tab.web != null) tab.web.getSettings().setTextZoom(SIZES[i]);
+                d.dismiss();
+            }).setNegativeButton("Cancel",null).show();
+    }
+
     private void menu() {
-        new AlertDialog.Builder(this).setTitle("Reddy").setItems(new String[]{
+        new AlertDialog.Builder(this).setTitle("Reddy").setPositiveButton("Settings",(dialog,index) -> settings()).setItems(new String[]{
             "Bookmarks","Close tab","Clear site data","About Reddy","Find in page","Share page",
             "Reopen closed tab","Restore tabs · " + (preferences.getBoolean("restore",false) ? "On" : "Off")},(d,i) -> {
             if (i == 0) bookmarks();
@@ -531,8 +572,8 @@ public final class MainActivity extends Activity {
             if (i == 5) share();
             if (i == 6) reopen();
             if (i == 7) startup();
-            if (i == 3) new AlertDialog.Builder(this).setTitle("Reddy 0.3.0 · Alpha 3")
-                .setMessage("Uses Android System WebView. Searches go to DuckDuckGo. Websites may store data. Browsing protections and compatibility are still being tested. No ad blocker is included. Avoid sensitive browsing.")
+            if (i == 3) new AlertDialog.Builder(this).setTitle("Reddy 0.3.0 · Alpha 4")
+                .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Browsing protections and compatibility are still being tested. No ad blocker is included. Avoid sensitive browsing.")
                 .setPositiveButton("OK",null).show();
         }).show();
     }

@@ -22,6 +22,15 @@ public class NavigationTest {
         }
         same(Navigation.allowed("http://example.org"),false);
         same(Navigation.allowed("https://example.org"),true);
+        same(Navigation.Engine.from("unknown"),Navigation.Engine.DUCK);
+        same(Navigation.Engine.from("BING"),Navigation.Engine.BING);
+        same(Navigation.resolve("a+b & c",Navigation.Engine.GOOGLE),"https://www.google.com/search?q=a%2Bb+%26+c");
+        same(Navigation.resolve("sample query",Navigation.Engine.BING),"https://www.bing.com/search?q=sample+query");
+        for (Navigation.Engine engine : Navigation.Engine.values()) {
+            same(Navigation.resolve("example.org",engine),"https://example.org");
+            same(Navigation.resolve("javascript:test",engine),null);
+            same(Navigation.resolve("అ".repeat(1024),engine),null);
+        }
         System.out.println("Navigation checks passed: " + passed);
     }
 }

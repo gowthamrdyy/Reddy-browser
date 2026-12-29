@@ -1,5 +1,15 @@
 name: Desktop CEF build
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'browser/desktop/**'
+      - 'design/branding/**'
+      - 'design/icons/**'
+      - 'android/res/drawable-nodpi/**'
+      - 'scripts/inspect_desktop.py'
+      - 'scripts/package_desktop.py'
+      - '.github/workflows/desktop.yml'
   workflow_call:
   workflow_dispatch:
 permissions:

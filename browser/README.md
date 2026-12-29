@@ -16,7 +16,7 @@ python browser/desktop/build.py --target windows64 --fetch
 
 This retrieves the standard SDK from the [CEF automated builds](https://cef-builds.spotifycdn.com/), checks its published archive checksum and extracts it under `build/<target>/`. Allow several GB of workspace for the SDK, debug files and compilation. Actual size depends on the kit. A full Chromium source tree is unnecessary. Never place personal data in the disposable build directory.
 
-The first window uses Chrome-style CEF UI for its address and navigation controls. The local start page uses a bundled image and an explicit DuckDuckGo form. The React study is separate. Development profiles use ReddyDev-specific data directories. There are no custom blocking claims, extension promises or production installers.
+The first window uses Chrome-style CEF UI for its address and navigation controls. The local start page uses a bundled image and a search form with DuckDuckGo (Enter), Google and Bing. Large text applies only to this start page. The React study is separate. Development profiles use ReddyDev-specific data directories. There are no custom blocking claims, extension promises or production installers.
 
 ## Verification
 
