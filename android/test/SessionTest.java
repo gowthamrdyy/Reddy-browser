@@ -3,6 +3,9 @@ import org.reddybrowser.mobile.Session;
 
 public class SessionTest {
     public static void main(String[] args) {
+        Session single = Session.read(Session.write(Collections.singletonList("https://example.org/"),0));
+        assert single.selected == 0 && single.urls.equals(Collections.singletonList("https://example.org/"));
+        assert Session.read(null).urls.isEmpty();
         List<String> urls = Arrays.asList("", "https://example.org/a?b=c#test", "");
         Session s = Session.read(Session.write(urls, 1));
         assert s.urls.equals(urls) && s.selected == 1;

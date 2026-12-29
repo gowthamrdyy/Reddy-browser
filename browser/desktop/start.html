@@ -12,7 +12,7 @@
 [data-wall=Twilight]{--wall:var(--night)}
 [data-wall=Solid]{--wall:linear-gradient(145deg,#55637f,#222944 65%,#4f364b)}
 body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:#455674;color:white;font:16px/1.45 system-ui}
-body:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(#14224459,#12173025 22%,#16193477 75%,#12172cc9),var(--wall) center/cover}
+body:before{content:"";position:fixed;inset:-12px;z-index:-1;filter:brightness(var(--light,1)) blur(var(--blur,0px));background:linear-gradient(#14224459,#12173025 22%,#16193477 75%,#12172cc9),var(--wall) center/cover}
 header,footer,form,.brand,.tools,label,.choices{display:flex;align-items:center;gap:10px}
 header,footer{justify-content:space-between;padding:clamp(16px,3vw,42px)}
 .brand{font-size:23px;letter-spacing:-.06em;font-weight:670}
@@ -54,6 +54,31 @@ dialog header{padding:0 0 18px}dialog button{padding:8px;display:flex}dialog but
 dialog p{font-size:13px;color:#535d70;margin-bottom:0}
 @media(max-width:560px){.brand{font-size:19px}.brand img{width:26px}.tools button{padding:9px 11px}.tools span{display:none}form{flex-wrap:wrap}input[type=search]{flex-basis:calc(100% - 62px)}select{flex-basis:100%;max-width:none}main{padding:32px 0}footer{justify-content:center}}
 @media(forced-colors:active){button,select,input,label{border:1px solid ButtonText}.choices input{opacity:1;position:static}}
+body{font-family:-apple-system,"Segoe UI Variable",system-ui,sans-serif;letter-spacing:-.018em}
+#clock{font-weight:350;letter-spacing:-.065em}
+#date{font-weight:500;text-shadow:0 1px 14px #10183080}
+form.glass{background:#fafbffed;color:#1a263b;box-shadow:0 15px 50px #101b3533,inset 0 1px 0 white;border:1px solid #fff9}
+form.glass:focus-within{background:white;box-shadow:0 0 0 4px #ffffff40,0 16px 55px #101b3538}
+form.glass select{color-scheme:light;background:#e9edf4;font-weight:550}
+form.glass option{background:white;color:#202437}
+form input::placeholder{color:#656e80}
+form button[type=submit]{background:#aa304c;color:white}
+form button[type=submit]:hover{background:#842139}
+dialog{color-scheme:light;max-height:calc(100dvh - 96px);overflow:auto;box-shadow:0 18px 80px #11173155}
+dialog :focus-visible,dialog label:has(:focus-visible){outline-color:#ac2d4d}
+.pref{display:flex;justify-content:space-between;min-height:50px;border-bottom:1px solid #dfe1e9;gap:14px;font-size:14px;font-weight:550}
+.pref input{accent-color:#a12e48;width:110px}
+.pref input[type=checkbox]{width:20px;height:20px}
+.choices{margin-bottom:18px}
+#reset{margin-top:14px;padding:10px 14px;background:#e8ebf2;font-size:14px}
+#reset:hover{background:#dde1ed}
+@media(prefers-reduced-motion:no-preference){
+  body:before,button,form.glass{transition:filter .18s,background-color .18s,box-shadow .18s}
+  dialog[open]{animation:panel .16s ease-out}
+  @keyframes panel{from{opacity:0;transform:translateY(-7px)}}
+}
+@media(max-height:500px){dialog{top:10px;max-height:95dvh}}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -83,6 +108,11 @@ dialog p{font-size:13px;color:#535d70;margin-bottom:0}
 <label><input type="radio" name="wallpaper" value="Twilight"><i></i>Twilight</label>
 <label><input type="radio" name="wallpaper" value="Solid"><i></i>Solid</label>
 </div>
+<label class="pref">Show clock and date<input id="timeVisible" type="checkbox" checked></label>
+<label class="pref">24-hour clock<input id="format" type="checkbox" checked></label>
+<label class="pref">Dim wallpaper<input id="dim" type="range" min="0" max="55" value="0"></label>
+<label class="pref">Blur wallpaper<input id="blur" type="range" min="0" max="10" value="0"></label>
+<button id="reset">Reset appearance</button>
 <p>The engine picker changes searches on this page. The browser address bar has its own settings.</p>
 </dialog>
 <script>@controller@</script>

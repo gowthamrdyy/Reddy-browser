@@ -7,4 +7,8 @@
         <item name="android:colorAccent">#F58299</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+    <style name="PanelMotion">
+        <item name="android:windowEnterAnimation">@anim/panel_in</item>
+        <item name="android:windowExitAnimation">@anim/panel_out</item>
+    </style>
 </resources>

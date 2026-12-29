@@ -32,6 +32,12 @@ Under Browser menu → Settings, choose DuckDuckGo (default), Google, Bing or Br
 
 The **Android emulator** workflow builds a fresh APK and launches it on an Android 14 virtual device. The test exercises the tab switcher, loads the public example.org page over HTTPS, saves a bookmark and reopens it. It requires network access. To repeat on a clean emulator with the APK already installed, set `ANDROID_SERIAL` to its emulator ID and run `python3 scripts/android_smoke.py` with ADB on PATH. Do not use a personal profile.
 
+## 0.4.0 Alpha 2 checks
+
+With two tabs, use the strip to switch and close tabs. Check that the active tab stays in view. Toggle **Settings → Tab strip** and restart. Confirm the counter and the swipe gesture still work with the strip hidden.
+
+After enabling restoration, wait until the confirmation closes and verify **Restore tabs · On** before force-stop. On restart check the origin and bookmark before checking the page content. Repeat with restoration disabled and verify a fresh start page.
+
 ## 0.4.0 Alpha 1 checks
 
 Tap the engine name below home search and select Google. Check the next search and restart. Swipe left and right across the tab count to cycle through pages. Long press to reopen the last closed page. Check that switching never shows an old page under a new address. Repeat at 200% font size, with TalkBack, with a keyboard open, on slow pages, and with twelve tabs. Check memory use, video pause and renderer recovery. The switcher uses labels without page screenshots.

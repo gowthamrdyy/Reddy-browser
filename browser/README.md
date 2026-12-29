@@ -24,6 +24,10 @@ Run the manual **Desktop CEF build** workflow or use `python scripts/inspect_des
 
 The pin in `desktop/build.py` follows the [upstream example](https://github.com/chromiumembedded/cef-project/blob/master/CMakeLists.txt) inspected during development. Confirm the version is maintained and available for every target before testing with live sites. The upstream checksum checks for corruption. It is not an independent release signature. Before shipping, lock independently reviewed SHA-256 values per platform, include notices and test updates.
 
+## Desktop tab controls
+
+Right-click a non-editable page area with no selection. The Tabs submenu offers only actions enabled by the current CEF host. Test tab search, previous, next, duplicate, reopen, vertical tab toggles and split view individually. While page content has focus outside input fields, try Alt+A for search and Alt+[ or Alt+] for adjacent tabs (Option on Mac). Check keyboard layout conflicts. The online browser uses native Chrome controls. The card grid remains a design study.
+
 ## Profiles and appearance
 
 Use the background and text controls at the bottom of the start page. The launch page saves those choices and the search provider when local storage works. Use Customize for the background and Aa for large text. Check the separate CEF address bar independently. Run `python3 scripts/render_start.py` to inspect the local launch page without CEF. The three backgrounds are bundled with the application.

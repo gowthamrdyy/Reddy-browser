@@ -20,7 +20,26 @@
   const wallpaper = walls.find((el) => el.value === saved?.wall);
   if (wallpaper) wallpaper.checked = true;
   let large = saved?.large === true;
+  const visible = one("#timeVisible"),
+    format = one("#format"),
+    dim = one("#dim"),
+    blur = one("#blur");
+  visible.checked = saved?.visible !== false;
+  format.checked = saved?.format !== false;
+  const limit = (value, max) =>
+    Number.isFinite(value) ? Math.min(max, Math.max(0, value)) : 0;
+  dim.value = limit(saved?.dim, 55);
+  blur.value = limit(saved?.blur, 10);
+  function paint() {
+    const root = document.documentElement.style;
+    root.setProperty("--light", String(1 - Number(dim.value) / 100));
+    root.setProperty("--blur", blur.value + "px");
+  }
   function update(save) {
+    paint();
+    one("#clock").hidden = one("#date").hidden = !visible.checked;
+    format.disabled = !visible.checked;
+    clock();
     const wall = walls.find((el) => el.checked)?.value || "Munnar";
     const name = providers.has(engine.value) ? engine.value : "DuckDuckGo";
     document.documentElement.dataset.wall = wall;
@@ -34,13 +53,31 @@
       try {
         localStorage.setItem(
           key,
-          JSON.stringify({ engine: name, wall, large }),
+          JSON.stringify({
+            engine: name,
+            wall,
+            large,
+            visible: visible.checked,
+            format: format.checked,
+            dim: Number(dim.value),
+            blur: Number(blur.value),
+          }),
         );
       } catch {
         one("#hint").textContent = "Settings apply to this page only";
       }
     }
   }
+  dim.oninput = blur.oninput = paint;
+  for (const control of [dim, blur, visible, format])
+    control.onchange = () => update(true);
+  one("#reset").onclick = () => {
+    walls[0].checked = true;
+    visible.checked = format.checked = true;
+    dim.value = blur.value = 0;
+    large = false;
+    update(true);
+  };
   engine.onchange = () => {
     update(true);
     one("input[type=search]").focus();
@@ -68,7 +105,7 @@
     one("#clock").textContent = now.toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
-      hour12: false,
+      hour12: !format.checked,
     });
     one("#date").textContent = now.toLocaleDateString([], {
       weekday: "long",
@@ -76,7 +113,6 @@
       day: "numeric",
     });
   }
-  clock();
   setInterval(clock, 15000);
   update(false);
 })();

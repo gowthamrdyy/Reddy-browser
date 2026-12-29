@@ -35,6 +35,8 @@ class OverlayTest(unittest.TestCase):
                 self.assertIn('set(CEF_TARGET "Reddy")', config.read_text())
                 self.assertTrue((sample / "file_url.h").is_file())
                 self.assertIn("CEF_RUNTIME_STYLE_CHROME", (sample / "simple_app.cc").read_text())
+                self.assertTrue((sample / "tab_actions.h").is_file())
+                self.assertIn("new ReddyClient()", (sample / "simple_app.cc").read_text())
                 self.assertIn("ReddyStart.html", config.read_text())
                 page = (sample / "ReddyStart.html").read_text(encoding="utf-8")
                 self.assertEqual(page, build.landing())

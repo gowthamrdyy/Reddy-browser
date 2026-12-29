@@ -35,12 +35,36 @@ def tap(label):
     adb("shell", "input", "tap", (x + right) // 2, (y + bottom) // 2)
 
 
+def restart_after_save(enabled):
+    # The native save dialog stays modal until commit succeeds. Check the resulting
+    # menu state before killing the process, not just the tap on the confirmation.
+    tap("Browser menu")
+    find("Restore tabs · " + ("On" if enabled else "Off"))
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+    find("Show tabs, 1 open")
+    if not enabled:
+        find("Search DuckDuckGo")
+        return
+    try:
+        find("https://example.org", timeout=20)
+        find("Remove bookmark", timeout=10)
+    except TimeoutError as exc:
+        raise AssertionError("The saved origin or bookmarked URL was missing after restart") from exc
+    try:
+        find("Example Domain", timeout=60)
+    except TimeoutError as exc:
+        raise AssertionError("URL restored, but WebView did not expose the example page. Check network and rendering.") from exc
+
+
 def main():
     if not os.environ.get("ANDROID_SERIAL", "").startswith("emulator-"):
         raise SystemExit("Choose a fresh test emulator using ANDROID_SERIAL")
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
     find("Show tabs, 1 open")
     tap("New tab")
+    tap("Open tab 1, New Tab")
+    tap("Open tab 2, New Tab")
     tap("Show tabs, 2 open")
     tap("Close current")
     find("Show tabs, 1 open")
@@ -90,9 +114,7 @@ def main():
     tap("Browser menu")
     tap("Restore tabs · Off")
     tap("Turn on")
-    adb("shell", "am", "force-stop", PACKAGE)
-    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
-    find("Example Domain", timeout=60)
+    restart_after_save(True)
     tap("Browser menu")
     tap("Settings")
     tap("Background · Twilight")
@@ -104,6 +126,10 @@ def main():
     tap("Browser menu")
     tap("Restore tabs · On")
     tap("Turn off")
+    restart_after_save(False)
+    tap("Bookmarks")
+    tap("https://example.org/")
+    find("Example Domain")
     tap("New tab")
     tap("Show tabs, 2 open")
     tap("Search tabs")

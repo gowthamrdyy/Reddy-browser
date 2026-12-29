@@ -112,6 +112,7 @@ add_custom_command(TARGET Reddy POST_BUILD
     shutil.copyfile(HERE / 'reddy_app.cc', sample / 'simple_app.cc')
     shutil.copyfile(HERE / 'file_url.h', sample / 'file_url.h')
     shutil.copyfile(HERE / 'profile.h', sample / 'profile.h')
+    shutil.copyfile(HERE / 'tab_actions.h', sample / 'tab_actions.h')
     ext = '*.mm' if mac else '*_win.cc'
     entries = [p for p in sample.glob(ext) if 'CefSettings settings;' in p.read_text(encoding='utf-8')]
     if len(entries) != 1:

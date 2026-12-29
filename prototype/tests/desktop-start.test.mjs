@@ -14,7 +14,7 @@ function launch(storage) {
   const document = {
     querySelector: one,
     querySelectorAll: () => walls,
-    documentElement: { dataset: {} },
+    documentElement: { dataset: {}, style: { setProperty() {} } },
     body: { classList: { toggle() {} } },
   };
   vm.runInNewContext(controller, {
@@ -53,4 +53,23 @@ test("desktop provider rejects unknown values and works without storage", () => 
   page("#engine").onchange();
   assert.equal(page("form").action, "https://www.google.com/search");
   assert.match(page("#hint").textContent, /only/);
+});
+
+test("appearance survives reopening and reset keeps the search provider", () => {
+  let data = "";
+  const storage = { getItem: () => data, setItem: (_, v) => (data = v) };
+  const start = launch(storage);
+  start("#engine").value = "Google";
+  start("#timeVisible").checked = false;
+  start("#dim").value = 40;
+  start("#blur").value = 7;
+  start("#dim").onchange();
+  const again = launch(storage);
+  assert.equal(again("#clock").hidden, true);
+  assert.equal(again("#dim").value, 40);
+  assert.equal(again("#blur").value, 7);
+  again("#reset").onclick();
+  assert.equal(again("#clock").hidden, false);
+  assert.equal(again("#engine").value, "Google");
+  assert.equal(again("#blur").value, 0);
 });

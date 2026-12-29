@@ -127,6 +127,13 @@ public final class MainActivity extends Activity {
         top.addView(input,new LinearLayout.LayoutParams(0,dp(43),1));
         star = icon(R.drawable.star,"Bookmark",v -> bookmark());
         top.addView(star,dp(48),dp(48));
+        strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.setVisibility(View.GONE);
+        chips = row(false);
+        chips.setPadding(dp(4),dp(4),dp(4),0);
+        strip.addView(chips,WRAP,WRAP);
+        root.addView(strip,MATCH,WRAP);
         root.addView(top,MATCH,WRAP);
         progress = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         root.addView(progress,MATCH,dp(3));
@@ -195,21 +202,67 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void remember() {
-        if (!preferences.getBoolean("restore",false)) return;
+    private String snapshot() {
         ArrayList<String> urls = new ArrayList<>();
         for (Tab tab : tabs) urls.add(tab.url);
-        preferences.edit().putString("session",Session.write(urls,tabs.indexOf(current))).apply();
+        return Session.write(urls,tabs.indexOf(current));
+    }
+
+    private boolean savingRestore;
+    private void remember() {
+        if (savingRestore || !preferences.getBoolean("restore",false)) return;
+        String data = snapshot();
+        if (!data.equals(preferences.getString("session","")))
+            preferences.edit().putString("session",data).apply();
     }
 
     private void startup() {
+        if (savingRestore) return;
         boolean enabled = preferences.getBoolean("restore",false);
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Restore tabs on startup?")
+        AlertDialog prompt = new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Restore tabs on startup?")
             .setMessage("Save full addresses, including searches, on this device. The selected page reloads on launch. Other tabs load when selected. Turning this off deletes the saved list.")
-            .setPositiveButton(enabled ? "Turn off" : "Turn on",(d,i) -> {
-                preferences.edit().putBoolean("restore",!enabled).remove("session").apply();
-                remember();
-            }).setNegativeButton("Cancel",null).show();
+            .setPositiveButton(enabled ? "Turn off" : "Turn on",null)
+            .setNegativeButton("Cancel",null).create();
+        prompt.show();
+        Button confirm = prompt.getButton(AlertDialog.BUTTON_POSITIVE);
+        Button cancel = prompt.getButton(AlertDialog.BUTTON_NEGATIVE);
+        confirm.setOnClickListener(v -> {
+            if (savingRestore) return;
+            String previous = preferences.getString("session",null);
+            String data = enabled ? null : snapshot();
+            if (!enabled && data.isEmpty()) {
+                prompt.setMessage("Unable to capture open tabs. Try again.");
+                return;
+            }
+            savingRestore = true;
+            confirm.setEnabled(false);
+            cancel.setEnabled(false);
+            prompt.setCancelable(false);
+            prompt.setMessage("Saving tab settings…");
+            // One disk transaction. Do not signal success while only the in-memory flag is set.
+            new Thread(() -> {
+                boolean ok = preferences.edit().putBoolean("restore",!enabled)
+                    .putString("session",data).commit();
+                if (!ok) {
+                    // A failed commit can still update SharedPreferences in memory.
+                    preferences.edit().putBoolean("restore",enabled).putString("session",previous).apply();
+                }
+                runOnUiThread(() -> {
+                    savingRestore = false;
+                    if (isDestroyed() || isFinishing()) return;
+                    if (ok) {
+                        prompt.dismiss();
+                        remember(); // A redirect may have completed while the disk write ran.
+                    } else {
+                        prompt.setMessage("Could not save tab settings. Check free space and retry.");
+                        prompt.setCancelable(true);
+                        confirm.setEnabled(true);
+                        cancel.setEnabled(true);
+                    }
+                });
+            },"ReddySaveTabs").start();
+        });
     }
 
     private void reopen() {
@@ -335,8 +388,10 @@ public final class MainActivity extends Activity {
                 if (current == owner) renderControls();
             }
             @Override public void onReceivedTitle(WebView w,String title) {
-                if (owner.web == w && title != null && !title.isEmpty())
+                if (owner.web == w && title != null && !title.isEmpty()) {
                     owner.title = title.substring(0,Math.min(title.length(),64));
+                    renderStrip();
+                }
             }
         });
         return web;
@@ -389,6 +444,68 @@ public final class MainActivity extends Activity {
         if (!input.getText().toString().equals(origin)) input.setText(origin);
         input.setSelection(0);
     }
+    // Keep tab controls native and outside page content. Reuse chips during progress callbacks.
+    private HorizontalScrollView strip;
+    private LinearLayout chips;
+    private Tab stripSelection;
+    private void renderStrip() {
+        if (tabs.size()<2 || !preferences.getBoolean("strip",true)) {
+            strip.setVisibility(View.GONE);
+            chips.removeAllViews();
+            stripSelection = null;
+            return;
+        }
+        strip.setVisibility(View.VISIBLE);
+        boolean changed = chips.getChildCount()!=tabs.size();
+        if (!changed) for (int i=0;i<tabs.size();i++)
+            if (chips.getChildAt(i).getTag()!=tabs.get(i)) { changed=true; break; }
+        if (changed) {
+            chips.removeAllViews();
+            for (Tab tab : tabs) {
+                LinearLayout chip = row(false);
+                chip.setTag(tab);
+                TextView title = label("",14);
+                title.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                title.setSingleLine();
+                title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                title.setPadding(dp(14),0,0,0);
+                title.setOnClickListener(v -> select(tab));
+                chip.addView(title,new LinearLayout.LayoutParams(0,MATCH,1));
+                ImageButton close = icon(R.drawable.close,"Close strip tab " + (chips.getChildCount()+1),v -> closeTab(tab));
+                chip.addView(close,dp(48),dp(48));
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(172),dp(48));
+                params.setMargins(dp(3),0,dp(3),0);
+                chips.addView(chip,params);
+            }
+        }
+        for (int i=0;i<tabs.size();i++) {
+            Tab tab = tabs.get(i);
+            LinearLayout chip = (LinearLayout) chips.getChildAt(i);
+            TextView title = (TextView) chip.getChildAt(0);
+            boolean active = tab==current;
+            if (!tab.title.contentEquals(title.getText())) {
+                title.setText(tab.title);
+                title.setContentDescription("Open tab " + (i+1) + ", " + tab.title);
+            }
+            if (changed || chip.isSelected()!=active) {
+                chip.setSelected(active);
+                chip.setBackground(surface(active ? 0xfffff2ef : 0xff333b53,17));
+                title.setTextColor(active ? TEXT : Color.WHITE);
+                ((ImageButton)chip.getChildAt(1)).setColorFilter(active ? RED : MUTED);
+            }
+            if (active && (changed || stripSelection!=current)) {
+                chip.post(() -> {
+                    if (current != tab || chip.getParent()!=chips) return;
+                    int start=strip.getScrollX();
+                    if (chip.getLeft()<start) strip.scrollTo(chip.getLeft(),0);
+                    else if (chip.getRight()>start+strip.getWidth())
+                        strip.scrollTo(chip.getRight()-strip.getWidth(),0);
+                });
+            }
+        }
+        stripSelection = current;
+    }
+
     private void renderControls() {
         WebView web = current.web;
         if (!input.hasFocus()) displayOrigin();
@@ -404,6 +521,7 @@ public final class MainActivity extends Activity {
         reload.setContentDescription(busy ? "Stop" : "Reload");
         progress.setVisibility(busy ? View.VISIBLE : View.INVISIBLE);
         progress.setProgress(current.percent);
+        renderStrip();
         count.setText(String.valueOf(tabs.size()));
         count.setContentDescription("Show tabs, " + tabs.size() + " open");
     }
@@ -509,7 +627,8 @@ public final class MainActivity extends Activity {
             android.view.Window w = getWindow();
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
             w.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            w.setDimAmount(.22f);
+            w.setDimAmount(.18f);
+            w.setWindowAnimations(R.style.PanelMotion);
             w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE |
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         }
@@ -626,6 +745,11 @@ public final class MainActivity extends Activity {
         });
         refresh.run();
         sheet.present();
+        sheet.scroll.post(() -> {
+            int index = tabs.indexOf(current);
+            View active = sheet.list.getChildAt(index);
+            if (active != null) sheet.scroll.scrollTo(0,Math.max(0,active.getTop()-dp(72)));
+        });
     }
     private void goBack() {
         if (input.hasFocus()) { content.requestFocus(); displayOrigin(); return; }
@@ -766,6 +890,12 @@ public final class MainActivity extends Activity {
         sheet.item("Search engine · " + engine().label,R.drawable.search,true,this::chooseEngine);
         sheet.item("Website text · " + textSize() + "%",R.drawable.text,true,this::chooseSize);
         sheet.item("Background · " + WALLPAPERS[wallpaper()],R.drawable.home,true,this::chooseWallpaper);
+        boolean visible = preferences.getBoolean("strip",true);
+        sheet.item("Tab strip · " + (visible ? "On" : "Off"),R.drawable.tabs,true,() -> {
+            preferences.edit().putBoolean("strip",!visible).apply();
+            renderStrip();
+            tip(visible ? "Tab strip hidden" : "Tab strip appears with two or more tabs");
+        });
         sheet.group("PRIVACY & APP");
         sheet.item("Clear site data",R.drawable.clear,!clearing,this::clearSites);
         sheet.item("About Reddy",R.drawable.info,true,this::about);
@@ -810,7 +940,7 @@ public final class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.4.0 · Alpha 1")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.4.0 · Alpha 2")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. No ad blocker is included. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }

@@ -7,6 +7,89 @@
 #include "include/cef_path_util.h"
 #include "include/wrapper/cef_helpers.h"
 
+#include "include/cef_id_mappers.h"
+#include "include/cef_menu_model.h"
+#include "tests/cefsimple/tab_actions.h"
+
+namespace {
+constexpr int kTabMenu = MENU_ID_USER_FIRST + 100;
+
+class TabControls final : public CefContextMenuHandler, public CefKeyboardHandler {
+ public:
+  void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
+                           CefRefPtr<CefContextMenuParams> params,
+                           CefRefPtr<CefMenuModel> model) override {
+    if (params->IsEditable() || (params->GetTypeFlags() & CM_TYPEFLAG_SELECTION) != 0)
+      return;
+    auto host = browser->GetHost();
+    CefRefPtr<CefMenuModel> tabs;
+    for (int i = 0; i < reddy::action_count; ++i) {
+      if (Command(host, i) < 0) continue;
+      if (!tabs) {
+        if (model->GetCount()) model->AddSeparator();
+        tabs = model->AddSubMenu(kTabMenu, "Tabs");
+        if (!tabs) return;
+      }
+      const int item = kTabMenu + 1 + i;
+      tabs->AddItem(item, reddy::actions[i].label);
+      if (reddy::actions[i].key)
+        tabs->SetAccelerator(item, reddy::actions[i].key, false, false, true);
+    }
+  }
+
+  bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
+                            CefRefPtr<CefContextMenuParams>, int id,
+                            cef_event_flags_t) override {
+    if (id <= kTabMenu || id > kTabMenu + reddy::action_count) return false;
+    return Run(browser, id - kTabMenu - 1);
+  }
+
+  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event,
+                     CefEventHandle, bool*) override {
+    if (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYDOWN)
+      return false;
+    constexpr unsigned int modifiers = EVENTFLAG_ALT_DOWN | EVENTFLAG_CONTROL_DOWN |
+        EVENTFLAG_SHIFT_DOWN | EVENTFLAG_COMMAND_DOWN | EVENTFLAG_ALTGR_DOWN;
+    const int index = reddy::ShortcutIndex(event.windows_key_code,
+        (event.modifiers & modifiers) == EVENTFLAG_ALT_DOWN,
+        event.focus_on_editable_field != 0);
+    return index >= 0 && Run(browser, index);
+  }
+
+ private:
+  static int Command(CefRefPtr<CefBrowserHost> host, int index) {
+    return reddy::AvailableCommand(index,
+        [](const char* name) { return cef_id_for_command_id_name(name); },
+        [host](int id) { return host->CanExecuteChromeCommand(id); });
+  }
+
+  static bool Run(CefRefPtr<CefBrowser> browser, int index) {
+    auto host = browser->GetHost();
+    const int command = Command(host, index);
+    if (command < 0) return false;
+    host->ExecuteChromeCommand(command, CEF_WOD_CURRENT_TAB);
+    return true;
+  }
+
+  IMPLEMENT_REFCOUNTING(TabControls);
+};
+
+// Leave CEF's lifetime, permission handling, navigation and site identity UI intact.
+class ReddyClient final : public SimpleHandler {
+ public:
+  ReddyClient() : SimpleHandler(false), controls_(new TabControls()) {}
+  CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override {
+    return controls_;
+  }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override {
+    return controls_;
+  }
+
+ private:
+  CefRefPtr<TabControls> controls_;
+};
+}  // namespace
+
 SimpleApp::SimpleApp() = default;
 
 void SimpleApp::OnContextInitialized() {
@@ -25,7 +108,7 @@ void SimpleApp::OnContextInitialized() {
   const std::string url = CefGetPath(PK_DIR_EXE, directory)
       ? reddy::StartURL(directory.ToString(), mac) : "about:blank";
   // Use CEF's real address, certificate and tab controls for this first build.
-  CefRefPtr<SimpleHandler> client(new SimpleHandler(false));
+  CefRefPtr<SimpleHandler> client(new ReddyClient());
   CefBrowserSettings options;
   if (!CefBrowserHost::CreateBrowser(window, client, url, options, nullptr,
                                      nullptr)) {

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4.0-alpha.2 · Local development
+
+- Android saves the restoration choice and tab snapshot together before dismissing confirmation. The emulator test now distinguishes missing session data from a failed page load and tests disabling restoration.
+- Android adds a scrollable tab strip with individual close controls and a setting to hide it. The tab overview scrolls to the active tab.
+- macOS and Windows add a contextual Tabs submenu and keyboard controls for supported CEF actions. Start page settings now control clock visibility, time format, dimming and blur.
+
 ## 0.4.0-alpha.1 · Local development
 
 - Android keeps open WebViews attached, pauses and hides inactive pages and shows tab origins and close actions in a light switcher. Swipe the count for adjacent tabs. Settings and browser tools use grouped panels.

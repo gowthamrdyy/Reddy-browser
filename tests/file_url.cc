@@ -1,9 +1,23 @@
+#include "../browser/desktop/tab_actions.h"
 #include "../browser/desktop/file_url.h"
 #include "../browser/desktop/profile.h"
 #include <cassert>
 #include <iostream>
 int main() {
   using reddy::StartURL;
+  assert(reddy::ShortcutIndex('A',true,false) == 0);
+  assert(reddy::ShortcutIndex(0xDB,true,false) == 1);
+  assert(reddy::ShortcutIndex(0xDD,true,false) == 2);
+  assert(reddy::ShortcutIndex('A',true,true) == -1);
+  assert(reddy::ShortcutIndex('A',false,false) == -1);
+  assert(reddy::ShortcutIndex(0,true,false) == -1);
+  const auto resolve = [](const char*) { return 51; };
+  const auto enabled = [](int id) { return id == 51; };
+  assert(reddy::AvailableCommand(-1,resolve,enabled) == -1);
+  assert(reddy::AvailableCommand(reddy::action_count,resolve,enabled) == -1);
+  assert(reddy::AvailableCommand(0,resolve,enabled) == 51);
+  assert(reddy::AvailableCommand(0,resolve,[](int){ return false; }) == -1);
+  assert(reddy::AvailableCommand(0,[](const char*){ return -1; },enabled) == -1);
   assert(StartURL("/Applications/Reddy Browser.app/Contents/MacOS", true) ==
          "file:///Applications/Reddy%20Browser.app/Contents/Resources/ReddyStart.html");
   assert(StartURL(R"(D:\Apps\Reddy #1)", false) ==
@@ -19,5 +33,5 @@ int main() {
   assert(reddy::WindowsProfile(L"C:\\Local", L"default") == L"C:\\Local\\ReddyDev\\User Data");
   assert(reddy::WindowsProfile(L"C:\\Local", L"work") == L"C:\\Local\\ReddyDev-Work\\User Data");
   assert(reddy::WindowsProfile(L"C:\\Local", L"..\\other").empty());
-  std::cout << "5 start URL and 7 profile checks passed\n";
+  std::cout << "11 tab action, 5 start URL and 7 profile checks passed\n";
 }
