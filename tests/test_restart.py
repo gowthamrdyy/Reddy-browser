@@ -32,3 +32,13 @@ class RestartChecks(unittest.TestCase):
             self.exercise(True, "https://example.org")
         with self.assertRaisesRegex(AssertionError, "URL restored"):
             self.exercise(True, "Example Domain")
+
+    def test_waits_for_focused_address_and_exact_input(self):
+        def dump(focus, text):
+            return (f'<hierarchy><node package="{smoke.PACKAGE}" focused="{focus}" '
+                    f'content-desc="Address and search" text="{text}"/></hierarchy>')
+        with patch.object(smoke, "adb", side_effect=[
+            dump("false", "example.org"), dump("true", "exam"), dump("true", "example.org")
+        ]) as adb, patch.object(smoke.time, "sleep"):
+            smoke.find("Address and search", focused=True, expected_text="example.org")
+            self.assertEqual(adb.call_count, 3)

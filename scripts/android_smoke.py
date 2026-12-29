@@ -12,28 +12,38 @@ def adb(*args):
     return subprocess.check_output(["adb", *map(str, args)], timeout=25, text=True)
 
 
-def find(label, timeout=40):
+def find(label, timeout=40, *, focused=False, expected_text=None):
     end = time.monotonic() + timeout
     counts = set()
+    packages = set()
+    dump_status = "no dump"
     while time.monotonic() < end:
         try:
             xml = adb("exec-out", "uiautomator", "dump", "/dev/tty")
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+            dump_status = type(exc).__name__
             time.sleep(0.5)
             continue
+        dump_status = "missing hierarchy"
         if "<hierarchy" in xml and "</hierarchy>" in xml:
             tree = ET.fromstring(xml[xml.index("<hierarchy"):xml.index("</hierarchy>") + len("</hierarchy>")])
+            dump_status = "valid hierarchy"
+            packages = {node.get("package", "") for node in tree.iter("node")}
             for node in tree.iter("node"):
                 if node.get("package") != PACKAGE:
                     continue
                 if re.fullmatch(r"Show tabs, [0-9]+ open", node.get("content-desc", "")):
                     counts.add(node.get("content-desc"))
+                if focused and node.get("focused") != "true":
+                    continue
+                if expected_text is not None and node.get("text") != expected_text:
+                    continue
                 values = (node.get("text", ""), node.get("content-desc", ""))
                 if any(value.casefold() == label.casefold() for value in values):
                     print("Found", label, flush=True)
                     return node
         time.sleep(0.5)
-    raise TimeoutError(f"Missing visible control or content: {label}. Tab controls seen: {sorted(counts)}")
+    raise TimeoutError(f"Missing visible control or content: {label}. Tab controls seen: {sorted(counts)}. Last dump: {dump_status}, packages: {sorted(packages)}, focus required: {focused}, checking text: {expected_text is not None}")
 
 
 def tap(label):
@@ -67,6 +77,8 @@ def restart_after_save(enabled):
 def main():
     if not os.environ.get("ANDROID_SERIAL", "").startswith("emulator-"):
         raise SystemExit("Choose a fresh test emulator using ANDROID_SERIAL")
+    for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        adb("shell", "settings", "put", "global", key, "0")
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
     find("Show tabs, 1 open")
     tap("New tab")
@@ -91,7 +103,9 @@ def main():
     tap("Background · Munnar")
     tap("Twilight")
     tap("Search DuckDuckGo")
+    find("Address and search", focused=True)
     adb("shell", "input", "text", "example.org")
+    find("Address and search", focused=True, expected_text="example.org")
     adb("shell", "input", "keyevent", "KEYCODE_ENTER")
     find("https://example.org")
     find("Example Domain", timeout=60)
@@ -154,4 +168,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except TimeoutError:
+        for line in adb("shell", "dumpsys", "window", "windows").splitlines():
+            if "mCurrentFocus=" in line or "mFocusedApp=" in line:
+                print(line.strip(), flush=True)
+        for line in adb("logcat", "-b", "crash", "-d", "-t", "25").splitlines():
+            if "AndroidRuntime" in line:
+                print(line, flush=True)
+        raise
