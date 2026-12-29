@@ -1,5 +1,16 @@
 # Changes
 
+## 0.3.0-alpha.3 · Local test build
+
+- Android 10 and later can confirm selected HTTPS downloads in a native dialog. Android Download Manager handles transfers. No extra app permissions.
+- Improved desktop start page keyboard navigation and narrow window layout.
+- Redesigned the project site with original tiger artwork, a self-hosted Inter font and a responsive layout.
+
+## 0.3.0-alpha.2 · Local test build
+
+- Added optional tab recovery, in-memory reopening of closed pages and bulk bookmark removal on Android.
+- Restored pages load only when selected. Site cleanup clears both tab lists and keeps bookmarks.
+
 ## 0.3.0-alpha.1
 
 - Added Find in page and Share page to Android.

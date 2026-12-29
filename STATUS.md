@@ -1,4 +1,8 @@
-# Status · 0.3.0-alpha.1
+# Status · 0.3.0-alpha.3
+
+Local Android alpha 2 and 3 builds use disposable signing keys. Navigation, session and download policy checks run on the JVM. Device tests for restart, cleanup and downloads are pending. Desktop source changed since the last build. Public links still point to alpha 1.
+
+## Previous evidence · 0.3.0-alpha.1
 
 | Target | Evidence | Next check |
 | --- | --- | --- |

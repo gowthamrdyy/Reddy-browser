@@ -1,6 +1,6 @@
 # Roadmap
 
-## Now · 0.2 developer builds
+## Now · 0.3 developer builds
 
 - Keep the pinned CEF builds working on Apple Silicon and Windows x64. Run the first-launch checklist, check helper processes, confirm the sandbox and verify isolated profile paths.
 - Exercise Android 8+ on real devices or emulators. Start with HTTPS redirects, history navigation, keyboard focus, tab closure, cookie cleanup, downloads and certificate errors. Verify no page is trusted as native UI.
@@ -9,7 +9,7 @@
 
 ## Next · dependable browsing
 
-Implement navigation and permission tests first. Add bookmarks and downloads with native safety warnings, separate profiles, session recovery and explicit private-window deletion checks. Validate every release against current CEF and WebView security updates. Avoid a custom password store. Test supported website login flows separately from browser account integration.
+Test permission denial, Android session recovery and confirmed downloads on devices. Add separate profiles and explicit private-window deletion checks. Validate every release against current CEF and WebView security updates. Avoid a custom password store. Test supported website login flows separately from browser account integration.
 
 ## Later · privacy and productivity
 

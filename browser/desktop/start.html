@@ -17,7 +17,14 @@
   input,button{font:inherit;color:inherit;background:none;border:0;border-radius:12px;padding:12px 16px}
   input{flex:1;min-width:0}input::placeholder{color:#eeedf6}
   button{background:#ffffff22;cursor:pointer}button:hover{background:#ffffff33}
-  :focus-visible{outline:2px solid white}
+  :focus-visible{outline:3px solid #ffb78c;outline-offset:3px}
+  form:focus-within{border-color:#ffbb88;background:#121527ed}
+  @media(max-width:420px){
+    form{flex-direction:column;gap:8px}
+    input,button{width:100%}
+    h1{font-size:38px;margin-bottom:24px}
+  }
+  @media(forced-colors:active){input,button{border:1px solid ButtonText}}
   footer{position:absolute;bottom:24px;text-align:center;color:#f2f2fa;font-size:13px}
   @media(max-height:410px){footer{position:static}}
 </style>
@@ -25,7 +32,7 @@
   <img src="@mark@" alt="">
   <h1>Reddy</h1>
   <form method="get" action="https://duckduckgo.com/" autocomplete="off">
-    <input name="q" type="search" placeholder="Search DuckDuckGo" aria-label="Search DuckDuckGo" required maxlength="1024">
+    <input autofocus name="q" type="search" placeholder="Search DuckDuckGo" aria-label="Search DuckDuckGo" required maxlength="1024">
     <button>Search</button>
   </form>
 </main>

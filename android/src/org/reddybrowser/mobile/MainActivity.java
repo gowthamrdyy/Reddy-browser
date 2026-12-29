@@ -35,6 +35,7 @@ public final class MainActivity extends Activity {
     private Tab current;
     private View home;
     private boolean clearing;
+    private final java.util.ArrayDeque<String> closed = new java.util.ArrayDeque<>();
 
     private static final class Tab {
         WebView web;
@@ -152,7 +153,41 @@ public final class MainActivity extends Activity {
         root.addView(bar,MATCH,WRAP);
         home = homePage();
         setContentView(root);
+        Session previous = Session.read(preferences.getString("session", ""));
+        if (!preferences.getBoolean("restore",false) || previous.urls.isEmpty()) addTab();
+        else {
+            for (String url : previous.urls) {
+                Tab tab = new Tab();
+                tab.url = url;
+                if (!url.isEmpty()) tab.title = "Saved tab";
+                tabs.add(tab);
+            }
+            select(tabs.get(previous.selected));
+        }
+    }
+
+    private void remember() {
+        if (!preferences.getBoolean("restore",false)) return;
+        ArrayList<String> urls = new ArrayList<>();
+        for (Tab tab : tabs) urls.add(tab.url);
+        preferences.edit().putString("session",Session.write(urls,tabs.indexOf(current))).apply();
+    }
+
+    private void startup() {
+        boolean enabled = preferences.getBoolean("restore",false);
+        new AlertDialog.Builder(this).setTitle("Restore tabs on startup?")
+            .setMessage("Save full addresses, including searches, on this device. The selected page reloads on launch. Other tabs load when selected. Turning this off deletes the saved list.")
+            .setPositiveButton(enabled ? "Turn off" : "Turn on",(d,i) -> {
+                preferences.edit().putBoolean("restore",!enabled).remove("session").apply();
+                remember();
+            }).setNegativeButton("Cancel",null).show();
+    }
+
+    private void reopen() {
+        if (closed.isEmpty()) { tip("No recently closed pages"); return; }
+        if (tabs.size() >= Session.LIMIT || clearing) { tip("Cannot open a tab right now"); return; }
         addTab();
+        navigate(closed.pop());
     }
 
     private View homePage() {
@@ -216,7 +251,7 @@ public final class MainActivity extends Activity {
         options.setUseWideViewPort(true);
         options.setLoadWithOverviewMode(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
-        web.setDownloadListener((url,ua,disposition,mime,size) -> tip("Downloads are unavailable in this build."));
+        web.setDownloadListener((url,ua,disposition,mime,size) -> confirmDownload(owner,web,url,mime,size));
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 boolean blocked = !Navigation.allowed(request.getUrl().toString());
@@ -227,12 +262,14 @@ public final class MainActivity extends Activity {
                 if (owner.web != v) return;
                 if (!Navigation.allowed(url)) { v.stopLoading(); return; }
                 owner.url = url;
+                remember();
                 owner.title = Navigation.origin(url);
                 if (owner == current) renderControls();
             }
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
                 if (owner.web != v || !Navigation.allowed(url)) return;
                 owner.url = url;
+                remember();
                 if (owner == current) renderControls();
             }
             @Override public void onPageFinished(WebView v, String url) {
@@ -262,6 +299,39 @@ public final class MainActivity extends Activity {
             }
         });
         return web;
+    }
+
+    private void confirmDownload(Tab owner, WebView source, String url, String mime, long size) {
+        if (owner != current || owner.web != source || clearing || isFinishing() || isDestroyed()) return;
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            tip("Downloads require Android 10 or later.");
+            return;
+        }
+        String extension = DownloadPolicy.extension(url,mime);
+        if (extension == null) {
+            tip("Only HTTPS PDF, text, PNG, JPEG and WebP downloads are supported.");
+            return;
+        }
+        String name = "Reddy-" + System.currentTimeMillis() + extension;
+        String length = size < 0 ? "Unknown size" : android.text.format.Formatter.formatFileSize(this,size);
+        new AlertDialog.Builder(this).setTitle("Save to Downloads?")
+            .setMessage(Navigation.origin(url) + "\n" + name + " · " + length +
+                "\n\nOnly save files from sites you trust. Android will fetch the link separately and may follow redirects. Saved files remain after clearing site data.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Download",(dialog,index) -> {
+                if (owner != current || owner.web != source || clearing) return;
+                try {
+                    android.app.DownloadManager.Request request =
+                        new android.app.DownloadManager.Request(android.net.Uri.parse(url));
+                    request.setTitle(name)
+                        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,name)
+                        .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    getSystemService(android.app.DownloadManager.class).enqueue(request);
+                    tip("Download queued. Check Android notifications for progress.");
+                } catch (RuntimeException unavailable) {
+                    tip("Android could not start the download.");
+                }
+            }).show();
     }
 
     private void navigate(String url) {
@@ -305,15 +375,19 @@ public final class MainActivity extends Activity {
             return;
         }
         current = tab;
+        boolean resume = tab.web == null && Navigation.allowed(tab.url);
+        if (resume) tab.web = createBrowser(tab);
         content.requestFocus();
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
         content.removeAllViews();
         content.addView(tab.web == null ? home : tab.web,MATCH,MATCH);
         if (tab.web != null) tab.web.onResume();
+        if (resume) tab.web.loadUrl(tab.url);
+        remember();
         renderControls();
     }
     private void addTab() {
-        if (tabs.size() >= 12) { tip("Close a tab first. This build supports 12 tabs."); return; }
+        if (tabs.size() >= Session.LIMIT) { tip("Close a tab first. This build supports 12 tabs."); return; }
         Tab tab = new Tab();
         tabs.add(tab);
         select(tab);
@@ -331,6 +405,10 @@ public final class MainActivity extends Activity {
     private void showHome() { discard(current); select(current); }
     private void closeTab() {
         int index = tabs.indexOf(current);
+        if (Navigation.allowed(current.url)) {
+            closed.push(current.url);
+            if (closed.size() > Session.LIMIT) closed.removeLast();
+        }
         tabs.remove(current);
         discard(current);
         if (tabs.isEmpty()) addTab();
@@ -341,7 +419,7 @@ public final class MainActivity extends Activity {
         for (int i=0; i<tabs.size(); i++) {
             Tab t = tabs.get(i);
             names[i] = (t == current ? "•  " : "") + t.title +
-                (t.web == null ? "" : "\n" + Navigation.origin(t.url));
+                (t.url.isEmpty() ? "" : "\n" + Navigation.origin(t.url));
         }
         new AlertDialog.Builder(this).setTitle("Tabs").setItems(names,(d,i) -> select(tabs.get(i)))
             .setPositiveButton("New tab",(d,i) -> addTab())
@@ -368,6 +446,18 @@ public final class MainActivity extends Activity {
         Collections.sort(urls);
         new AlertDialog.Builder(this).setTitle("Bookmarks")
             .setItems(urls.toArray(new String[0]),(d,i) -> navigate(urls.get(i)))
+            .setNeutralButton("Manage",(d,i) -> {
+                Set<String> removing = new HashSet<>();
+                new AlertDialog.Builder(this).setTitle("Select bookmarks to remove")
+                    .setMultiChoiceItems(urls.toArray(new String[0]),null,(dialog,index,checked) -> {
+                        if (checked) removing.add(urls.get(index));
+                        else removing.remove(urls.get(index));
+                    }).setNegativeButton("Cancel",null).setPositiveButton("Remove",(dialog,which) -> {
+                        saved.removeAll(removing);
+                        preferences.edit().putStringSet("bookmarks",new HashSet<>(saved)).apply();
+                        renderControls();
+                    }).show();
+            })
             .setNegativeButton("Cancel",null).show();
     }
     private void clearSites() {
@@ -376,6 +466,8 @@ public final class MainActivity extends Activity {
             .setMessage("Close all tabs and remove cookies, web storage and cache. Bookmarks stay on this device.")
             .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,i) -> {
                 clearing = true;
+                closed.clear();
+                preferences.edit().remove("session").apply();
                 for (Tab t:tabs) discard(t);
                 tabs.clear();
                 addTab();
@@ -430,13 +522,16 @@ public final class MainActivity extends Activity {
     }
     private void menu() {
         new AlertDialog.Builder(this).setTitle("Reddy").setItems(new String[]{
-            "Bookmarks","Close tab","Clear site data","About Reddy","Find in page","Share page"},(d,i) -> {
+            "Bookmarks","Close tab","Clear site data","About Reddy","Find in page","Share page",
+            "Reopen closed tab","Restore tabs · " + (preferences.getBoolean("restore",false) ? "On" : "Off")},(d,i) -> {
             if (i == 0) bookmarks();
             if (i == 1) closeTab();
             if (i == 2) clearSites();
             if (i == 4) findText();
             if (i == 5) share();
-            if (i == 3) new AlertDialog.Builder(this).setTitle("Reddy 0.3.0 · Alpha 1")
+            if (i == 6) reopen();
+            if (i == 7) startup();
+            if (i == 3) new AlertDialog.Builder(this).setTitle("Reddy 0.3.0 · Alpha 3")
                 .setMessage("Uses Android System WebView. Searches go to DuckDuckGo. Websites may store data. Browsing protections and compatibility are still being tested. No ad blocker is included. Avoid sensitive browsing.")
                 .setPositiveButton("OK",null).show();
         }).show();

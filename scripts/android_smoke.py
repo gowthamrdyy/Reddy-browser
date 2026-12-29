@@ -59,7 +59,21 @@ def main():
     tap("Bookmarks")
     tap("https://example.org/")
     find("Example Domain")
-    print("Reddy started, opened and closed a tab, loaded HTTPS and reopened a bookmark.")
+    tap("Browser menu")
+    tap("Close tab")
+    tap("Browser menu")
+    tap("Reopen closed tab")
+    find("Example Domain")
+    tap("Browser menu")
+    tap("Restore tabs · Off")
+    tap("Turn on")
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
+    find("Example Domain", timeout=60)
+    tap("Browser menu")
+    tap("Restore tabs · On")
+    tap("Turn off")
+    print("Navigation, bookmarks, closed tabs and restart recovery passed.")
 
 
 if __name__ == "__main__":
