@@ -31,6 +31,16 @@ public final class SiteFilters {
             return Protection.Kind.TRACKER;
         return null;
     }
+    // Called only after the active rule set has blocked the request.
+    public static int emptyResponse(String top,String url) {
+        if(!youtube(top) || !youtube(Protection.host(url)))return 0;
+        String path=URI.create(url).getRawPath();
+        if(below(path,"/youtubei/v1/player/ad_break") || below(path,"/youtubei/v1/log_event") ||
+            below(path,"/get_midroll_info"))return 200;
+        if(below(path,"/api/stats/ads") || below(path,"/api/stats/qoe") ||
+            below(path,"/pagead"))return 204;
+        return 0;
+    }
     public static String clean(String url) {
         if(!Navigation.allowed(url) || url.contains("#"))return url;
         URI u=URI.create(url);

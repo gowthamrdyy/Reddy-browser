@@ -2,20 +2,36 @@
 enter => {
   'use strict';
   const key = Symbol.for('reddy.video.pip.v1');
-  if (!enter) {
-    if (typeof window[key] === 'function') window[key]();
-    return;
+  if (typeof window[key] === 'function') return window[key](enter);
+  if (enter === false) return;
+  let video, source, layout=false, auto=false, sampled=-Infinity, entered=0;
+  const now=()=>performance.now();
+  function input(e){
+    if(e.isTrusted){auto=false;sampled=-Infinity;}
   }
-  if (window[key]) return;
-  let video, largest = 0;
-  for (const candidate of document.querySelectorAll('video')) {
-    if (candidate.paused || candidate.ended || candidate.muted || candidate.readyState < 2) continue;
-    const r = candidate.getBoundingClientRect();
-    const area = Math.max(0, Math.min(innerWidth,r.right) - Math.max(0,r.left)) *
-      Math.max(0, Math.min(innerHeight,r.bottom) - Math.max(0,r.top));
-    if (area > largest) { video = candidate; largest = area; }
+  window.addEventListener('pointerdown',input,true);
+  window.addEventListener('keydown',input,true);
+  function probe(){
+    if(layout)return video && !video.paused ? 2 : 0;
+    let largest=0, selected, audio=0;
+    for(const m of document.querySelectorAll('video,audio')){
+      if(m.paused || m.ended || m.muted || m.readyState<2)continue;
+      audio=1;
+      if(m.tagName!=='VIDEO')continue;
+      const r=m.getBoundingClientRect();
+      const area=Math.max(0,Math.min(innerWidth,r.right)-Math.max(0,r.left)) *
+        Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(0,r.top));
+      if(area>largest && r.right-r.left>=120 && r.bottom-r.top>=68){selected=m;largest=area;}
+    }
+    video=selected;
+    source=video && video.currentSrc;
+    sampled=now();
+    return video ? 2 : audio;
   }
-  if (!video || document.fullscreenElement) return;
+  function valid(){
+    return video && video.isConnected && source && video.currentSrc===source &&
+      !video.ended && !video.error && !video.muted;
+  }
   const restore = [];
   function apply(node, rules) {
     const style = node.style;
@@ -29,32 +45,47 @@ enter => {
       });
     }
   }
-  let retry;
   function exit() {
-    clearTimeout(retry);
-    for (const undo of restore.reverse()) undo();
+    auto=layout=false;
+    while(restore.length)restore.pop()();
+    video=source=null;
     delete window[key];
     window.removeEventListener('pagehide',exit);
+    window.removeEventListener('pointerdown',input,true);
+    window.removeEventListener('keydown',input,true);
   }
-  window[key] = exit;
-  window.addEventListener('pagehide',exit);
-  try {
-    // Transformed player wrappers otherwise clip a fixed-position video.
-    for (let node = video.parentElement; node; node = node.parentElement) {
-      apply(node, {transform:'none', filter:'none', perspective:'none', contain:'none',
-        'will-change':'auto', 'clip-path':'none', overflow:'visible', visibility:'hidden'});
+  function control(action){
+    if(action===false){exit();return;}
+    if(action==='probe')return probe();
+    if(action==='play'||action==='pause'||action==='recover'){
+      if(!layout || !valid())return;
+      if(action==='recover'){
+        if(!auto || now()-entered>3200)return;
+      }else auto=false;
+      if(action==='pause')video.pause();
+      else if(video.paused)video.play().catch(()=>{});
+      return;
     }
-    apply(video, {position:'fixed', top:'0', left:'0', width:'100vw', height:'100vh',
-      'max-width':'none', 'max-height':'none', 'min-width':'0', 'min-height':'0',
-      margin:'0', transform:'none', 'object-fit':'contain', visibility:'visible',
-      'z-index':'2147483647', 'background-color':'black'});
-    // Only recover a transition pause on this same, previously playing source.
-    const source = video.currentSrc;
-    retry = setTimeout(() => {
-      if (window[key] === exit && video.isConnected && video.paused && !video.ended &&
-          !video.error && source && video.currentSrc === source && !video.muted) {
-        video.play().catch(() => {});
+    if(layout)return;
+    // Home can pause media before Android delivers the PiP callback.
+    if(!valid() || now()-sampled>3100)probe();
+    if(!valid())return;
+    entered=now();
+    auto=layout=true;
+    if(document.fullscreenElement || action==='fullscreen')return;
+    try {
+      // Transformed player wrappers otherwise clip a fixed-position video.
+      for (let node = video.parentElement; node; node = node.parentElement) {
+        apply(node, {transform:'none', filter:'none', perspective:'none', contain:'none',
+          'will-change':'auto', 'clip-path':'none', overflow:'visible'});
       }
-    }, 350);
-  } catch (_) { exit(); }
+      apply(video, {position:'fixed', top:'0', left:'0', width:'100vw', height:'100vh',
+        'max-width':'none', 'max-height':'none', 'min-width':'0', 'min-height':'0',
+        margin:'0', transform:'none', 'object-fit':'contain', visibility:'visible',
+        'z-index':'2147483647', 'background-color':'black'});
+    } catch (_) { exit(); }
+  }
+  window[key]=control;
+  window.addEventListener('pagehide',exit);
+  return control(enter);
 }

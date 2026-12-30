@@ -119,6 +119,7 @@ public class MainActivity extends Activity {
         css=readRaw(R.raw.site_style);
         playerFilter=readRaw(R.raw.player_filter);
         pipScript=readRaw(R.raw.video_pip);
+        timingScript=readRaw(R.raw.video_timing);
         backgroundPlay=!temporary && preferences.getBoolean("backgroundPlay",true);
         boolean locked = preferences.getBoolean("locked",false);
         if (android.os.Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false);
@@ -538,6 +539,15 @@ public class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 if (!rules.block(Protection.host(owner.url),request.getUrl().toString(),request.isForMainFrame()))
                     return null;
+                // Only already-blocked YouTube endpoints can receive an empty local
+                // response. Never synthesize playback, navigation or stream data.
+                int status=SiteFilters.emptyResponse(Protection.host(owner.url),request.getUrl().toString());
+                if(status!=0){
+                    boolean json=status==200;
+                    return new WebResourceResponse(json?"application/json":"text/plain","UTF-8",
+                        status,json?"OK":"No Content",Collections.singletonMap("Cache-Control","no-store"),
+                        new java.io.ByteArrayInputStream(json?new byte[]{123,125}:new byte[0]));
+                }
                 return new WebResourceResponse("text/plain","UTF-8",403,"Blocked by Reddy",
                     Collections.singletonMap("Cache-Control","no-store"),new java.io.ByteArrayInputStream(new byte[0]));
             }
@@ -818,6 +828,7 @@ public class MainActivity extends Activity {
         count.setContentDescription("Show tabs, " + tabs.size() + " open");
     }
     private void select(Tab tab) {
+        if(current!=tab && pipWeb!=null)endPipLayout();
         leaveFullScreen();
         playingVideo=false;
         boolean switching = current != null && current != tab;
@@ -1058,6 +1069,7 @@ public class MainActivity extends Activity {
             t.sensitive || t.edited || skipHistory.contains(LibraryData.site(t.url))));
     }
     private void invalidatePage(Tab t) {
+        if(pipWeb!=null && t.web==pipWeb)endPipLayout();
         ++t.generation;
         t.committed=false;
         t.sensitive=true;
@@ -1826,6 +1838,22 @@ public class MainActivity extends Activity {
             detail.setPadding(dp(10),dp(7),dp(10),0);
             sheet.list.addView(detail,MATCH,WRAP);
         }
+        if(SiteFilters.youtube(host) && !restricted() && current.web!=null){
+            WebView page=current.web;
+            TextView timing=sheetText("Video timing · Waiting for playback",13,GRAY);
+            timing.setPadding(dp(10),dp(8),dp(10),dp(2));
+            sheet.list.addView(timing,MATCH,WRAP);
+            page.evaluateJavascript("window[Symbol.for('reddy.video.timing.v1')]?.()",raw->{
+                if(current==null || current.web!=page || raw==null || raw.length()>72 || restricted())return;
+                try{
+                    org.json.JSONArray m=new org.json.JSONArray(raw);
+                    int total=m.getInt(0),play=m.getInt(1),waits=m.getInt(2);
+                    if(total<0 || waits<0 || play>total)return;
+                    timing.setText((m.getInt(3)==1?"Video start":"Still loading")+" · "+total+" ms"+
+                        (play<0?"":"\nPlay to playing · "+play+" ms")+"\nBuffering events · "+waits);
+                }catch(org.json.JSONException unavailable){ /* No media events observed. */ }
+            });
+        }
         sheet.group("BLOCKED IN THIS WINDOW");
         LinearLayout stats = row(false);
         stats.setBackground(surface(0xff162d37,18));
@@ -1975,7 +2003,7 @@ public class MainActivity extends Activity {
     private View fullscreen;
     private WebChromeClient.CustomViewCallback exitVideo;
     private String css;
-    private String playerFilter;
+    private String playerFilter, timingScript;
     private String readRaw(int resource) {
         try(java.util.Scanner scanner=new java.util.Scanner(getResources().openRawResource(resource),"UTF-8")){
             return scanner.useDelimiter("\\A").next();
@@ -1985,6 +2013,7 @@ public class MainActivity extends Activity {
         String host=Protection.host(url);
         if(!SiteFilters.youtube(host))return;
         boolean enabled=protection.adsEnabled(host);
+        if(!restricted())web.evaluateJavascript(timingScript,null);
         web.evaluateJavascript("("+playerFilter+")("+enabled+","+org.json.JSONObject.quote(host)+")",null);
     }
     private void decorate(Tab tab){
@@ -1995,7 +2024,8 @@ public class MainActivity extends Activity {
         boolean enabled=protection.cosmeticsEnabled(Protection.host(tab.url));
         String style=enabled?css:"";
         web.evaluateJavascript("(()=>{const id='reddy-local-filter';let s=document.querySelector('style#'+id);"+
-            "if(s)s.remove();const c="+org.json.JSONObject.quote(style)+";if(!c||!document.head)return;"+
+            "const c="+org.json.JSONObject.quote(style)+";if(s&&s.textContent===c)return;"+
+            "if(s)s.remove();if(!c||!document.head)return;"+
             "s=document.createElement('style');s.id=id;s.textContent=c;document.head.append(s)})()",null);
     }
     private void setFilters(int flags){
@@ -2037,8 +2067,7 @@ public class MainActivity extends Activity {
             WebView web=tab.web;
             if(web==null)return;
             int version=selectionVersion;
-            web.evaluateJavascript("(()=>{let n=0;for(const m of document.querySelectorAll('audio,video'))"+
-                "if(!m.paused&&!m.ended&&m.readyState>=2){if(m.tagName==='VIDEO'&&!m.muted&&m.clientWidth>=120&&m.clientHeight>=68)return 2;n=1}return n})()",value->{
+            web.evaluateJavascript(pipCommand("probe"),value->{
                 if(!resumed || current!=tab || tab.web!=web || version!=selectionVersion || !backgroundPlay)return;
                 playingVideo="2".equals(value);
                 tab.audio=playingVideo||"1".equals(value);
@@ -2063,7 +2092,35 @@ public class MainActivity extends Activity {
     }
     private String pipScript;
     private WebView pipWeb;
+    private int pipGeneration;
+    private String pipAction;
+    private String pipCommand(String action){
+        String key="window[Symbol.for('reddy.video.pip.v1')]";
+        return "(typeof "+key+"==='function'?"+key+":("+pipScript+"))('"+action+"')";
+    }
+    private boolean livePip(){
+        return pipWeb!=null && current!=null && current.web==pipWeb && !restricted()
+            && isInPictureInPictureMode() && !isFinishing() && !isDestroyed();
+    }
+    private final android.content.BroadcastReceiver pipControls=new android.content.BroadcastReceiver(){
+        @Override public void onReceive(android.content.Context context,android.content.Intent intent){
+            if(!livePip() || pipAction==null || !pipAction.equals(intent.getAction()))return;
+            ++pipGeneration; // A user action cancels any pending recovery.
+            pipWeb.evaluateJavascript(pipCommand(intent.getBooleanExtra("play",false)?"play":"pause"),null);
+        }
+    };
+    private android.app.RemoteAction pipButton(boolean play){
+        String label=play?"Play":"Pause";
+        android.content.Intent intent=new android.content.Intent(pipAction)
+            .setPackage(getPackageName()).putExtra("play",play);
+        android.app.PendingIntent action=android.app.PendingIntent.getBroadcast(this,play?1:2,
+            intent,android.app.PendingIntent.FLAG_IMMUTABLE|android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        return new android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this,
+            play?R.drawable.pip_play:R.drawable.pip_pause),label,label,action);
+    }
     private void endPipLayout(){
+        ++pipGeneration;
+        if(pipAction!=null){unregisterReceiver(pipControls);pipAction=null;}
         WebView web=pipWeb;
         pipWeb=null;
         if(web!=null && current!=null && current.web==web)
@@ -2071,16 +2128,20 @@ public class MainActivity extends Activity {
     }
     private void miniPlayer(){
         if(current==null || current.web==null || restricted() || isInPictureInPictureMode() ||
-            isFinishing() || !getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
-        WebView web=current.web;
-        pipWeb=web;
-        // Keep the existing decoder and media element. Do not load a second player.
-        if(fullscreen==null)web.evaluateJavascript("("+pipScript+")(true)",null);
+            isFinishing() || pipWeb!=null || !getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
+        String action=getPackageName()+".pip."+java.util.UUID.randomUUID();
+        android.content.IntentFilter filter=new android.content.IntentFilter(action);
+        if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(pipControls,filter,RECEIVER_NOT_EXPORTED);
+        else registerReceiver(pipControls,filter);
+        pipAction=action;
+        pipWeb=current.web;
+        pipWeb.evaluateJavascript(pipCommand(fullscreen==null?"enter":"fullscreen"),null);
         try{
             boolean entered=enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+                .setActions(java.util.Arrays.asList(pipButton(true),pipButton(false)))
                 .setAspectRatio(new android.util.Rational(16,9)).build());
             if(entered)return;
-        }catch(IllegalStateException|IllegalArgumentException unavailable){ /* Restore the normal layout. */ }
+        }catch(IllegalStateException|IllegalArgumentException unavailable){ /* Restore normal layout. */ }
         endPipLayout();
         tip("Picture in picture unavailable");
     }
@@ -2097,7 +2158,12 @@ public class MainActivity extends Activity {
             matches.setVisibility(View.GONE);
             if(pipWeb!=null && current.web==pipWeb){
                 pipWeb.onResume();
-                if(fullscreen==null)pipWeb.evaluateJavascript("("+pipScript+")(true)",null);
+                int session=++pipGeneration;
+                // Android schedules these even when the page's JS timers are throttled.
+                for(int delay:new int[]{100,650,1750,2600})root.postDelayed(()->{
+                    if(session==pipGeneration && livePip())
+                        pipWeb.evaluateJavascript(pipCommand("recover"),null);
+                },delay);
             }
         }else{
             endPipLayout();
@@ -2468,7 +2534,7 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 4.2")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 4.3")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
@@ -2490,6 +2556,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onStop() {
         super.onStop();
+        ++pipGeneration;
         purgePreviews();
         if (root==null || isChangingConfigurations()) return;
         if (temporary && closeOnBackground) finishAndRemoveTask();
@@ -2503,6 +2570,7 @@ public class MainActivity extends Activity {
             CookieManager.getInstance().removeAllCookies(null);
             WebStorage.getInstance().deleteAllData();
         }
+        endPipLayout();
         leaveFullScreen();
         if(overview!=null){overview.dismiss();overview=null;}
         for (Tab tab:tabs) discard(tab);

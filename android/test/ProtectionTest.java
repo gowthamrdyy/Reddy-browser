@@ -32,6 +32,13 @@ public class ProtectionTest {
             throw new AssertionError("Invalid rule accepted");
         } catch (IllegalArgumentException expected) {}
         String yt="m.youtube.com", base="https://m.youtube.com/";
+        assert SiteFilters.emptyResponse(yt,base+"api/stats/ads?x=1")==204;
+        assert SiteFilters.emptyResponse(yt,base+"youtubei/v1/log_event")==200;
+        assert SiteFilters.emptyResponse(yt,base+"youtubei/v1/player/ad_break")==200;
+        assert SiteFilters.emptyResponse(yt,base+"youtubei/v1/player")==0;
+        assert SiteFilters.emptyResponse(yt,"https://r1.googlevideo.com/videoplayback")==0;
+        assert SiteFilters.emptyResponse(yt,"https://fakeyoutube.com/pagead")==0;
+        assert SiteFilters.emptyResponse("example.org",base+"pagead")==0;
         assert p.block(yt,base+"api/stats/ads?x=1",false);
         assert !p.block(yt,base+"api/stats/ads",true);
         assert !p.block(yt,base+"youtubei/v1/player",false);

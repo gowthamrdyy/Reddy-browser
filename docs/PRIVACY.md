@@ -19,6 +19,8 @@ On the main HTTPS YouTube, mobile, music and privacy-enhanced player pages, ad f
 
 Android's Shield offers an Ad blocker switch for the current exact host in this session. It overrides the ad request, player and cosmetic rules together. Tracker preferences remain separate. Pause protection disables both layers. Changing the switch reloads the current page unless editing, capture or transfers were detected. Other open tabs may need a reload.
 
+On regular unlocked Android YouTube pages, Shield shows in-memory media event timing and waiting counts. These values cover observed video events only and may include an ad or a user pause. They are discarded with the document. Reddy sends no measurements to a server. Selected blocked ad and analytics endpoints receive an empty response locally.
+
 Android checks the selected page for playing media locally when background playback is enabled. Leaving a regular unlocked profile during video may show the page in a floating window, including surrounding content. Turn off Background playback in Settings to disable automatic picture in picture. Site and OS restrictions can still stop playback. Clean sharing offers removal of common tracking parameters with a choice to keep the original URL. Check the destination before sharing.
 
 ## Cloudflare WARP

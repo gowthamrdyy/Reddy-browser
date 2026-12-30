@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.0-alpha.4.3 · Development
+
+- Add Android PiP Play and Pause actions. Remember the active video before Home, recover transition pauses during a bounded window and stop retrying after user input.
+- Return local empty results for selected blocked YouTube ad and telemetry requests instead of HTTP 403. Keep player and media requests untouched. Show observed startup and buffering events in Shield.
+- Exercise the playback clock after Home in the disposable Android probe. Live YouTube latency and phone-specific PiP behavior still need device verification.
+
 ## 0.6.0-alpha.4.2 · Development
 
 - Add a per-host Android ad switch to Shield, keeping tracker controls separate.

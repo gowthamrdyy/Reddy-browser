@@ -66,6 +66,9 @@ def build(directory, package, transform=None):
         'if (temporary) navigate("https://session.invalid/");' + tab_probe.START)
     text = text.replace('return new WebResourceResponse("text/html"', tab_probe.PAGE +
                         'return new WebResourceResponse("text/html"')
+    if transform is None:
+        import pip_probe
+        text = pip_probe.instrument(text)
     activity.write_text(transform(text) if transform else text)
     subprocess.run(["bash","build.sh"],cwd=directory,check=True)
     return directory/"build/Reddy-Android-test.apk"
@@ -106,6 +109,8 @@ def run(smoke):
         smoke.tap("Dismiss Tabs")
         import tab_probe
         tab_probe.run(smoke, package)
+        import pip_probe
+        pip_probe.run(smoke, package)
         print("Private cookies, DOM storage, blocking, exit and process-death isolation passed.")
     finally:
         smoke.PACKAGE = APP
