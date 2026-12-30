@@ -6,12 +6,21 @@
 #include "include/views/cef_box_layout.h"
 #include "tests/cefsimple/tab_order.h"
 #include <memory>
+#include "include/cef_image.h"
 
 namespace reddy {
 struct TabState {
   TabOrder order;
   CefRefPtr<CefWindow> panel;
+  CefRefPtr<CefRegistration> pending;
+  CefRefPtr<CefLabelButton> preview;
+  void ResetPreview() {
+    pending = nullptr;
+    if (preview && preview->IsValid()) preview->SetImage(CEF_BUTTON_STATE_NORMAL,nullptr);
+    preview = nullptr;
+  }
   void ClosePanel() {
+    ResetPreview();
     auto old = panel;
     panel = nullptr;
     if (old && !old->IsClosed()) old->Close();
@@ -49,19 +58,96 @@ inline std::string PreviewLabel(int id) {
   return host;
 }
 
+// One hover request per panel. The observer sees only the requested method
+// results. Ignore late callbacks when focus, origin or registration changes.
+class HoverFrame final : public CefDevToolsMessageObserver {
+ public:
+  HoverFrame(CefRefPtr<CefLabelButton> target, const std::string& origin)
+      : target_(target), origin_(origin) {}
+  void Inspect(CefRefPtr<CefBrowser> browser) {
+    auto args = CefDictionaryValue::Create();
+    args->SetString("expression",
+      "document.readyState==='complete' && !document.querySelector("
+      "'input,textarea,form,iframe,video,canvas,object,embed,[contenteditable]') && "
+      "!/sign ?in|log ?in|account|password|checkout|payment/i.test(document.title)");
+    args->SetBool("returnByValue",true);
+    args->SetBool("throwOnSideEffect",true);
+    pending_ = browser->GetHost()->ExecuteDevToolsMethod(0,"Runtime.evaluate",args);
+  }
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser,int id,bool ok,
+                              const void* data,size_t size) override {
+    if (!ok || id<=0 || id!=pending_ || size>262144 || !target_->IsValid() ||
+        !target_->GetWindow() || PreviewLabel(browser->GetIdentifier())!=origin_) return;
+    pending_ = 0;
+    auto parsed = CefParseJSON(data,size,JSON_PARSER_RFC);
+    if (!parsed || parsed->GetType()!=VTYPE_DICTIONARY) return;
+    auto result = parsed->GetDictionary();
+    if (!capturing_) {
+      auto response = result->GetDictionary("result");
+      if (result->HasKey("exceptionDetails") || !response || !response->GetBool("value")) return;
+      auto args = CefDictionaryValue::Create();
+      auto clip = CefDictionaryValue::Create();
+      clip->SetInt("x",0);
+      clip->SetInt("y",0);
+      clip->SetInt("width",800);
+      clip->SetInt("height",480);
+      clip->SetDouble("scale",0.14);
+      args->SetDictionary("clip",clip);
+      args->SetString("format","jpeg");
+      args->SetInt("quality",70);
+      args->SetBool("captureBeyondViewport",false);
+      capturing_ = true;
+      pending_ = browser->GetHost()->ExecuteDevToolsMethod(0,"Page.captureScreenshot",args);
+      return;
+    }
+    auto bytes = CefBase64Decode(result->GetString("data"));
+    if (!bytes || bytes->GetSize()>196608) return;
+    std::vector<unsigned char> jpeg(bytes->GetSize());
+    if (bytes->GetData(jpeg.data(),jpeg.size(),0)!=jpeg.size()) return;
+    auto image = CefImage::CreateImage();
+    if (!image->AddJPEG(1.0f,jpeg.data(),jpeg.size()) ||
+        image->GetWidth()>384 || image->GetHeight()>240) return;
+    target_->SetImage(CEF_BUTTON_STATE_NORMAL,image);
+  }
+ private:
+  int pending_ = 0;
+  bool capturing_ = false;
+  CefRefPtr<CefLabelButton> target_;
+  std::string origin_;
+  IMPLEMENT_REFCOUNTING(HoverFrame);
+};
+
 class TabButton final : public CefButtonDelegate {
  public:
   TabButton(std::shared_ptr<TabState> state, int id, bool rail)
       : state_(std::move(state)), id_(id), rail_(rail) {}
   void OnButtonPressed(CefRefPtr<CefButton> button) override {
-    if (state_->Activate(id_) && !rail_) button->GetWindow()->Close();
+    auto window = button->GetWindow();
+    if (state_->Activate(id_) && !rail_ && window && !window->IsClosed()) window->Close();
   }
   void OnButtonStateChanged(CefRefPtr<CefButton> button) override {
     if (button->GetState() == CEF_BUTTON_STATE_HOVERED) OnFocus(button);
+    else if (button->GetState()==CEF_BUTTON_STATE_NORMAL && !button->HasFocus()) OnBlur(button);
+  }
+  void OnBlur(CefRefPtr<CefView> view) override {
+    if (view->AsButton() && state_->preview.get()==view->AsButton()->AsLabelButton().get())
+      state_->ResetPreview();
   }
   void OnFocus(CefRefPtr<CefView> view) override {
     auto window = view->GetWindow();
-    if (window) window->SetTitle("Reddy   /   " + PreviewLabel(id_));
+    if (!window || !view->AsButton() || window.get()!=state_->panel.get()) return;
+    const auto label = PreviewLabel(id_);
+    window->SetTitle("Reddy   /   " + label);
+    state_->ResetPreview();
+    // Only root HTTPS pages with a DNS hostname can proceed to the DOM check.
+    if (label.find('.') == std::string::npos || label=="Loading...") return;
+    auto b = CefBrowserHost::GetBrowserByIdentifier(id_);
+    auto target = view->AsButton()->AsLabelButton();
+    if (!b || !b->IsValid() || !target) return;
+    state_->preview = target;
+    CefRefPtr<HoverFrame> capture = new HoverFrame(target,label);
+    state_->pending = b->GetHost()->AddDevToolsMessageObserver(capture);
+    if (state_->pending) capture->Inspect(b);
   }
  private:
   std::shared_ptr<TabState> state_;
@@ -115,8 +201,14 @@ class TabPanel final : public CefWindowDelegate {
     window->Close();
     return true;
   }
+  void OnWindowActivationChanged(CefRefPtr<CefWindow> window,bool active) override {
+    if (!active && window.get()==state_->panel.get()) state_->ResetPreview();
+  }
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
-    if (state_->panel.get() == window.get()) state_->panel = nullptr;
+    if (state_->panel.get() == window.get()) {
+      state_->ResetPreview();
+      state_->panel = nullptr;
+    }
   }
  private:
   std::shared_ptr<TabState> state_;

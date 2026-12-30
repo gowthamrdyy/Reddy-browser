@@ -102,7 +102,7 @@ def run(smoke):
         smoke.adb("shell","am","force-stop",package)
         launch()
         smoke.tap("Show tabs, 1 open")
-        smoke.find("Private tab")
+        smoke.find("Switch to tab 1, Private tab")
         smoke.tap("Dismiss Tabs")
         import tab_probe
         tab_probe.run(smoke, package)

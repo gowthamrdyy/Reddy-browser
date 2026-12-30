@@ -1,6 +1,5 @@
 """Run only in private_probe's disposable emulator APK, with synthetic pages."""
 from pathlib import Path
-import os
 import subprocess
 import time
 

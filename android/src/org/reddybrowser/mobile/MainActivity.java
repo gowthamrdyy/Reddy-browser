@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
         int percent = 100;
         boolean pinned, committed, sensitive=true, audio;
         int generation;
+        Runnable settledScroll;
         android.graphics.Bitmap favicon;
         String group = "";
         String caption() {
@@ -457,6 +458,16 @@ public class MainActivity extends Activity {
         options.setUseWideViewPort(true);
         options.setLoadWithOverviewMode(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        owner.settledScroll=()->{
+            if (owner==current && owner.web==web && web.hasWindowFocus()) inspectPage(owner);
+        };
+        web.setOnScrollChangeListener((view,x,y,oldX,oldY)->{
+            if (owner==current && owner.web==web) {
+                previews.remove(owner);
+                web.removeCallbacks(owner.settledScroll);
+                web.postDelayed(owner.settledScroll,240);
+            }
+        });
         web.setDownloadListener((url,ua,disposition,mime,size) -> {
             if (temporary) tip("Downloads are off in Private");
             else confirmDownload(owner,web,url,mime,size);
@@ -757,6 +768,19 @@ public class MainActivity extends Activity {
         }
         if (tab.web != null) tab.web.onResume();
         if (resume) tab.web.loadUrl(tab.url);
+        if(switching && tab.web!=null && !tab.committed) {
+            WebView incoming=tab.web;
+            View cover=new View(this);
+            cover.setBackgroundColor((getResources().getConfiguration().uiMode & 48)==32?0xff202126:PAPER);
+            cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            cover.setClickable(true);
+            content.addView(cover,MATCH,MATCH);
+            Runnable reveal=()->{if(cover.getParent()==content) content.removeView(cover);};
+            incoming.postVisualStateCallback(0,new WebView.VisualStateCallback(){
+                @Override public void onComplete(long id){ incoming.postOnAnimation(reveal); }
+            });
+            cover.postDelayed(reveal,450);
+        }
         remember();
         renderControls();
     }
@@ -770,6 +794,8 @@ public class MainActivity extends Activity {
         invalidatePage(tab);
         if (tab.web == null) return;
         WebView old = tab.web;
+        old.removeCallbacks(tab.settledScroll);
+        tab.settledScroll=null;
         tab.web = null;
         if (temporary && isFinishing()) old.clearCache(true);
         if (old.getParent() != null) ((ViewGroup)old.getParent()).removeView(old);
@@ -838,7 +864,7 @@ public class MainActivity extends Activity {
             setCanceledOnTouchOutside(true);
             android.view.Window w = getWindow();
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            w.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            w.setGravity(name.equals("Reddy") ? Gravity.TOP | Gravity.END : Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             w.setDimAmount(.34f);
             if (temporary || preferences.getBoolean("locked",false))
                 w.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
@@ -849,7 +875,14 @@ public class MainActivity extends Activity {
         void present() {
             show();
             int width = getResources().getDisplayMetrics().widthPixels;
-            getWindow().setLayout(Math.min(dp(580),width-dp(12)),WRAP);
+            if (heading.getText().toString().equals("Settings")) {
+                body.setBackgroundColor(0xffefeff1);
+                list.setGravity(Gravity.TOP);
+                getWindow().setLayout(MATCH,MATCH);
+                return;
+            }
+            boolean menu=heading.getText().toString().equals("Reddy");
+            getWindow().setLayout(Math.min(dp(menu?344:580),width-dp(12)),WRAP);
         }
         void shortcuts() {
             LinearLayout links = row(false);
@@ -975,6 +1008,8 @@ public class MainActivity extends Activity {
     private void listTabs() { openGrid(null); }
     private void openGrid(Tab initial) {
         if (overview!=null || clearing) return;
+        // Recheck the active DOM before showing a prior image in the grid.
+        previews.remove(current);
         inspectPage(current);
         overview=new Overview(initial);
         overview.show();
@@ -1258,7 +1293,7 @@ public class MainActivity extends Activity {
         filter.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         filter.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
         sheet.body.addView(filter,1,new LinearLayout.LayoutParams(MATCH,dp(48)));
-        TextView empty=sheetText("No matching addresses",15,GRAY);
+        TextView empty=sheetText(hint.equals("Search settings")?"No matching settings":"No matching addresses",15,GRAY);
         empty.setVisibility(View.GONE);
         sheet.list.addView(empty,MATCH,dp(56));
         filter.addTextChangedListener(new android.text.TextWatcher() {
@@ -1647,7 +1682,12 @@ public class MainActivity extends Activity {
             boolean skip = skipHistory.contains(origin);
             sheet.item("Pause history · "+(skip ? "On" : "Off"),R.drawable.history,true,() -> {
                 if (skip) skipHistory.remove(origin);
-                else skipHistory.add(origin);
+                else {
+                    skipHistory.add(origin);
+                    LibraryData.forget(closed,origin);
+                    for(Tab t:tabs) if(origin.equals(LibraryData.site(t.url))) invalidatePage(t);
+                    renderStrip();
+                }
                 tip(skip ? "History resumed" : "New visits and closed tabs skipped until profile closes. Tab backups still apply.");
             });
             sheet.item("Forget visits",R.drawable.clear,true,() ->
@@ -1779,7 +1819,7 @@ public class MainActivity extends Activity {
 
     private void settings() {
         Sheet sheet = new Sheet("Settings");
-        sheet.group("BROWSING");
+        sheet.group("Basics");
         sheet.item("Search engine · " + engine().label,R.drawable.search,true,this::chooseEngine);
         sheet.item("Website text · " + textSize() + "%",R.drawable.text,true,this::chooseSize);
         sheet.item("Background · " + WALLPAPERS[wallpaper()],R.drawable.home,true,this::chooseWallpaper);
@@ -1800,9 +1840,10 @@ public class MainActivity extends Activity {
             matches.setVisibility(View.GONE);
             tip(suggest ? "Bookmark and history suggestions off" : "Bookmark and history suggestions on");
         });
-        sheet.group("PRIVACY & APP");
+        sheet.group("Privacy and app");
         sheet.item("Clear site data",R.drawable.clear,!clearing,this::clearSites);
         sheet.item("About Reddy",R.drawable.info,true,this::about);
+        filterLinks(sheet,0,"Search settings");
         sheet.present();
     }
 

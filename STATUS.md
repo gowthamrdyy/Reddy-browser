@@ -2,7 +2,7 @@
 
 Local APK, synthetic probe APK, JVM policy and session checks, Python fixtures, C++ tab order tests and preview checks passed. The Android switcher uses a bounded in-process viewport cache. Site classification is conservative but cannot guarantee detection of every dynamic sensitive page. Device review remains open.
 
-CEF Views adds an independent grid and resizable vertical window alongside Chrome-style tabs. Desktop previews are origin-only or masked. Verify the packaged hosts, focus and activation on both systems. Pixel previews and split drop handling remain open. Review Android emulator recordings and manual gesture, rotation, lock and accessibility results before sign-off.
+CEF Views adds an independent grid and resizable vertical window alongside Chrome-style tabs. Keyboard focus and hover request one transient thumbnail on eligible root pages. Verify the packaged hosts, focus and activation on both systems. Pixel preview reliability and split drop handling remain open. Review Android emulator recordings and manual gesture, rotation, lock and accessibility results before sign-off.
 
 # Status · 0.6.0-alpha.1
 
