@@ -1,3 +1,7 @@
+## 0.6.0-alpha.5 · Android VPN feasibility
+
+Open Shield → VPN and network for local route and DNS information, optional app-wide traffic measurement and separate WireGuard and WARP launchers. Hosting is deferred. Android consent and route setup belong exclusively to the disposable lab app. See the [decision and remaining tests](docs/VPN_PILOT.md).
+
 # Status · 0.6.0-alpha.4
 
 Local APK and synthetic probe builds, JVM, C++, Python and Node checks passed. Review Android menu placement at large font sizes, live playback on Home and screen lock, YouTube ad formats and desktop CEF builds before sign-off. No remote filter updates.

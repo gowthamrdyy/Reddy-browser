@@ -1,5 +1,9 @@
 # Changes
 
+## 0.6.0-alpha.5 · Android VPN feasibility
+
+Open Shield → VPN and network for local route and DNS information, optional app-wide traffic measurement and separate WireGuard and WARP launchers. Hosting is deferred. Android consent and route setup belong exclusively to the disposable lab app. See the [decision and remaining tests](docs/VPN_PILOT.md).
+
 ## 0.6.0-alpha.4.3 · Development
 
 - Add Android PiP Play and Pause actions. Remember the active video before Home, recover transition pauses during a bounded window and stop retrying after user input.

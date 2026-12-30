@@ -1,3 +1,7 @@
+## 0.6.0-alpha.5 · Android VPN feasibility
+
+Open Shield → VPN and network for local route and DNS information, optional app-wide traffic measurement and separate WireGuard and WARP launchers. Hosting is deferred. Android consent and route setup belong exclusively to the disposable lab app. See the [decision and remaining tests](docs/VPN_PILOT.md).
+
 ## Reddy Browser 0.6.0 · Alpha 4
 
 Android now opens the menu above the bottom toolbar. Use Settings → Background playback for supported videos in regular unlocked profiles. Start a video and press Home, or tap Picture in picture in the menu. A floating page can include surrounding content. Playback while locked depends on the device and site.

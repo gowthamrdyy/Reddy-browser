@@ -11,3 +11,7 @@ java -ea -cp "$out" LibraryTest
 java -ea -cp "$out" ProtectionTest
 java -ea -cp "$out" PreviewTest
 java -ea -cp "$out" SleepTest
+if [[ -f lab/PilotTest.java ]]; then
+    javac -encoding UTF-8 -d "$out" lab/Pilot.java lab/PilotTest.java
+    java -ea -cp "$out" org.reddybrowser.mobile.PilotTest
+fi

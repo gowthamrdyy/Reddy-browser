@@ -23,6 +23,10 @@ On regular unlocked Android YouTube pages, Shield shows in-memory media event ti
 
 Android checks the selected page for playing media locally when background playback is enabled. Leaving a regular unlocked profile during video may show the page in a floating window, including surrounding content. Turn off Background playback in Settings to disable automatic picture in picture. Site and OS restrictions can still stop playback. Clean sharing offers removal of common tracking parameters with a choice to keep the original URL. Check the destination before sharing.
 
+## Android network panel
+
+Shield and Settings show Android's current network transport, default routes, DNS server count and Private DNS state when available. No external test is sent. An optional local meter shows changes to the app UID byte counters, which combine every profile including Private. It requires confirmation, is unavailable inside restricted profiles and ends when the panel closes. WireGuard and WARP are separate applications. Reddy provides no VPN gateway or keys. See the [pilot decision](VPN_PILOT.md).
+
 ## Cloudflare WARP
 
 Reddy does not run a tunnel or automatically change network settings. Use the [official Cloudflare app](https://one.one.one.one/) on networks where its use is permitted. Cloudflare handles enrollment, consent and connections under its own terms. DNS-only mode resolves names. Device routing requires a connected VPN and depends on the app, platform and network policy. No game, streaming service or latency outcome is guaranteed.

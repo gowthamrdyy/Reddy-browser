@@ -1876,9 +1876,62 @@ public class MainActivity extends Activity {
         sheet.item("Protection · "+filterName(),R.drawable.protect,true,this::filterMode);
         if(current.web!=null)sheet.item("Reload page",R.drawable.refresh,true,()->{if(current.web!=null)current.web.reload();});
         sheet.group("Connection");
-        sheet.item(NetworkTools.status(this),R.drawable.info,true,() -> NetworkTools.settings(this));
+        sheet.item("VPN and network",R.drawable.info,true,this::networkPanel);
         sheet.item("1.1.1.1 with WARP",R.drawable.protect,true,() -> NetworkTools.warp(this));
         sheet.present();
+    }
+
+    private TextView networkRow(Sheet sheet,String text){
+        TextView row=sheetText(text,15,TEXT);
+        row.setLineSpacing(dp(4),1);
+        row.setPadding(dp(16),dp(13),dp(16),dp(13));
+        row.setBackground(surface(Color.WHITE,17));
+        sheet.list.addView(row,MATCH,WRAP);
+        return row;
+    }
+
+    private void networkPanel(){
+        Sheet sheet=new Sheet("VPN and network");
+        TextView status=networkRow(sheet,"Checking Android network…");
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        sheet.group("Default routes and DNS");
+        TextView details=networkRow(sheet,"Unknown");
+        final long[] baseline={-1,-1};
+        TextView meter=networkRow(sheet,"Measure app traffic · All profiles");
+        if(restricted())meter.setVisibility(View.GONE);
+        else meter.setOnClickListener(v->new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Measure app traffic?")
+            .setMessage("Android combines all Reddy profiles, including Private. These totals cover this app only and are discarded when the panel closes.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Measure",(dialog,which)->{
+                if(!sheet.isShowing() || restricted())return;
+                int uid=android.os.Process.myUid();
+                baseline[0]=android.net.TrafficStats.getUidRxBytes(uid);
+                baseline[1]=android.net.TrafficStats.getUidTxBytes(uid);
+                meter.setText(baseline[0]<0 || baseline[1]<0?"Traffic unavailable":"Measuring all profiles…");
+            }).show());
+        sheet.group("VPN apps");
+        sheet.item("Android VPN settings",R.drawable.settings,true,()->NetworkTools.settings(this));
+        sheet.item("WireGuard",R.drawable.protect,true,()->NetworkTools.wireGuard(this));
+        sheet.item("1.1.1.1 with WARP",R.drawable.protect,true,()->NetworkTools.warp(this));
+        sheet.group("What this check covers");
+        networkRow(sheet,"Android reports the network used by Reddy. Routes do not prove traffic or DNS coverage. App totals are shared across profiles, including Private. They are not VPN usage.\n\nReddy VPN is not connected. No gateway is configured. Endpoint health and latency are unknown.");
+        Runnable refresh=new Runnable(){
+            public void run(){
+                if(!sheet.isShowing() || isFinishing() || isDestroyed())return;
+                if(resumed){
+                    NetworkTools.Reading info=NetworkTools.read(MainActivity.this);
+                    if(!info.status.contentEquals(status.getText()))status.setText(info.status);
+                    details.setText(info.routes+"\n"+info.dns);
+                    if(baseline[0]>=0 && baseline[1]>=0 && !restricted())
+                        meter.setText("All profiles · Tap to reset\n"+NetworkTools.appTraffic(MainActivity.this,baseline[0],baseline[1]));
+                }
+                status.postDelayed(this,2000);
+            }
+        };
+        sheet.setOnDismissListener(dialog->status.removeCallbacks(refresh));
+        sheet.present();
+        refresh.run();
     }
 
     private void profileLock() {
@@ -2399,6 +2452,7 @@ public class MainActivity extends Activity {
         sheet.item("Performance",R.drawable.tabs,true,this::performance);
         sheet.group("Privacy and playback");
         sheet.item("Privacy and security · "+filterName(),R.drawable.protect,true,this::filterMode);
+        sheet.item("VPN and network",R.drawable.info,true,this::networkPanel);
         sheet.item("Background playback · "+(backgroundPlay?"On":"Off"),R.drawable.media,!restricted(),this::mediaSetting);
         sheet.item("Clear site data",R.drawable.clear,!clearing,this::clearSites);
         sheet.item("About Reddy",R.drawable.info,true,this::about);
@@ -2534,7 +2588,7 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 4.3")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 5")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
