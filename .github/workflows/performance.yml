@@ -1,0 +1,70 @@
+name: Android performance comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/performance_probe.py'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Use one explicit emulator directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/avd"
+          echo "ANDROID_AVD_HOME=$RUNNER_TEMP/avd" >> "$GITHUB_ENV"
+      - name: Prepare an Android 14 virtual device
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-34;google_apis;x86_64"
+          "$tools/sdkmanager" "platforms;android-34" "build-tools;33.0.1" "platform-tools" emulator "$image"
+          echo no | "$tools/avdmanager" create avd -n reddy-test -k "$image" -d pixel_5 -p "$ANDROID_AVD_HOME/reddy-test.avd"
+          if ! test -f "$ANDROID_AVD_HOME/reddy-test.ini"; then
+            test -f "$ANDROID_AVD_HOME/reddy-test.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/reddy-test.avd" > "$ANDROID_AVD_HOME/reddy-test.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx reddy-test
+      - uses: actions/checkout@v7
+        with:
+          ref: ed7febb2db45008e886b5fcfae4f995c8776c3ab
+          path: baseline
+          persist-credentials: false
+      - name: Launch Reddy and test browser controls
+        run: |
+          # Grant the runner's own group access only on this disposable VM.
+          if [[ ! -w /dev/kvm ]]; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_SERIAL=emulator-5554
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd reddy-test -port 5554 -no-window -no-audio \
+            -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none \
+            >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..120}; do
+            if ! kill -0 "$pid"; then tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          python3 scripts/performance_probe.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-performance
+          path: performance.json
+          retention-days: 7

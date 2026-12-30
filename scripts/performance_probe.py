@@ -1,0 +1,157 @@
+"""Compare two Android revisions on one disposable emulator. No browsing data."""
+import json
+import os
+from pathlib import Path
+import re
+import statistics
+import subprocess
+import tempfile
+import time
+import uuid
+
+import private_probe
+
+# Test-only fixture. The ordinary APK has no intent flag or benchmarking endpoint.
+FIXTURE = '''
+    private void measureTabs() {
+        final long launched=android.os.SystemClock.uptimeMillis();
+        content.postOnAnimation(()->content.postOnAnimation(()->{
+            long ui=android.os.SystemClock.uptimeMillis()-launched;
+            int loaded=0;
+            for(Tab t:tabs)if(t.web!=null)loaded++;
+            if(loaded!=1 || current!=tabs.get(tabs.size()-1))throw new AssertionError("Eager restore");
+            long cpu=android.os.Process.getElapsedCpuTime();
+            content.postDelayed(()->{
+                long cpuDelta=android.os.Process.getElapsedCpuTime()-cpu;
+                long pss=android.os.Debug.getPss();
+                final ArrayList<Long> latencies=new ArrayList<>();
+                content.post(new Runnable(){
+                    int n;
+                    public void run(){
+                        if(tabs.size()==1 || n==20){
+                            android.util.Log.i("ReddyBench",ui+" "+cpuDelta+" "+pss+" "+latencies);
+                            return;
+                        }
+                        long start=android.os.SystemClock.uptimeMillis();
+                        Tab next=tabs.get((n++ * 3)%tabs.size());
+                        select(next);
+                        content.postOnAnimation(()->content.postOnAnimation(()->{
+                            if(current!=next || !next.web.isShown())throw new AssertionError("Wrong tab");
+                            latencies.add(android.os.SystemClock.uptimeMillis()-start);
+                            content.postDelayed(this,170);
+                        }));
+                    }
+                });
+            },3000);
+        }));
+    }
+'''
+
+
+def instrument(text):
+    index = text.index("    private void appendSession(")
+    fixture = FIXTURE
+    if "private void scanIdle()" in text:
+        fixture = fixture.replace('android.util.Log.i("ReddyBench",ui+" "+cpuDelta+" "+pss+" "+latencies);', '''
+                            Runnable report=()->android.util.Log.i("ReddyBench",ui+" "+cpuDelta+" "+pss+" "+latencies);
+                            if(tabs.size()<10){report.run();return;}
+                            Tab article=tabs.get(1);
+                            select(article);
+                            article.web.scrollTo(0,300);
+                            select(tabs.get(0));
+                            sleepMinutes=5;
+                            tabs.get(2).transfer=true;
+                            tabs.get(4).capture=true;
+                            tabs.get(6).pinned=true;
+                            stayAwake.add(LibraryData.site(tabs.get(8).url));
+                            content.postDelayed(()->{
+                                for(Tab t:tabs)t.idleAt=android.os.SystemClock.elapsedRealtime()-310000;
+                                scanIdle();
+                                content.postDelayed(()->{
+                                    if(!article.sleeping || article.web!=null)throw new AssertionError("Idle article still loaded");
+                                    for(int k:new int[]{0,2,4,5,6,7,8})
+                                        if(tabs.get(k).web==null)throw new AssertionError("Protected tab slept "+k);
+                                    select(article);
+                                    content.postDelayed(()->{
+                                        if(article.web==null || article.sleeping || article.web.getScrollY()<=0)
+                                            throw new AssertionError("Wake position missing");
+                                        report.run();
+                                    },1800);
+                                },1200);
+                            },600);
+        ''')
+    text = text[:index] + fixture + text[index:]
+    begin = text.index("        Session previous =", text.index("private void startBrowser()"))
+    end = text.index("else appendSession(previous);", begin)+len("else appendSession(previous);")
+    return text[:begin]+'''
+        int total=getIntent().getIntExtra("tabs",1);
+        ArrayList<String> urls=new ArrayList<>();
+        for(int i=0;i<total;i++)urls.add("https://tab"+i+".invalid/");
+        preferences.edit().putBoolean("restore",true).apply();
+        Session previous=Session.read(Session.write(urls,total-1));
+        appendSession(previous);
+        measureTabs();
+''' + text[end:]
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], timeout=40, text=True)
+
+
+def record(pkg, count):
+    def start():
+        log = adb("shell", "am", "start", "-W", "-n", pkg+"/.MainActivity", "--ei", "tabs", str(count))
+        return int(re.search(r"TotalTime:\s*(\d+)", log)[1])
+    adb("shell", "am", "force-stop", pkg)
+    adb("logcat", "-c")
+    cold = start()
+    for _ in range(55):
+        time.sleep(.5)
+        log = adb("logcat", "-d", "-s", "ReddyBench:I")
+        match = re.search(r"ReddyBench\s*:\s*(\d+) (\d+) (\d+) (\[.*?\])", log)
+        if match:
+            break
+    else:
+        raise RuntimeError("No completed workload. Inspect the emulator crash log.")
+    adb("shell", "input", "keyevent", "HOME")
+    time.sleep(.8)
+    warm = start()
+    switches = json.loads(match[4])
+    return dict(cold_ms=cold, resume_ms=warm, ui_two_frames_ms=int(match[1]),
+                app_cpu_over_3s_ms=int(match[2]), app_pss_kib=int(match[3]),
+                switch_median_ms=statistics.median(switches) if switches else None,
+                slowest_switch_ms=max(switches, default=None), battery=None, gpu=None)
+
+
+def run(root, out):
+    previous = private_probe.ANDROID
+    pkg = "org.reddybrowser.bench"+uuid.uuid4().hex[:10]
+    private_probe.ANDROID = root
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            apk = private_probe.build(Path(tmp), pkg, transform=instrument)
+            adb("install","-t",str(apk))
+        for count in (1,10):
+            rows = [record(pkg, count) for _ in range(5)]
+            medians = {k:statistics.median(row[k] for row in rows) if rows[0][k] is not None else None
+                       for k in rows[0]}
+            out[count] = dict(runs=rows, medians=medians,
+                              worst_ms=max((r["slowest_switch_ms"] for r in rows if r["slowest_switch_ms"]), default=None))
+    finally:
+        private_probe.ANDROID = previous
+        adb("uninstall",pkg)
+
+
+if __name__ == "__main__":
+    if not os.getenv("ANDROID_SERIAL","").startswith("emulator-"):
+        raise SystemExit("Select a disposable Android emulator")
+    data = {}
+    for key, path in [("before",Path("baseline/android")), ("after",private_probe.ANDROID)]:
+        data[key] = {}
+        try:
+            run(path, data[key])
+        except Exception as exc:
+            data[key]["error"] = str(exc)
+        Path("performance.json").write_text(json.dumps(data,indent=2))
+    if any("error" in group for group in data.values()):
+        raise SystemExit("A measurement failed. See performance.json")

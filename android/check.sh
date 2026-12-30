@@ -3,10 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-javac -encoding UTF-8 -d "$out" src/org/reddybrowser/mobile/Navigation.java src/org/reddybrowser/mobile/Session.java src/org/reddybrowser/mobile/PreviewPolicy.java src/org/reddybrowser/mobile/DownloadPolicy.java src/org/reddybrowser/mobile/LibraryData.java src/org/reddybrowser/mobile/Profile.java src/org/reddybrowser/mobile/Protection.java src/org/reddybrowser/mobile/PrivateStore.java test/*.java
+javac -encoding UTF-8 -d "$out" src/org/reddybrowser/mobile/Navigation.java src/org/reddybrowser/mobile/Session.java src/org/reddybrowser/mobile/PreviewPolicy.java src/org/reddybrowser/mobile/SleepPolicy.java src/org/reddybrowser/mobile/DownloadPolicy.java src/org/reddybrowser/mobile/LibraryData.java src/org/reddybrowser/mobile/Profile.java src/org/reddybrowser/mobile/Protection.java src/org/reddybrowser/mobile/PrivateStore.java test/*.java
 java -cp "$out" NavigationTest
 java -ea -cp "$out" SessionTest
 java -ea -cp "$out" DownloadTest
 java -ea -cp "$out" LibraryTest
 java -ea -cp "$out" ProtectionTest
 java -ea -cp "$out" PreviewTest
+java -ea -cp "$out" SleepTest

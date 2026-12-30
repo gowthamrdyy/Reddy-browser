@@ -16,6 +16,7 @@ bool ReddyDragPoint(int& x,int& y);
 namespace reddy {
 struct TabState {
   TabOrder order;
+  bool saveEnergy = false;
   CefRefPtr<CefWindow> panel;
   CefRefPtr<CefRegistration> pending;
   CefRefPtr<CefLabelButton> preview;
@@ -220,6 +221,7 @@ class TabButton final : public CefButtonDelegate {
     const auto label = PreviewLabel(id_);
     window->SetTitle("Reddy   /   " + label);
     state_->ResetPreview();
+    if (state_->saveEnergy) return;
     // Only root HTTPS pages with a DNS hostname can proceed to the DOM check.
     if (label.find('.') == std::string::npos || label=="Loading...") return;
     auto b = CefBrowserHost::GetBrowserByIdentifier(id_);

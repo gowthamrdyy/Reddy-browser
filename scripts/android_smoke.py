@@ -242,7 +242,7 @@ if __name__ == "__main__":
         for line in adb("shell", "dumpsys", "window", "windows").splitlines():
             if "mCurrentFocus=" in line or "mFocusedApp=" in line:
                 print(line.strip(), flush=True)
-        for line in adb("logcat", "-b", "crash", "-d", "-t", "25").splitlines():
-            if "AndroidRuntime" in line:
+        for line in adb("logcat", "-b", "crash", "-d", "-t", "300").splitlines():
+            if any(tag in line for tag in ("AndroidRuntime","Fatal signal","Abort message","backtrace:", "libwebviewchromium")):
                 print(line, flush=True)
         raise

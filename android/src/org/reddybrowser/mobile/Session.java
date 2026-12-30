@@ -32,6 +32,10 @@ public final class Session {
             || origin.toLowerCase(java.util.Locale.ROOT).contains(needle);
     }
 
+    public static Session restore(boolean privateMode,boolean enabled,String data) {
+        return privateMode || !enabled ? new Session() : read(data);
+    }
+
     public static Session read(String data) {
         Session result = new Session();
         if (data == null || data.length() > LIMIT * 8228 + 2) return result;
@@ -42,6 +46,12 @@ public final class Session {
         if (result.selected < 0 || result.selected >= lines.length - 1) return new Session();
         for (int i = 1; i < lines.length; i++) {
             // Earlier snapshots contain plain URLs, including empty start pages.
+            if (lines[i].indexOf('\t') < 0) {
+                result.urls.add(Navigation.allowed(lines[i]) ? lines[i] : "");
+                result.groups.add("");
+                result.pinned.add(false);
+                continue;
+            }
             String[] parts = lines[i].split("\t",3);
             boolean tagged = parts.length==3 && ("0".equals(parts[0]) || "1".equals(parts[0]));
             String url = tagged ? parts[2] : lines[i];

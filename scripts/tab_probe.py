@@ -43,7 +43,7 @@ PAGE = '''
                         if(n==4)android.os.SystemClock.sleep(1500);
                         fixture="<meta name=viewport content='width=device-width'><title>Page "+n+
                             "</title><body style='font:48px sans-serif;background:hsl("+n*29+",60%,84%)'>"+
-                            (n==3?"":"Page "+n)+(n==5?"<video controls></video>":"")+
+                            (n==3?"":"<article style=height:2800px>Page "+n+"</article>")+(n==5?"<video controls></video>":"")+
                             (n==7?"<input type=password>":"");
                     }
 '''

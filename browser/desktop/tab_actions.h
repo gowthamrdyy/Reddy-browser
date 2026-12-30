@@ -51,6 +51,8 @@ inline constexpr TabAction page[] = {
     {"IDC_PRINT", "Print", 0},
     {"IDC_FULLSCREEN", "Toggle full screen", 0},
     {"IDC_CLEAR_BROWSING_DATA", "Clear browsing data...", 0},
+    {"IDC_PERFORMANCE", "Performance and memory settings", 0},
+    {"IDC_TASK_MANAGER", "Task manager", 0},
     {"IDC_OPTIONS", "Settings", 0},
 };
 inline constexpr int action_count = sizeof(actions) / sizeof(actions[0]);

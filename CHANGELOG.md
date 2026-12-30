@@ -1,5 +1,12 @@
 # Changes
 
+## 0.6.0-alpha.3 · Development
+
+- Defer the Android start surface until needed. Add opt-in static article sleeping, site exceptions, wake, Energy Saver and measured app diagnostics.
+- Use asynchronous, bounded viewport copies on Android 13+ and neutral cards on older secure windows.
+- Expose supported CEF task and performance commands and an option to skip desktop hover capture.
+- Add paired Android performance probes and a reproducible session decode benchmark.
+
 ## 0.6.0-alpha.2 · Development
 
 - Replace the Android tab list with a searchable grid, gesture controls, selection and memory-only previews.

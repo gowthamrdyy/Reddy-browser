@@ -1,3 +1,9 @@
+## Reddy Browser 0.6.0 · Alpha 3
+
+Android users can open Settings → Performance to opt into Memory Saver, choose an idle interval, exempt the current site, pause background checks and view Task manager. Tap a sleeping tab to reload. Pin important work. A reload needs connectivity and can change the reading position.
+
+On desktop, check Page and settings for supported engine performance controls and Task manager. Tabs → Energy Saver suppresses hover thumbnail capture for this session. Desktop sleep and restoration behaviour depends on the engine. Use disposable test data and keep prior profiles backed up. Device measurements remain pending.
+
 ## Reddy Browser 0.6.0 · Alpha 2
 
 Android now has a full-screen tab overview. Tap a card, swipe to close a normal card, tap Undo close, or hold a card to organise tabs. Hold the favicon to drag. Select multiple tabs to group or close them. Recent shows eligible closed origins. Undo reopens an address and restores pin and group metadata, not unsaved form state.

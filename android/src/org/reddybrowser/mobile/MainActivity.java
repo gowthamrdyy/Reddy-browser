@@ -54,13 +54,17 @@ public class MainActivity extends Activity {
         String title = "New Tab";
         int percent = 100;
         boolean pinned, committed, sensitive=true, audio;
+        boolean sleeping,transfer,capture,edited;
+        long idleAt;
+        int wakeY;
+        String wakeUrl;
         int generation;
         Runnable settledScroll;
         android.graphics.Bitmap favicon;
         String group = "";
         String caption() {
             if (masked(this)) return temporary?"Private tab":"Hidden tab";
-            return (pinned ? "★ " : "") + (group.isEmpty() ? "" : group+" · ") + title;
+            return (sleeping?"Sleeping · ":"") + (pinned ? "★ " : "") + (group.isEmpty() ? "" : group+" · ") + title;
         }
     }
 
@@ -274,9 +278,14 @@ public class MainActivity extends Activity {
         bar.setPadding(dp(5),dp(5),dp(5),dp(7));
         root.addView(bar,MATCH,WRAP);
         if (preferences.getBoolean("bottomAddress",false)) placeAddress(true);
-        home = homePage();
+        if(!temporary){
+            energySaver=preferences.getBoolean("energySaver",false);
+            sleepMinutes=preferences.getInt("idleMinutes",0);
+            stayAwake.addAll(preferences.getStringSet("stayAwake",Collections.emptySet()));
+        }
+        scheduleCheck();
         setContentView(root);
-        Session previous = Session.read(preferences.getString("session", ""));
+        Session previous = Session.restore(temporary,preferences.getBoolean("restore",false),preferences.getString("session", ""));
         if (temporary || !preferences.getBoolean("restore",false) || previous.urls.isEmpty()) addTab();
         else appendSession(previous);
     }
@@ -436,7 +445,13 @@ public class MainActivity extends Activity {
 
     // A tab acquires its WebView only on the first navigation.
     private WebView createBrowser(final Tab owner) {
-        WebView web = new WebView(this);
+        WebView web = new WebView(this) {
+            @Override public android.view.inputmethod.InputConnection onCreateInputConnection(EditorInfo info) {
+                android.view.inputmethod.InputConnection connection=super.onCreateInputConnection(info);
+                if(connection!=null && onCheckIsTextEditor()) {owner.edited=true;previews.remove(owner);}
+                return connection;
+            }
+        };
         web.setBackgroundColor(PAPER);
         WebSettings options = web.getSettings();
         options.setTextZoom(textSize());
@@ -469,6 +484,7 @@ public class MainActivity extends Activity {
             }
         });
         web.setDownloadListener((url,ua,disposition,mime,size) -> {
+            owner.transfer=true;
             if (temporary) tip("Downloads are off in Private");
             else confirmDownload(owner,web,url,mime,size);
         });
@@ -489,6 +505,7 @@ public class MainActivity extends Activity {
                 if (owner.web != v) return;
                 invalidatePage(owner);
                 if (!Navigation.allowed(url)) { v.stopLoading(); return; }
+                if(!url.equals(owner.wakeUrl))owner.wakeUrl=null;
                 owner.url = url;
                 remember();
                 owner.title = Navigation.origin(url);
@@ -509,7 +526,10 @@ public class MainActivity extends Activity {
                 }
             }
             @Override public void onPageFinished(WebView v, String url) {
-                if (owner.web==v && owner.url.equals(url)) inspectPage(owner);
+                if (owner.web==v && owner.url.equals(url)) {
+                    restoreScroll(owner,v,url);
+                    v.postDelayed(()->{if(owner.web==v && owner.url.equals(url))inspectPage(owner);},250);
+                }
                 if (owner.web == v && current == owner) renderControls();
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError error) {
@@ -525,7 +545,7 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
-            @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
+            @Override public void onPermissionRequest(PermissionRequest request) { owner.capture=true; request.deny(); }
             @Override public void onProgressChanged(WebView w,int value) {
                 if (owner.web != w) return;
                 owner.percent = value;
@@ -735,8 +755,13 @@ public class MainActivity extends Activity {
     }
     private void select(Tab tab) {
         boolean switching = current != null && current != tab;
-        if (switching && current.web != null) current.web.onPause();
-        if (switching && tab.web!=null) tab.web.post(()->{if(current==tab)inspectPage(tab);});
+        long start=android.os.SystemClock.uptimeMillis();
+        if(switching) {
+            current.idleAt=android.os.SystemClock.elapsedRealtime();
+            ++current.generation;
+        }
+        tab.sleeping=false;
+        if (switching && tab.web!=null) tab.web.postDelayed(()->{if(current==tab)inspectPage(tab);},220);
         if (current == tab && current.web != null && current.web.getParent() == content) {
             content.requestFocus();
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
@@ -749,7 +774,9 @@ public class MainActivity extends Activity {
         content.requestFocus();
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
         // Keep live surfaces attached. Never display the previous page under a new origin.
+        if(tab.web==null && home==null)home=homePage();
         View next = tab.web == null ? home : tab.web;
+        trackFrame(tab,switching,start);
         if (next.getParent() == null) content.addView(next,MATCH,MATCH);
         for (int i = 0; i < content.getChildCount(); i++) {
             View child = content.getChildAt(i);
@@ -761,7 +788,7 @@ public class MainActivity extends Activity {
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
         // Only move the incoming surface after the previous origin is hidden.
-        if (switching && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        if (switching && !energySaver && android.animation.ValueAnimator.areAnimatorsEnabled()) {
             next.setTranslationX(dp(5));
             next.animate().translationX(0).setDuration(145)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
@@ -791,6 +818,9 @@ public class MainActivity extends Activity {
         select(tab);
     }
     private void discard(Tab tab) {
+        tab.wakeUrl=null;
+        tab.sleeping=false;
+        tab.edited=false;tab.transfer=false;tab.capture=false;
         invalidatePage(tab);
         if (tab.web == null) return;
         WebView old = tab.web;
@@ -948,7 +978,7 @@ public class MainActivity extends Activity {
     private boolean restricted() { return temporary || preferences.getBoolean("locked",false); }
     private boolean masked(Tab t) {
         return restricted() || (!t.url.isEmpty() && (!PreviewPolicy.ordinary(t.url) ||
-            t.sensitive || skipHistory.contains(LibraryData.site(t.url))));
+            t.sensitive || t.edited || skipHistory.contains(LibraryData.site(t.url))));
     }
     private void invalidatePage(Tab t) {
         ++t.generation;
@@ -967,6 +997,7 @@ public class MainActivity extends Activity {
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         purgePreviews();
+        if (root!=null && resumed && level>=TRIM_MEMORY_RUNNING_LOW)scanIdle();
     }
     @Override public void onLowMemory() { super.onLowMemory(); purgePreviews(); }
 
@@ -983,33 +1014,58 @@ public class MainActivity extends Activity {
             if (generation!=t.generation || web!=t.web || !t.url.equals(web.getUrl()) || restricted()) return;
             t.audio="3".equals(result)||"4".equals(result);
             t.sensitive=!("1".equals(result)||"4".equals(result)||"2".equals(result)||"3".equals(result));
-            previews.remove(t);
-            if (!masked(t) && ("1".equals(result)||"4".equals(result)) && current==t &&
+            if(masked(t) || "2".equals(result) || "3".equals(result))previews.remove(t);
+            if ((!energySaver || overview!=null) && !masked(t) && ("1".equals(result)||"4".equals(result)) && current==t &&
                 web.isShown() && web.getWidth()>0 && web.getHeight()>0 && web.getProgress()==100) {
-                int w=256, h=Math.min(336,Math.max(1,web.getHeight()*w/web.getWidth()));
-                android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.RGB_565);
-                android.graphics.Canvas c=new android.graphics.Canvas(b);
-                float scale=(float)w/web.getWidth();
-                c.scale(scale,scale);
-                c.translate(-web.getScrollX(),-web.getScrollY());
-                web.draw(c);
-                int min=255,max=0;
-                for(int x=3;x<w;x+=7) for(int y=3;y<h;y+=7) {
-                    int value=Color.green(b.getPixel(x,y));
-                    min=Math.min(min,value); max=Math.max(max,value);
-                }
-                if (max-min>12) previews.put(t,b);
+                web.postOnAnimation(()->{
+                    if(t==current && web==t.web && generation==t.generation && !masked(t))
+                        captureFrame(t,web,generation);
+                });
             }
             renderStrip();
             if (overview!=null) overview.refresh();
         });
     }
 
+    // Copy a composited frame asynchronously. Never force WebView to render
+    // into a software canvas inside its own JavaScript result callback.
+    private void captureFrame(Tab tab,WebView web,int generation){
+        if(!web.hasWindowFocus() || !web.isAttachedToWindow() || input.hasFocus()
+            || matches.isShown() || overview!=null || android.os.Build.VERSION.SDK_INT<33)return;
+        int[] location=new int[2];
+        web.getLocationInWindow(location);
+        int width=web.getWidth(),height=web.getHeight(),scroll=web.getScrollY();
+        if(width<1 || height<1)return;
+        int srcHeight=Math.min(height,width*336/256);
+        android.graphics.Rect rect=new android.graphics.Rect(location[0],location[1],
+            location[0]+width,location[1]+srcHeight);
+        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(256,
+            Math.max(1,srcHeight*256/width),android.graphics.Bitmap.Config.ARGB_8888);
+        try{
+            android.view.PixelCopy.request(getWindow(),rect,bitmap,result->{
+                if(result!=android.view.PixelCopy.SUCCESS || tab!=current || web!=tab.web ||
+                   generation!=tab.generation || masked(tab) || !tab.url.equals(web.getUrl()) ||
+                   !web.isShown() || web.getScrollY()!=scroll || width!=web.getWidth() ||
+                   height!=web.getHeight() || matches.isShown() || input.hasFocus() || !resumed)return;
+                int min=255,max=0;
+                for(int x=3;x<bitmap.getWidth();x+=7)for(int y=3;y<bitmap.getHeight();y+=7){
+                    int value=Color.green(bitmap.getPixel(x,y));
+                    min=Math.min(min,value);max=Math.max(max,value);
+                }
+                if(max-min>12){
+                    previews.put(tab,bitmap);
+                    if(overview!=null)overview.refresh();
+                }
+            },new android.os.Handler(android.os.Looper.getMainLooper()));
+        }catch(IllegalArgumentException unavailable){
+            previews.remove(tab);
+        }
+    }
+
     private void listTabs() { openGrid(null); }
     private void openGrid(Tab initial) {
         if (overview!=null || clearing) return;
         // Recheck the active DOM before showing a prior image in the grid.
-        previews.remove(current);
         inspectPage(current);
         overview=new Overview(initial);
         overview.show();
@@ -1177,7 +1233,7 @@ public class MainActivity extends Activity {
                 image.setScaleType(ImageView.ScaleType.FIT_START);frame.addView(image,MATCH,MATCH);
             } else {
                 TextView fallback=label(hidden?"Preview hidden":tab.url.isEmpty()?"Reddy":
-                    tab.web==null?"Tap to load":tab.percent<100?"Loading…":"Preview unavailable",14);
+                    tab.sleeping?"Tap to wake":tab.web==null?"Tap to load":tab.percent<100?"Loading…":"Preview unavailable",14);
                 fallback.setTextColor(muted);frame.addView(fallback,MATCH,MATCH);
             }
             card.addView(frame,MATCH,dp(185));
@@ -1785,6 +1841,7 @@ public class MainActivity extends Activity {
         return choice < 0 || choice >= WALLPAPERS.length ? 0 : choice;
     }
     private void applyWallpaper() {
+        if(scene==null)return;
         scene.setBackgroundColor(INK);
         scene.setImageResource(wallpaper() == 0 ? R.drawable.hills :
             wallpaper() == 1 ? R.drawable.evening : 0);
@@ -1817,6 +1874,141 @@ public class MainActivity extends Activity {
         root.addView(bottom ? addressRow : progress,index+1);
     }
 
+    private final long createdAt=android.os.SystemClock.uptimeMillis();
+    private long firstFrame=-1,lastSwitch=-1,slowestSwitch=-1;
+    private int selectionVersion;
+    private final Set<String> stayAwake=new HashSet<>();
+    private boolean energySaver;
+    private int sleepMinutes;
+    private boolean resumed;
+    private final Runnable idleCheck=new Runnable() {
+        public void run() {
+            if(!resumed || root==null || sleepMinutes==0 || restricted())return;
+            scanIdle();
+            root.postDelayed(this,energySaver?60000:30000);
+        }
+    };
+    private void scheduleCheck(){
+        if(root==null)return;
+        root.removeCallbacks(idleCheck);
+        if(resumed && sleepMinutes>0 && !restricted() && preferences.getBoolean("idleChecks",true))root.postDelayed(idleCheck,30000);
+    }
+    private SleepPolicy.State state(Tab tab,Boolean article) {
+        return SleepPolicy.decide(tab==current,restricted() || masked(tab) || !resumed || clearing || !preferences.getBoolean("idleChecks",true),
+            tab.pinned,stayAwake.contains(LibraryData.site(tab.url)),tab.transfer,
+            tab.audio||tab.capture,tab.edited,tab.web==null || !tab.committed || tab.percent!=100 ||
+            tab.web.canGoBack() || tab.web.canGoForward() || tab.web.getOriginalUrl()==null ||
+            !tab.url.equals(tab.web.getOriginalUrl()) || !tab.url.equals(tab.web.getUrl()),
+            android.os.SystemClock.elapsedRealtime()-tab.idleAt,sleepMinutes*60000L,article);
+    }
+    private void scanIdle(){
+        if(overview!=null || isFinishing() || isDestroyed())return;
+        for(Tab tab:tabs){
+            if(state(tab,null)!=SleepPolicy.State.CHECK_DOCUMENT)continue;
+            final WebView original=tab.web;
+            final long idle=tab.idleAt;
+            final int generation=tab.generation;
+            original.evaluateJavascript(SleepPolicy.CHECK,result->{
+                if(original!=tab.web || generation!=tab.generation || idle!=tab.idleAt ||
+                    overview!=null || !tabs.contains(tab) || isFinishing() || isDestroyed() ||
+                    state(tab,"true".equals(result))!=SleepPolicy.State.SLEEP)return;
+                String url=tab.url,title=tab.title;
+                int y=original.getScrollY();
+                discard(tab);
+                tab.url=url;tab.title=title;tab.sleeping=true;tab.sensitive=false;
+                tab.wakeY=y;tab.wakeUrl=url;
+                renderStrip();
+            });
+        }
+    }
+    private void restoreScroll(Tab tab,WebView web,String url){
+        if(tab.wakeUrl==null || !tab.wakeUrl.equals(url))return;
+        tab.wakeUrl=null;
+        int y=tab.wakeY;
+        web.postVisualStateCallback(0,new WebView.VisualStateCallback(){
+            @Override public void onComplete(long id){
+                if(tab.web==web && url.equals(web.getUrl()) && web.getScrollY()==0)web.scrollTo(0,y);
+            }
+        });
+    }
+    private void trackFrame(Tab tab,boolean switching,long start){
+        int version=++selectionVersion;
+        content.postOnAnimation(()->content.postOnAnimation(()->{
+            if(tab!=current || version!=selectionVersion || isDestroyed())return;
+            long now=android.os.SystemClock.uptimeMillis();
+            if(firstFrame<0){firstFrame=now-createdAt;reportFullyDrawn();}
+            if(switching){
+                lastSwitch=now-start;
+                slowestSwitch=Math.max(slowestSwitch,lastSwitch);
+            }
+        }));
+    }
+    private String ms(long n){return n<0?"Unknown":n+" ms";}
+    private void performance(){
+        Sheet sheet=new Sheet("Performance");
+        sheet.item("Memory Saver · "+(sleepMinutes==0?"Off":sleepMinutes+" min"),R.drawable.tabs,
+            !restricted(),()->{
+                int[] times={0,5,15,30,60};
+                int active=0;
+                for(int i=0;i<times.length;i++)if(sleepMinutes==times[i])active=i;
+                choices("Sleep idle articles",new String[]{"Off","5 minutes","15 minutes","30 minutes","1 hour"},active,i->{
+                    sleepMinutes=times[i];
+                    preferences.edit().putInt("idleMinutes",sleepMinutes).apply();
+                    scheduleCheck();performance();
+                });
+            });
+        sheet.list.addView(sheetText("Only inactive, static articles can reload. Pinned tabs, forms, calls, media and uncertain pages stay awake. Tap a sleeping tab to reload it.",14,GRAY),MATCH,WRAP);
+        String site=LibraryData.site(current.url);
+        sheet.item("Stay Awake · "+(stayAwake.contains(site)?"On":"Off"),R.drawable.pin,
+            !restricted() && !site.isEmpty(),()->{
+                if(!stayAwake.add(site))stayAwake.remove(site);
+                preferences.edit().putStringSet("stayAwake",new HashSet<>(stayAwake)).apply();
+                performance();
+            });
+        if(!restricted())for(String entry:new java.util.TreeSet<>(stayAwake))
+            sheet.item("Remove "+entry,R.drawable.close,true,()->{
+                stayAwake.remove(entry);
+                preferences.edit().putStringSet("stayAwake",new HashSet<>(stayAwake)).apply();
+                performance();
+            });
+        sheet.item("Energy Saver · "+(energySaver?"On":"Off"),R.drawable.settings,true,()->{
+            energySaver=!energySaver;
+            if(!temporary)preferences.edit().putBoolean("energySaver",energySaver).apply();
+            if(energySaver)purgePreviews();
+            scheduleCheck();performance();
+        });
+        sheet.list.addView(sheetText("Energy Saver reduces motion, skips automatic thumbnails and checks idle tabs less often.",14,GRAY),MATCH,WRAP);
+        sheet.item("Background checks · "+(preferences.getBoolean("idleChecks",true)?"On":"Off"),
+            R.drawable.refresh,!restricted(),()->{
+                preferences.edit().putBoolean("idleChecks",!preferences.getBoolean("idleChecks",true)).apply();
+                scheduleCheck();performance();
+            });
+        sheet.item("Task manager",R.drawable.info,true,this::tasks);
+        sheet.present();
+    }
+    private void tasks(){
+        Sheet sheet=new Sheet("Task manager");
+        Runtime runtime=Runtime.getRuntime();
+        long used=runtime.totalMemory()-runtime.freeMemory();
+        String stats="Java heap   "+android.text.format.Formatter.formatFileSize(this,used)+
+            "\nPreview cache   "+android.text.format.Formatter.formatFileSize(this,previews.size())+
+            "\nApp process CPU time   "+ms(android.os.Process.getElapsedCpuTime())+
+            "\nFirst UI frame estimate   "+ms(firstFrame)+
+            "\nLast switch   "+ms(lastSwitch)+"     Slowest   "+ms(slowestSwitch)+
+            "\nHardware acceleration   "+(content.isHardwareAccelerated()?"On":"Off");
+        sheet.list.addView(sheetText(stats,15,TEXT),MATCH,WRAP);
+        sheet.group("Tabs in this profile");
+        for(Tab tab:tabs){
+            String status=tab==current?"Current":tab.sleeping?"Wake":tab.web==null?
+                (tab.url.isEmpty()?"Start page":"Load"):state(tab,null)==SleepPolicy.State.PROTECTED?"Keep awake":"Open";
+            sheet.item(status+" · "+tab.caption(),R.drawable.tabs,tab!=current,()->{
+                if(tabs.contains(tab))select(tab);
+            });
+        }
+        sheet.button("Refresh",true,this::tasks);
+        sheet.present();
+    }
+
     private void settings() {
         Sheet sheet = new Sheet("Settings");
         sheet.group("Basics");
@@ -1840,6 +2032,7 @@ public class MainActivity extends Activity {
             matches.setVisibility(View.GONE);
             tip(suggest ? "Bookmark and history suggestions off" : "Bookmark and history suggestions on");
         });
+        sheet.item("Performance",R.drawable.tabs,true,this::performance);
         sheet.group("Privacy and app");
         sheet.item("Clear site data",R.drawable.clear,!clearing,this::clearSites);
         sheet.item("About Reddy",R.drawable.info,true,this::about);
@@ -1854,8 +2047,8 @@ public class MainActivity extends Activity {
         choices("Send searches to",labels,engine().ordinal(),i -> {
             if (temporary) privateEngine = engines[i];
             else preferences.edit().putString("engine",engines[i].name()).apply();
-            search.setText("Search " + engines[i].label);
-            provider.setText(engines[i].label + "  ▾");
+            if(search!=null)search.setText("Search " + engines[i].label);
+            if(provider!=null)provider.setText(engines[i].label + "  ▾");
             input.setHint("Search " + engines[i].label + " or enter address");
         });
     }
@@ -1965,16 +2158,18 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 2")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 3")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
     @Override protected void onPause() {
-        if (current != null && current.web != null) current.web.onPause();
+        if (current != null && current.web != null && !current.audio && !current.capture) current.web.onPause();
+        resumed=false;scheduleCheck();
         super.onPause();
     }
     @Override protected void onResume() {
         super.onResume();
+        resumed=true;scheduleCheck();
         if (current != null && current.web != null) current.web.onResume();
     }
     @Override protected void onStop() {

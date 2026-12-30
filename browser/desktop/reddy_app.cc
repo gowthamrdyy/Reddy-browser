@@ -89,6 +89,7 @@ class FilterHandler final : public CefRequestHandler {
 constexpr int kGrid = kTabMenu + 80;
 constexpr int kRail = kGrid + 1;
 constexpr int kRecent = kGrid + 2;
+constexpr int kPower = kGrid + 3;
 class TabControls final : public CefContextMenuHandler, public CefKeyboardHandler, public CefFocusHandler {
  public:
   explicit TabControls(CefRefPtr<FilterHandler> filter) : filter_(filter) {}
@@ -146,6 +147,8 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
         tabs->SetAccelerator(kRecent,'Q',false,false,true);
       }
       tabs->AddSeparator();
+      tabs->AddCheckItem(kPower,"Energy Saver (skip thumbnail capture)");
+      tabs->SetChecked(kPower,state->saveEnergy);
       tabs->AddItem(kAudio, host->IsAudioMuted() ? "Unmute tab" : "Mute tab");
       tabs->AddSeparator();
     }
@@ -172,6 +175,11 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
                             CefRefPtr<CefContextMenuParams> params, int id,
                             cef_event_flags_t) override {
     if (id >= kGrid && id <= kRecent) return Show(browser,id);
+    if (id == kPower) {
+      state->saveEnergy = !state->saveEnergy;
+      state->ResetPreview();
+      return true;
+    }
     if (id == kToggle) {
       const auto main = browser->GetMainFrame();
       const auto domain = WebHost(params->GetPageUrl());

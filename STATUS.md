@@ -1,3 +1,7 @@
+# Status · 0.6.0-alpha.3
+
+Local test APK, both comparison fixture APKs, JVM, C++, Python and preview checks passed. The previous Android run returned to the launcher after loading example.org. Preview capture changed and crash logging was expanded. The cause and fix remain unverified. Review the new CI runs independently. See [measurements and platform limitations](docs/PERFORMANCE.md).
+
 # Status · 0.6.0-alpha.2
 
 Local APK, synthetic probe APK, JVM policy and session checks, Python fixtures, C++ tab order tests and preview checks passed. The Android switcher uses a bounded in-process viewport cache. Site classification is conservative but cannot guarantee detection of every dynamic sensitive page. Device review remains open.

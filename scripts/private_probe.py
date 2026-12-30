@@ -31,7 +31,7 @@ try {
 """
 
 
-def build(directory, package):
+def build(directory, package, transform=None):
     import json
     for name in ("res", "src", "test"):
         shutil.copytree(ANDROID/name,directory/name)
@@ -66,7 +66,7 @@ def build(directory, package):
         'if (temporary) navigate("https://session.invalid/");' + tab_probe.START)
     text = text.replace('return new WebResourceResponse("text/html"', tab_probe.PAGE +
                         'return new WebResourceResponse("text/html"')
-    activity.write_text(text)
+    activity.write_text(transform(text) if transform else text)
     subprocess.run(["bash","build.sh"],cwd=directory,check=True)
     return directory/"build/Reddy-Android-test.apk"
 

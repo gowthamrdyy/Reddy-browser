@@ -42,6 +42,11 @@ int main() {
   assert(std::string(reddy::ActionAt(reddy::page_start)->command) == "IDC_ZOOM_PLUS");
   assert(std::string(reddy::ActionAt(reddy::command_count-1)->command) == "IDC_OPTIONS");
   assert(reddy::AvailableCommand(reddy::page_start,resolve,[](int){return false;}) == -1);
+  const int performance=reddy::command_count-3;
+  assert(std::string(reddy::ActionAt(performance)->command)=="IDC_PERFORMANCE");
+  assert(std::string(reddy::ActionAt(performance+1)->command)=="IDC_TASK_MANAGER");
+  assert(reddy::AvailableCommand(performance,resolve,[](int){return false;})==-1);
+  assert(reddy::AvailableCommand(performance+1,resolve,enabled)==51);
   assert(reddy::ActionAt(-1) == nullptr);
   assert(reddy::AvailableCommand(0,resolve,enabled) == 51);
   assert(reddy::AvailableCommand(0,resolve,[](int){ return false; }) == -1);
