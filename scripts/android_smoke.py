@@ -224,6 +224,15 @@ def main():
     tap("End Private")
     find("Remove bookmark")
     tap("Protection")
+    switch = "Ad blocker for example.org"
+    for expected in ("true", "false"):
+        if find(switch).get("checked") != expected:
+            raise AssertionError("Unexpected ad blocker switch state")
+        tap(switch)
+        find("Example Domain", timeout=60)
+        tap("Protection")
+    if find(switch).get("checked") != "true":
+        raise AssertionError("Ad blocker did not turn back on")
     tap("Pause for example.org")
     tap("Protection paused")
     tap("Resume for example.org")

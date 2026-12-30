@@ -14,9 +14,9 @@ public final class SiteFilters {
     static boolean below(String path,String prefix) {
         return path.equals(prefix)||path.startsWith(prefix+"/");
     }
-    public static Protection.Kind classify(String top,String target,String url,boolean strict) {
+    public static Protection.Kind classify(String top,String target,URI url,boolean strict) {
         if(target.isEmpty())return null;
-        String path=URI.create(url).getRawPath();
+        String path=url.getRawPath();
         if(path==null)return null;
         if(youtube(top) && youtube(target)) {
             if(below(path,"/pagead") || below(path,"/api/stats/ads") ||

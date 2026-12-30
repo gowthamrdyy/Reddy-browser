@@ -1,5 +1,12 @@
 # Changes
 
+## 0.6.0-alpha.4.2 · Development
+
+- Add a per-host Android ad switch to Shield, keeping tracker controls separate.
+- Parse each Android request URL once and avoid rescanning JSON text in the shared player filter.
+- Frame the playing video in Android picture in picture, restore the layout on exit, and try one resume after a transition pause. Fullscreen video uses the native custom view.
+- Test Home, PiP exit, manual pause and playback startup on a device. Site restrictions and WebView behavior can still stop playback.
+
 ## 0.6.0-alpha.4.1 · Development
 
 - Filter recognized YouTube player responses and use visible skip controls on Android and desktop. Reload after pausing protection.

@@ -15,6 +15,7 @@
   function clean(value) {
     if (!active || !value || typeof value !== 'object') return value;
     try {
+      if (!Array.isArray(value) && !value.playerResponse && !value.playabilityStatus) return value;
       const rows = Array.isArray(value) ? value.slice(0, 16) : [value];
       for (const row of rows) {
         if (!row || typeof row !== 'object') continue;
@@ -42,8 +43,8 @@
   const parse = JSON.parse;
   JSON.parse = function (...args) {
     const result = Reflect.apply(parse, this, args);
-    return active && typeof args[0] === 'string' && /"adPlacements"|"playerAds"|"adSlots"/.test(args[0])
-      ? clean(result) : result;
+    // Check the parsed object shape instead of scanning the full JSON again.
+    return active ? clean(result) : result;
   };
   function playerEndpoint(response) {
     if (!active) return false;

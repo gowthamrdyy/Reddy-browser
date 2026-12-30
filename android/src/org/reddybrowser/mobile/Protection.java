@@ -12,6 +12,7 @@ public final class Protection {
     public enum Kind { AD, TRACKER }
     private final Map<String,Kind> rules = new HashMap<>();
     private final Set<String> paused = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final Map<String,Boolean> adChoices = new ConcurrentHashMap<>();
     public final AtomicLong ads = new AtomicLong();
     public final AtomicLong trackers = new AtomicLong();
 
@@ -34,13 +35,24 @@ public final class Protection {
     public static String host(String url) {
         if (url==null) return "";
         try {
-            URI u = URI.create(url);
-            if (!"https".equalsIgnoreCase(u.getScheme()) && !"http".equalsIgnoreCase(u.getScheme())) return "";
-            String name = u.getHost();
-            if (name==null) return "";
-            name = name.toLowerCase(Locale.ROOT);
-            return name.endsWith(".") ? name.substring(0,name.length()-1) : name;
+            return host(URI.create(url));
         } catch (IllegalArgumentException e) { return ""; }
+    }
+    private static String host(URI u) {
+        if (!"https".equalsIgnoreCase(u.getScheme()) && !"http".equalsIgnoreCase(u.getScheme())) return "";
+        String name = u.getHost();
+        if (name==null) return "";
+        name = name.toLowerCase(Locale.ROOT);
+        return name.endsWith(".") ? name.substring(0,name.length()-1) : name;
+    }
+    public void setAds(String site,boolean on) {
+        if (!site.isEmpty()) adChoices.put(site,on);
+    }
+    public boolean adsEnabled(String site) {
+        return !paused(site) && adChoices.getOrDefault(site,enabled(ADS));
+    }
+    public boolean cosmeticsEnabled(String site) {
+        return !paused(site) && adChoices.getOrDefault(site,enabled(COSMETIC));
     }
 
     public static final int ADS=1, TRACKERS=2, COSMETIC=4, STRICT=8;
@@ -70,11 +82,14 @@ public final class Protection {
 
     public boolean block(String top,String url,boolean mainFrame) {
         if (mainFrame || paused(top)) return false;
-        String target = host(url);
+        if (url==null) return false;
+        URI uri;
+        try { uri=URI.create(url); } catch (IllegalArgumentException invalid) { return false; }
+        String target = host(uri);
         if (target.isEmpty()) return false;
-        Kind result = SiteFilters.classify(top,target,url,enabled(STRICT));
+        Kind result = SiteFilters.classify(top,target,uri,enabled(STRICT));
         if (result==null && !target.equals(top)) result=match(target);
-        if (result==Kind.AD && !enabled(ADS) || result==Kind.TRACKER && !enabled(TRACKERS)) return false;
+        if (result==Kind.AD && !adsEnabled(top) || result==Kind.TRACKER && !enabled(TRACKERS)) return false;
         if (result==null) return false;
         (result==Kind.AD ? ads : trackers).incrementAndGet();
         return true;

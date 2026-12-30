@@ -118,6 +118,7 @@ public class MainActivity extends Activity {
         temporary = profile==Profile.PRIVATE;
         css=readRaw(R.raw.site_style);
         playerFilter=readRaw(R.raw.player_filter);
+        pipScript=readRaw(R.raw.video_pip);
         backgroundPlay=!temporary && preferences.getBoolean("backgroundPlay",true);
         boolean locked = preferences.getBoolean("locked",false);
         if (android.os.Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false);
@@ -604,7 +605,7 @@ public class MainActivity extends Activity {
             @Override public void onShowCustomView(View view,CustomViewCallback callback) {
                 if(current!=owner || fullscreen!=null){callback.onCustomViewHidden();return;}
                 fullscreen=view; exitVideo=callback;
-                content.setVisibility(View.GONE);
+                content.setVisibility(View.INVISIBLE);
                 viewport.addView(view,MATCH,MATCH);
             }
             @Override public void onHideCustomView(){if(current==owner)leaveFullScreen();}
@@ -735,7 +736,7 @@ public class MainActivity extends Activity {
     private LinearLayout chips;
     private Tab stripSelection;
     private void renderStrip() {
-        if (tabs.size()<2 || !preferences.getBoolean("strip",true)) {
+        if (isInPictureInPictureMode() || tabs.size()<2 || !preferences.getBoolean("strip",true)) {
             strip.setVisibility(View.GONE);
             chips.removeAllViews();
             stripSelection = null;
@@ -801,7 +802,7 @@ public class MainActivity extends Activity {
         enableControl(forward,web != null && web.canGoForward());
         enableControl(reload,web != null);
         boolean paused = protection.paused(Protection.host(current.url));
-        shield.setColorFilter(paused ? 0xff8d451d : 0xff126759);
+        shield.setColorFilter(paused ? 0xff8d451d : protection.adsEnabled(Protection.host(current.url)) ? 0xff126759 : GRAY);
         shield.setContentDescription(paused ? "Protection paused" : "Protection");
         enableControl(star,!temporary && Navigation.allowed(current.url));
         boolean savedHere = saved.contains(current.url);
@@ -810,7 +811,7 @@ public class MainActivity extends Activity {
         boolean busy = web != null && current.percent < 100;
         reload.setImageResource(busy ? R.drawable.close : R.drawable.refresh);
         reload.setContentDescription(busy ? "Stop" : "Reload");
-        progress.setVisibility(busy ? View.VISIBLE : View.INVISIBLE);
+        progress.setVisibility(isInPictureInPictureMode()?View.GONE:busy ? View.VISIBLE : View.INVISIBLE);
         progress.setProgress(current.percent);
         renderStrip();
         count.setText(String.valueOf(tabs.size()));
@@ -1795,6 +1796,36 @@ public class MainActivity extends Activity {
         Sheet sheet = new Sheet("Protection");
         String host = Protection.host(current.url);
         boolean paused = protection.paused(host);
+        if(!host.isEmpty()){
+            Tab target=current;
+            Switch ads=new Switch(this);
+            ads.setText("Ad blocker");
+            ads.setTextColor(TEXT);ads.setTextSize(17);ads.setTypeface(inter);
+            ads.setChecked(protection.adsEnabled(host));
+            ads.setEnabled(!paused);
+            ads.setContentDescription("Ad blocker for "+host);
+            ads.setBackground(surface(Color.WHITE,18));
+            ads.setPadding(dp(16),dp(10),dp(16),dp(10));
+            ads.setMinHeight(dp(58));
+            ads.setOnCheckedChangeListener((button,on)->{
+                sheet.dismiss();
+                if(target!=current || !host.equals(Protection.host(target.url)) || protection.paused(host)){
+                    tip("Page changed. Open Protection again.");return;
+                }
+                protection.setAds(host,on);
+                for(Tab t:tabs)if(host.equals(Protection.host(t.url)))decorate(t);
+                renderControls();
+                if(target.web!=null && !target.edited && !target.capture && !target.transfer){
+                    target.web.reload();
+                    tip(on?"Ad blocker on · Reloading":"Ad blocker off · Reloading");
+                }else tip("Ad preference changed. Reload when ready.");
+            });
+            sheet.list.addView(ads,MATCH,WRAP);
+            TextView detail=sheetText(host+" · "+(paused?"Resume protection to change this setting":
+                "This session only. Reloads this page. Tracker settings stay the same."),13,GRAY);
+            detail.setPadding(dp(10),dp(7),dp(10),0);
+            sheet.list.addView(detail,MATCH,WRAP);
+        }
         sheet.group("BLOCKED IN THIS WINDOW");
         LinearLayout stats = row(false);
         stats.setBackground(surface(0xff162d37,18));
@@ -1953,7 +1984,7 @@ public class MainActivity extends Activity {
     private void applyPlayerFilter(WebView web,String url){
         String host=Protection.host(url);
         if(!SiteFilters.youtube(host))return;
-        boolean enabled=protection.enabled(Protection.ADS) && !protection.paused(host);
+        boolean enabled=protection.adsEnabled(host);
         web.evaluateJavascript("("+playerFilter+")("+enabled+","+org.json.JSONObject.quote(host)+")",null);
     }
     private void decorate(Tab tab){
@@ -1961,7 +1992,7 @@ public class MainActivity extends Activity {
         if(web==null || !tab.url.equals(web.getUrl()))return;
         applyPlayerFilter(web,tab.url);
         if(!tab.committed)return;
-        boolean enabled=protection.enabled(Protection.COSMETIC) && !protection.paused(Protection.host(tab.url));
+        boolean enabled=protection.cosmeticsEnabled(Protection.host(tab.url));
         String style=enabled?css:"";
         web.evaluateJavascript("(()=>{const id='reddy-local-filter';let s=document.querySelector('style#'+id);"+
             "if(s)s.remove();const c="+org.json.JSONObject.quote(style)+";if(!c||!document.head)return;"+
@@ -2030,13 +2061,28 @@ public class MainActivity extends Activity {
         content.setVisibility(View.VISIBLE);
         if(cb!=null)cb.onCustomViewHidden();
     }
+    private String pipScript;
+    private WebView pipWeb;
+    private void endPipLayout(){
+        WebView web=pipWeb;
+        pipWeb=null;
+        if(web!=null && current!=null && current.web==web)
+            web.evaluateJavascript("("+pipScript+")(false)",null);
+    }
     private void miniPlayer(){
         if(current==null || current.web==null || restricted() || isInPictureInPictureMode() ||
             isFinishing() || !getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
+        WebView web=current.web;
+        pipWeb=web;
+        // Keep the existing decoder and media element. Do not load a second player.
+        if(fullscreen==null)web.evaluateJavascript("("+pipScript+")(true)",null);
         try{
-            enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
+            boolean entered=enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
                 .setAspectRatio(new android.util.Rational(16,9)).build());
-        }catch(IllegalStateException|IllegalArgumentException unavailable){tip("Picture in picture unavailable");}
+            if(entered)return;
+        }catch(IllegalStateException|IllegalArgumentException unavailable){ /* Restore the normal layout. */ }
+        endPipLayout();
+        tip("Picture in picture unavailable");
     }
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();
@@ -2047,7 +2093,16 @@ public class MainActivity extends Activity {
         super.onPictureInPictureModeChanged(pip,config);
         if(root==null)return;
         for(View v:new View[]{addressRow,progress,strip,bottomBar})v.setVisibility(pip?View.GONE:View.VISIBLE);
-        if(!pip)renderControls();
+        if(pip){
+            matches.setVisibility(View.GONE);
+            if(pipWeb!=null && current.web==pipWeb){
+                pipWeb.onResume();
+                if(fullscreen==null)pipWeb.evaluateJavascript("("+pipScript+")(true)",null);
+            }
+        }else{
+            endPipLayout();
+            renderControls();
+        }
     }
     private void shareText(String url){
         android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
@@ -2413,7 +2468,7 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 4.1")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 4.2")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
@@ -2426,6 +2481,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if(!isInPictureInPictureMode())endPipLayout();
         resumed=true;scheduleCheck();scheduleMedia();
         if (current != null && current.web != null) {
             current.web.onResume();

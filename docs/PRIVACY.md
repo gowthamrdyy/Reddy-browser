@@ -17,6 +17,8 @@ Rules match host names and subdomains at DNS label boundaries. Main navigations 
 
 On the main HTTPS YouTube, mobile, music and privacy-enhanced player pages, ad filtering also runs a bundled local script. It removes known ad arrays in recognized player responses and can press the visible player skip button. It has no native bridge, telemetry or remote code source. Pause protection for that host and reload to return to unmodified page behavior. Injection timing varies and video ads can remain.
 
+Android's Shield offers an Ad blocker switch for the current exact host in this session. It overrides the ad request, player and cosmetic rules together. Tracker preferences remain separate. Pause protection disables both layers. Changing the switch reloads the current page unless editing, capture or transfers were detected. Other open tabs may need a reload.
+
 Android checks the selected page for playing media locally when background playback is enabled. Leaving a regular unlocked profile during video may show the page in a floating window, including surrounding content. Turn off Background playback in Settings to disable automatic picture in picture. Site and OS restrictions can still stop playback. Clean sharing offers removal of common tracking parameters with a choice to keep the original URL. Check the destination before sharing.
 
 ## Cloudflare WARP
