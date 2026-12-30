@@ -1,0 +1,46 @@
+"""Create an ad-hoc signed test DMG from the inspected Apple Silicon build."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def main():
+    version = json.loads(Path("package.json").read_text())["version"]
+    source = Path("build/macosarm64/Reddy")
+    output = Path(f"Reddy-{version}-arm64.dmg").resolve()
+    with tempfile.TemporaryDirectory() as temp:
+        stage = Path(temp) / "image"
+        stage.mkdir()
+        app = stage / "Reddy.app"
+        run("ditto", source / app.name, app)
+        run("lipo", "-verify_arch", "arm64", app / "Contents/MacOS/Reddy")
+        framework = app / "Contents/Frameworks/Chromium Embedded Framework.framework"
+        run("codesign", "--force", "--sign", "-", "--timestamp=none", framework)
+        for bundle in sorted((app / "Contents/Frameworks").glob("*.app")):
+            run("codesign", "--force", "--sign", "-", "--timestamp=none", bundle)
+        run("codesign", "--force", "--sign", "-", "--timestamp=none", app)
+        run("codesign", "--verify", "--deep", "--strict", app)
+        (stage / "Applications").symlink_to("/Applications")
+        notes = stage / "Notices"
+        notes.mkdir()
+        for item in source.iterdir():
+            if item.suffix in {".md", ".txt"} or item.name == "LICENSE":
+                shutil.copyfile(item, notes / item.name)
+        (stage / "Read me.txt").write_text(
+            f"Reddy {version} for Apple Silicon\n\n"
+            "Drag Reddy to Applications. This developer test is not notarized. "
+            "Keep macOS security settings enabled. Use sample data only.\n")
+        run("hdiutil", "create", "-volname", "Reddy Browser", "-format", "UDZO",
+            "-fs", "HFS+", "-srcfolder", stage, output)
+        run("hdiutil", "verify", output)
+        print(output.name)
+
+
+if __name__ == "__main__":
+    main()

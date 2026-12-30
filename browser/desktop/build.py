@@ -139,12 +139,12 @@ add_custom_command(TARGET Reddy POST_BUILD
     shutil.copyfile(HERE / 'profile.h', sample / 'profile.h')
     shutil.copyfile(HERE / 'protection.h', sample / 'protection.h')
     player = (ROOT / "android/res/raw/player_filter.js").read_text()
-    (sample / "player_filter.inc").write_text(json.dumps("(" + player + ")"), encoding="ascii")
+    (sample / "player_filter.inc").write_text(json.dumps("(" + player + ")") + "\n", encoding="ascii")
     css = (ROOT / "android/res/raw/site_style.css").read_text()
     script = ("(()=>{if(!document.head||document.getElementById('reddy-local-filter'))return;"
               "const s=document.createElement('style');s.id='reddy-local-filter';s.textContent="
               + json.dumps(css) + ";document.head.append(s)})()")
-    (sample / "site_style.inc").write_text(json.dumps(script), encoding="ascii")
+    (sample / "site_style.inc").write_text(json.dumps(script) + "\n", encoding="ascii")
     (sample / 'protection.inc').write_text(protection_rules(), encoding='ascii')
     shutil.copyfile(HERE / 'tab_actions.h', sample / 'tab_actions.h')
     for header in ('tab_order.h', 'tab_panel.h', 'network_status.h', 'network_status.cc'):
