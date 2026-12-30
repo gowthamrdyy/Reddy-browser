@@ -34,6 +34,7 @@ keytool -genkeypair -alias preview -dname "CN=Reddy Temporary Development Build"
 apk="$out/Reddy-Android-test.apk"
 "$tools/apksigner" sign --ks "$tmp/preview.p12" --ks-pass env:REDDY_BUILD_PASS \
     --out "$apk" "$tmp/aligned.apk"
+if [[ -f sites/build.sh ]]; then source sites/build.sh; fi
 unset REDDY_BUILD_PASS
 "$tools/apksigner" verify --verbose "$apk"
 "$tools/zipalign" -c 4 "$apk"

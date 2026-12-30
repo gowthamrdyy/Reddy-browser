@@ -10,6 +10,7 @@
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
 #include "tests/cefsimple/protection.h"
+#include "tests/cefsimple/network_status.h"
 #include <cstdlib>
 #include "tests/cefsimple/tab_panel.h"
 #include "tests/cefsimple/profile.h"
@@ -43,6 +44,7 @@ std::string CookieHost(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuPa
 constexpr int kProtection = kTabMenu + 66;
 constexpr int kStats = kTabMenu + 67;
 constexpr int kToggle = kTabMenu + 68;
+constexpr int kNetwork = kTabMenu + 70;
 constexpr int kStrict = kTabMenu + 69;
 constexpr int kPage = kTabMenu + 62;
 static_assert(kTabMenu + reddy::command_count < kLibrary);
@@ -150,6 +152,8 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       panel->AddItem(kStats, "Session blocked: " + std::to_string(guard.ads.load()) +
           " ads, " + std::to_string(guard.trackers.load()) + " trackers");
       panel->SetEnabled(kStats, false);
+      panel->AddItem(kNetwork, reddy::NetworkLabel(reddy::ReadLinks()));
+      panel->SetEnabled(kNetwork, false);
       panel->AddCheckItem(kStrict,"Strict tracker blocking");
       panel->SetChecked(kStrict,guard.strict.load());
       const auto domain = WebHost(params->GetPageUrl());

@@ -90,6 +90,7 @@ def main():
     tap("Protection")
     tap("VPN and network")
     find("Default routes and DNS")
+    find("Selected sites")
     find("Android VPN settings")
     tap("Dismiss VPN and network")
     find("Show tabs, 1 open")

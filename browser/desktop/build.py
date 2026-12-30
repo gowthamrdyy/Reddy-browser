@@ -127,6 +127,7 @@ def overlay(root, mac):
 if(NOT USE_SANDBOX)
   message(FATAL_ERROR "Reddy requires the CEF sandbox")
 endif()
+target_sources(Reddy PRIVATE network_status.cc)
 add_custom_command(TARGET Reddy POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
   "${CMAKE_CURRENT_SOURCE_DIR}/ReddyStart.html" "''' + target + '''/ReddyStart.html" VERBATIM)
@@ -146,7 +147,7 @@ add_custom_command(TARGET Reddy POST_BUILD
     (sample / "site_style.inc").write_text(json.dumps(script), encoding="ascii")
     (sample / 'protection.inc').write_text(protection_rules(), encoding='ascii')
     shutil.copyfile(HERE / 'tab_actions.h', sample / 'tab_actions.h')
-    for header in ('tab_order.h', 'tab_panel.h'):
+    for header in ('tab_order.h', 'tab_panel.h', 'network_status.h', 'network_status.cc'):
         shutil.copyfile(HERE / header, sample / header)
     ext = '*.mm' if mac else '*_win.cc'
     entries = [p for p in sample.glob(ext) if 'CefSettings settings;' in p.read_text(encoding='utf-8')]

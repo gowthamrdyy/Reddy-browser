@@ -537,6 +537,9 @@ public class MainActivity extends Activity {
         final Protection rules = protection;
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if(request.isForMainFrame() && siteRoutes.selected(request.getUrl().toString()))
+                    return new WebResourceResponse("text/plain","UTF-8",403,"Open in Reddy Sites",
+                        Collections.singletonMap("Cache-Control","no-store"),new java.io.ByteArrayInputStream(new byte[0]));
                 if (!rules.block(Protection.host(owner.url),request.getUrl().toString(),request.isForMainFrame()))
                     return null;
                 // Only already-blocked YouTube endpoints can receive an empty local
@@ -552,7 +555,13 @@ public class MainActivity extends Activity {
                     Collections.singletonMap("Cache-Control","no-store"),new java.io.ByteArrayInputStream(new byte[0]));
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                boolean blocked = !Navigation.allowed(request.getUrl().toString());
+                String url=request.getUrl().toString();
+                if(request.isForMainFrame() && siteRoutes.selected(url)){
+                    if(owner==current && request.hasGesture() && "GET".equals(request.getMethod()))openSite(url);
+                    else if(owner==current)tip("Automatic redirect stopped. Open this address in Selected sites.");
+                    return true;
+                }
+                boolean blocked = !Navigation.allowed(url);
                 if (blocked && request.isForMainFrame() && current == owner) tip("Only HTTPS websites can open.");
                 return blocked;
             }
@@ -726,9 +735,75 @@ public class MainActivity extends Activity {
         matches.setVisibility(results.getChildCount()>0 ? View.VISIBLE : View.GONE);
     }
 
+    private final SiteRoute siteRoutes=new SiteRoute();
+    private boolean sitesAvailable(){
+        return !restricted() && profile==Profile.PERSONAL &&
+            getPackageManager().checkSignatures(getPackageName(),SiteRoute.COMPANION)
+                ==android.content.pm.PackageManager.SIGNATURE_MATCH;
+    }
+    private boolean openSite(String url){
+        if(!sitesAvailable() || !Navigation.allowed(url)){
+            tip("Install the matching Reddy Sites APK. Page not opened.");return false;
+        }
+        try{
+            android.content.Intent launch=new android.content.Intent()
+                .setClassName(SiteRoute.COMPANION,"org.reddybrowser.mobile.SitesActivity")
+                .putExtra("address",url);
+            startActivityForResult(launch,800);
+            return true;
+        }catch(android.content.ActivityNotFoundException | SecurityException unavailable){
+            tip("Reddy Sites unavailable. Page not opened.");return false;
+        }
+    }
+    private void confirmSite(String url,boolean move){
+        if(!Navigation.allowed(url)){tip("Enter a complete HTTPS address");return;}
+        Tab target=current;
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("Open "+Protection.host(url)+" in Reddy Sites?")
+            .setMessage("Send the full address to the separate app with its own cookies. Typed addresses and tapped links for this exact host use Sites until you close this window. Other open tabs stay unchanged. Configure your VPN to include only Reddy Sites."+
+                (move?" The current tab will return to Start. Unsaved changes will be lost.":""))
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Open in Sites",(d,i)->{
+                if(move && (target!=current || !url.equals(current.url))){tip("Page changed");return;}
+                boolean added=siteRoutes.add(url);
+                if(!added && !siteRoutes.selected(url)){tip("Remove a site first");return;}
+                if(openSite(url)){
+                    if(move){showHome();remember();}
+                }else if(added)siteRoutes.remove(Protection.host(url));
+            }).show();
+    }
+    private void selectedSites(){
+        Sheet sheet=new Sheet("Selected sites");
+        boolean ready=sitesAvailable();
+        networkRow(sheet,ready?
+            "In your VPN app, include only Reddy Sites. Connect it before opening a site. All links and media inside Sites use that app’s network. Other apps follow your VPN settings.":
+            "Install Reddy Sites from the same build as this browser. An external VPN with app selection and a working gateway is required.");
+        sheet.item("WireGuard",R.drawable.protect,true,()->NetworkTools.wireGuard(this));
+        if(ready){
+            sheet.item("Add HTTPS address",R.drawable.add,true,()->{
+                EditText field=new EditText(new android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Light));
+                field.setHint("https://example.org");
+                field.setSingleLine();
+                field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+                new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+                    .setTitle("Add site").setView(field).setNegativeButton("Cancel",null)
+                    .setPositiveButton("Continue",(d,i)->{
+                        String value=field.getText().toString().trim();
+                        confirmSite(value.contains("://")?value:"https://"+value,false);
+                    }).show();
+            });
+        }
+        sheet.group("This window · Tap to remove");
+        String[] hosts=siteRoutes.list();
+        java.util.Arrays.sort(hosts);
+        if(hosts.length==0)networkRow(sheet,"No sites selected");
+        for(String host:hosts)sheet.item(host,R.drawable.close,true,()->{siteRoutes.remove(host);selectedSites();});
+        sheet.present();
+    }
     private void navigate(String url) {
         if (clearing) { tip("Clearing site data…"); return; }
         if (!Navigation.allowed(url)) { tip("Enter an HTTPS address or search terms."); return; }
+        if(siteRoutes.selected(url)){openSite(url);return;}
         if (current.web == null) current.web = createBrowser(current);
         invalidatePage(current);
         current.url = url;
@@ -1871,6 +1946,19 @@ public class MainActivity extends Activity {
                 renderControls();
                 tip("Applies to new requests in this window. Reload to update the page.");
             });
+            if(sitesAvailable()){
+                String address=current.url;
+                Switch route=new Switch(this);
+                route.setText("Open in Reddy Sites");route.setTypeface(inter);route.setTextColor(TEXT);
+                route.setChecked(siteRoutes.selected(address));route.setMinHeight(dp(52));
+                route.setPadding(dp(14),0,dp(14),0);route.setBackground(surface(Color.WHITE,16));
+                route.setOnCheckedChangeListener((v,on)->{
+                    sheet.dismiss();
+                    if(on)confirmSite(address,true);
+                    else siteRoutes.remove(host);
+                });
+                sheet.list.addView(route,MATCH,WRAP);
+            }
             sheet.item("Site controls",R.drawable.settings,true,this::siteControls);
         }
         sheet.item("Protection · "+filterName(),R.drawable.protect,true,this::filterMode);
@@ -1910,6 +1998,8 @@ public class MainActivity extends Activity {
                 baseline[1]=android.net.TrafficStats.getUidTxBytes(uid);
                 meter.setText(baseline[0]<0 || baseline[1]<0?"Traffic unavailable":"Measuring all profiles…");
             }).show());
+        if(!restricted() && profile==Profile.PERSONAL)
+            sheet.item("Selected sites",R.drawable.protect,true,this::selectedSites);
         sheet.group("VPN apps");
         sheet.item("Android VPN settings",R.drawable.settings,true,()->NetworkTools.settings(this));
         sheet.item("WireGuard",R.drawable.protect,true,()->NetworkTools.wireGuard(this));
@@ -1917,12 +2007,18 @@ public class MainActivity extends Activity {
         sheet.group("What this check covers");
         networkRow(sheet,"Android reports the network used by Reddy. Routes do not prove traffic or DNS coverage. App totals are shared across profiles, including Private. They are not VPN usage.\n\nReddy VPN is not connected. No gateway is configured. Endpoint health and latency are unknown.");
         Runnable refresh=new Runnable(){
+            String previous;
+            long observed;
             public void run(){
                 if(!sheet.isShowing() || isFinishing() || isDestroyed())return;
                 if(resumed){
                     NetworkTools.Reading info=NetworkTools.read(MainActivity.this);
-                    if(!info.status.contentEquals(status.getText()))status.setText(info.status);
-                    details.setText(info.routes+"\n"+info.dns);
+                    long now=android.os.SystemClock.elapsedRealtime();
+                    if(!info.status.equals(previous)){
+                        observed=now;previous=info.status;
+                        status.setText(info.status);
+                    }
+                    details.setText(info.routes+"\n"+info.dns+"\nStatus observed · "+(now-observed)/1000+" s");
                     if(baseline[0]>=0 && baseline[1]>=0 && !restricted())
                         meter.setText("All profiles · Tap to reset\n"+NetworkTools.appTraffic(MainActivity.this,baseline[0],baseline[1]));
                 }
@@ -2588,7 +2684,7 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 5")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 6")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }

@@ -56,6 +56,9 @@ shutil.copyfile(sdk, out / "CEF-LICENSE.txt")
 for doc in ("LICENSE", "THIRD_PARTY_NOTICES.md", "SECURITY.md", "RELEASE.md"):
     shutil.copyfile(doc, out / doc)
 shutil.copyfile("docs/PRIVACY.md", out / "PRIVACY.md")
+(out / "docs").mkdir(exist_ok=True)
+for page in ("NETWORK_SCOPE.md", "VPN_PILOT.md"):
+    shutil.copyfile("docs/" + page, out / "docs" / page)
 shutil.copyfile("docs/Inter-LICENSE.txt", out / "Inter-LICENSE.txt")
 name = "Reddy-" + target + ".zip"
 if mac:

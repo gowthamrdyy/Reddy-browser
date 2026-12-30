@@ -67,7 +67,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: package-android
-          path: android/build/Reddy-Android-test.apk
+          path: |
+            android/build/Reddy-Android-test.apk
+            android/build/Reddy-Sites-test.apk
           if-no-files-found: error
           retention-days: 3
       - uses: actions/upload-artifact@v7
