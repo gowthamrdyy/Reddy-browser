@@ -19,7 +19,7 @@ def main():
         stage.mkdir()
         app = stage / "Reddy.app"
         run("ditto", source / app.name, app)
-        run("lipo", "-verify_arch", "arm64", app / "Contents/MacOS/Reddy")
+        run("lipo", app / "Contents/MacOS/Reddy", "-verify_arch", "arm64")
         framework = app / "Contents/Frameworks/Chromium Embedded Framework.framework"
         run("codesign", "--force", "--sign", "-", "--timestamp=none", framework)
         for bundle in sorted((app / "Contents/Frameworks").glob("*.app")):

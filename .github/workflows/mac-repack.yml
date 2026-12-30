@@ -1,0 +1,53 @@
+name: Repackage Mac disk image
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/mac_image.py']
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Desktop CEF build run from this main branch revision
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  image:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Find matching main-branch binary
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_RUN: ${{ inputs.run }}
+        run: |
+          set -eu
+          revision="$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            if git diff --name-only HEAD^ HEAD | grep -Ev '^scripts/mac_image.py$|^\.github/workflows/mac-repack.yml$'; then
+              echo "Source also changed. The desktop workflow will build a new binary."
+              exit 0
+            fi
+            revision=$(git rev-parse HEAD^)
+          fi
+          found=$(gh run list --workflow desktop.yml --commit "$revision" --branch main --event push --json databaseId --jq '.[0].databaseId // empty')
+          [[ "$found" =~ ^[0-9]+$ ]] || exit 0
+          if [[ -n "$REQUESTED_RUN" && "$REQUESTED_RUN" != "$found" ]]; then exit 1; fi
+          gh run download "$found" -n package-macosarm64 -D archive
+          ditto -x -k archive/Reddy-macosarm64.zip build/macosarm64
+          echo "ready=yes" >> "$GITHUB_OUTPUT"
+      - if: steps.source.outputs.ready == 'yes'
+        run: python3 scripts/mac_image.py
+      - uses: actions/upload-artifact@v7
+        if: steps.source.outputs.ready == 'yes'
+        with:
+          name: Reddy-Mac-Apple-Silicon
+          path: Reddy-*.dmg
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
