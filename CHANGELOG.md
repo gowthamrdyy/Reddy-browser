@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.0-alpha.4.1 · Development
+
+- Filter recognized YouTube player responses and use visible skip controls on Android and desktop. Reload after pausing protection.
+- Refresh eligible Android previews before the grid takes focus. Restore checks on resume and same-document navigation. Add directional tab transitions and a miniature start page.
+- Live YouTube coverage, Android visual review and packaged desktop behavior need device checks.
+
 ## 0.6.0-alpha.4 · Development
 
 - Refresh the Android start page, lower menu, settings and typography. Bundle Inter on Android and the desktop start page.

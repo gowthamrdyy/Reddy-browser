@@ -116,7 +116,8 @@ public class MainActivity extends Activity {
         preferences = getSharedPreferences(profile.preferences(),MODE_PRIVATE);
         inter=getResources().getFont(R.font.inter);
         temporary = profile==Profile.PRIVATE;
-        css=readCss();
+        css=readRaw(R.raw.site_style);
+        playerFilter=readRaw(R.raw.player_filter);
         backgroundPlay=!temporary && preferences.getBoolean("backgroundPlay",true);
         boolean locked = preferences.getBoolean("locked",false);
         if (android.os.Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false);
@@ -552,13 +553,22 @@ public class MainActivity extends Activity {
                 if(owner==current){playingVideo=false;leaveFullScreen();}
                 owner.url = url;
                 remember();
+                applyPlayerFilter(v,url);
                 owner.title = Navigation.origin(url);
                 if (owner == current) renderControls();
             }
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
                 if (owner.web != v || !Navigation.allowed(url)) return;
+                // A same-document History API change has no new commit callback.
+                boolean sameDocument=owner.committed && !owner.url.equals(url)
+                    && LibraryData.site(url).equals(LibraryData.site(owner.url));
                 if (!owner.url.equals(url)) invalidatePage(owner);
                 owner.url = url;
+                if(sameDocument){
+                    owner.committed=true;
+                    decorate(owner);
+                    v.postDelayed(owner.settledScroll,350);
+                }
                 remember();
                 if (owner == current) renderControls();
             }
@@ -810,6 +820,7 @@ public class MainActivity extends Activity {
         leaveFullScreen();
         playingVideo=false;
         boolean switching = current != null && current != tab;
+        int direction=tabs.indexOf(tab)<tabs.indexOf(current)?-1:1;
         long start=android.os.SystemClock.uptimeMillis();
         if(switching) {
             current.idleAt=android.os.SystemClock.elapsedRealtime();
@@ -845,8 +856,8 @@ public class MainActivity extends Activity {
         }
         // Only move the incoming surface after the previous origin is hidden.
         if (switching && !energySaver && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            next.setTranslationX(dp(5));
-            next.animate().translationX(0).setDuration(145)
+            next.setTranslationX(direction*dp(24));
+            next.animate().translationX(0).setDuration(190)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }
         if (tab.web != null) tab.web.onResume();
@@ -1080,7 +1091,7 @@ public class MainActivity extends Activity {
             t.audio="3".equals(result)||"4".equals(result);
             t.sensitive=!("1".equals(result)||"4".equals(result)||"2".equals(result)||"3".equals(result));
             if(masked(t) || "2".equals(result) || "3".equals(result))previews.remove(t);
-            if ((!energySaver || overview!=null) && !masked(t) && ("1".equals(result)||"4".equals(result)) && current==t &&
+            if ((!energySaver || openingGrid || overview!=null) && !masked(t) && ("1".equals(result)||"4".equals(result)) && current==t &&
                 web.isShown() && web.getWidth()>0 && web.getHeight()>0 && web.getProgress()==100) {
                 web.postOnAnimation(()->{
                     if(t==current && web==t.web && generation==t.generation && !masked(t))
@@ -1129,9 +1140,27 @@ public class MainActivity extends Activity {
 
     private void listTabs() { openGrid(null); }
     private void openGrid(Tab initial) {
-        if (overview!=null || clearing) return;
-        // Recheck the active DOM before showing a prior image in the grid.
-        inspectPage(current);
+        if (overview!=null || clearing || openingGrid) return;
+        Tab selected=current;
+        if(selected.web!=null && !masked(selected) && selected.committed && android.os.Build.VERSION.SDK_INT>=33){
+            // PixelCopy needs the window focus that the dialog is about to take.
+            // Discard the old frame even if the renderer does not answer.
+            openingGrid=true;
+            previews.remove(selected);
+            selected.sensitive=true;
+            inspectPage(selected);
+            root.postDelayed(()->{
+                openingGrid=false;
+                if(!clearing && selected==current && resumed && !isFinishing() &&
+                    !isDestroyed() && overview==null)showGrid(initial);
+            },100);
+            return;
+        }
+        inspectPage(selected);
+        showGrid(initial);
+    }
+    private boolean openingGrid;
+    private void showGrid(Tab initial){
         overview=new Overview(initial);
         overview.show();
         overview.getWindow().setLayout(MATCH,MATCH);
@@ -1296,10 +1325,35 @@ public class MainActivity extends Activity {
             if(b!=null) {
                 ImageView image=new ImageView(MainActivity.this);image.setImageBitmap(b);
                 image.setScaleType(ImageView.ScaleType.FIT_START);frame.addView(image,MATCH,MATCH);
+            } else if(!hidden && tab.url.isEmpty()){
+                LinearLayout start=row(true);
+                start.addView(sheetText("Reddy",21,fg),WRAP,dp(46));
+                TextView field=sheetText("Search "+engine().label,11,fg);
+                field.setBackground(surface(soft,18));
+                field.setPadding(dp(12),0,dp(12),0);
+                start.addView(field,WRAP,dp(32));
+                LinearLayout icons=row(false);
+                for(int icon:new int[]{R.drawable.star,R.drawable.history,R.drawable.download}){
+                    ImageView badge=new ImageView(MainActivity.this);
+                    badge.setImageResource(icon);badge.setColorFilter(muted);
+                    badge.setPadding(dp(8),dp(8),dp(8),dp(8));
+                    icons.addView(badge,dp(32),dp(32));
+                }
+                start.addView(icons,WRAP,dp(50));
+                frame.addView(start,MATCH,MATCH);
             } else {
-                TextView fallback=label(hidden?"Preview hidden":tab.url.isEmpty()?"Reddy":
-                    tab.sleeping?"Tap to wake":tab.web==null?"Tap to load":tab.percent<100?"Loading…":"Preview unavailable",14);
-                fallback.setTextColor(muted);frame.addView(fallback,MATCH,MATCH);
+                LinearLayout tile=row(true);
+                tile.setPadding(dp(10),0,dp(10),0);
+                ImageView mark=new ImageView(MainActivity.this);
+                if(!hidden && tab.favicon!=null)mark.setImageBitmap(tab.favicon);
+                else {mark.setImageResource(hidden?R.drawable.protect:R.drawable.tabs);mark.setColorFilter(muted);}
+                tile.addView(mark,dp(32),dp(32));
+                TextView fallback=label(hidden?"Preview hidden":tab.sleeping?"Tap to wake":
+                    tab.web==null?"Tap to load":tab.percent<100?"Loading…":title,13);
+                fallback.setMaxLines(3);fallback.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                fallback.setPadding(0,dp(12),0,0);
+                fallback.setTextColor(muted);tile.addView(fallback,MATCH,WRAP);
+                frame.addView(tile,MATCH,MATCH);
             }
             card.addView(frame,MATCH,dp(185));
             card.setContentDescription((selecting?"Select tab ":"Switch to tab ")+number+", "+
@@ -1890,14 +1944,23 @@ public class MainActivity extends Activity {
     private View fullscreen;
     private WebChromeClient.CustomViewCallback exitVideo;
     private String css;
-    private String readCss() {
-        try(java.util.Scanner scanner=new java.util.Scanner(getResources().openRawResource(R.raw.site_style),"UTF-8")){
+    private String playerFilter;
+    private String readRaw(int resource) {
+        try(java.util.Scanner scanner=new java.util.Scanner(getResources().openRawResource(resource),"UTF-8")){
             return scanner.useDelimiter("\\A").next();
         }
     }
+    private void applyPlayerFilter(WebView web,String url){
+        String host=Protection.host(url);
+        if(!SiteFilters.youtube(host))return;
+        boolean enabled=protection.enabled(Protection.ADS) && !protection.paused(host);
+        web.evaluateJavascript("("+playerFilter+")("+enabled+","+org.json.JSONObject.quote(host)+")",null);
+    }
     private void decorate(Tab tab){
         WebView web=tab.web;
-        if(web==null || !tab.committed || !tab.url.equals(web.getUrl()))return;
+        if(web==null || !tab.url.equals(web.getUrl()))return;
+        applyPlayerFilter(web,tab.url);
+        if(!tab.committed)return;
         boolean enabled=protection.enabled(Protection.COSMETIC) && !protection.paused(Protection.host(tab.url));
         String style=enabled?css:"";
         web.evaluateJavascript("(()=>{const id='reddy-local-filter';let s=document.querySelector('style#'+id);"+
@@ -2350,7 +2413,7 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 4")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 4.1")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
@@ -2364,7 +2427,10 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed=true;scheduleCheck();scheduleMedia();
-        if (current != null && current.web != null) current.web.onResume();
+        if (current != null && current.web != null) {
+            current.web.onResume();
+            current.web.postDelayed(current.settledScroll,300);
+        }
     }
     @Override protected void onStop() {
         super.onStop();

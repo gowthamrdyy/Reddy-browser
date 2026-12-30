@@ -1,5 +1,6 @@
 from pathlib import Path
 import tempfile
+import json
 import base64
 import hashlib
 import unittest
@@ -23,6 +24,8 @@ class OverlayTest(unittest.TestCase):
                 entry = sample / ("cefsimple_mac.mm" if mac else "cefsimple_win.cc")
                 entry.write_text('CefSettings settings;\nif (!sandbox_info) { settings.no_sandbox = true; }')
                 build.overlay(root, mac)
+                player = (ROOT / 'android/res/raw/player_filter.js').read_text()
+                self.assertEqual(json.loads((sample / 'player_filter.inc').read_text()), '(' + player + ')')
                 text = entry.read_text()
                 self.assertIn("settings.root_cache_path", text)
                 self.assertIn("REDDY_PROFILE", text)

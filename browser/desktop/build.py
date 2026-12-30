@@ -137,6 +137,8 @@ add_custom_command(TARGET Reddy POST_BUILD
     shutil.copyfile(HERE / 'file_url.h', sample / 'file_url.h')
     shutil.copyfile(HERE / 'profile.h', sample / 'profile.h')
     shutil.copyfile(HERE / 'protection.h', sample / 'protection.h')
+    player = (ROOT / "android/res/raw/player_filter.js").read_text()
+    (sample / "player_filter.inc").write_text(json.dumps("(" + player + ")"), encoding="ascii")
     css = (ROOT / "android/res/raw/site_style.css").read_text()
     script = ("(()=>{if(!document.head||document.getElementById('reddy-local-filter'))return;"
               "const s=document.createElement('style');s.id='reddy-local-filter';s.textContent="

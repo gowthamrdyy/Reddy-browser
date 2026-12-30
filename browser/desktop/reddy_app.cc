@@ -55,8 +55,20 @@ std::string WebHost(const CefString& url) {
   return reddy::CanonicalHost(CefString(&parts.host).ToString());
 }
 
+void ApplyPlayerFilter(CefRefPtr<CefFrame> frame, bool paused) {
+  const auto host = WebHost(frame->GetURL());
+  if (!reddy::Protection::Youtube(host) ||
+      host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-") != std::string::npos) return;
+  static constexpr char filter[] =
+#include "tests/cefsimple/player_filter.inc"
+  ;
+  frame->ExecuteJavaScript(std::string(filter) + (paused ? "(false,'" : "(true,'") + host + "')",
+                           frame->GetURL(), 0);
+}
+
 void ApplyStyle(CefRefPtr<CefFrame> frame, bool paused) {
   if (!frame || !frame->IsMain() || WebHost(frame->GetURL()).empty()) return;
+  ApplyPlayerFilter(frame, paused);
   static constexpr char add[] =
 #include "tests/cefsimple/site_style.inc"
   ;
@@ -267,6 +279,10 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
 class ReddyClient final : public SimpleHandler {
  public:
   ReddyClient() : SimpleHandler(false), filter_(new FilterHandler()), controls_(new TabControls(filter_)) {}
+  void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, cef_transition_type_t) override {
+    if (frame && frame->IsMain())
+      ApplyPlayerFilter(frame, filter_->protection.Paused(WebHost(frame->GetURL())));
+  }
   void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int) override {
     if (frame && frame->IsMain())
       ApplyStyle(frame, filter_->protection.Paused(WebHost(frame->GetURL())));
