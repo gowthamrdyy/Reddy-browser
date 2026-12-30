@@ -6,6 +6,11 @@
 #include "include/views/cef_box_layout.h"
 #include "tests/cefsimple/tab_order.h"
 #include <memory>
+#include "include/cef_task.h"
+#include "include/views/cef_display.h"
+#if defined(OS_MAC)
+bool ReddyDragPoint(int& x,int& y);
+#endif
 #include "include/cef_image.h"
 
 namespace reddy {
@@ -14,12 +19,34 @@ struct TabState {
   CefRefPtr<CefWindow> panel;
   CefRefPtr<CefRegistration> pending;
   CefRefPtr<CefLabelButton> preview;
+  CefRefPtr<CefLabelButton> left, right;
+  unsigned drag = 0;
+  int focused = -1;
+  SplitPair pair;
+  void Stage(int id, bool second) {
+    if (!left || !right || !pair.Assign(order.open,id,second)) return;
+    auto label = [&](int tab) -> std::string {
+      auto it = std::find(order.open.begin(),order.open.end(),tab);
+      return it==order.open.end() ? "Drop tab" : "Tab "+std::to_string(it-order.open.begin()+1);
+    };
+    left->SetText("Left   /   "+label(pair.left));
+    right->SetText("Right   /   "+label(pair.right));
+    if (panel) panel->SetTitle("Reddy   /   Split layout draft");
+  }
+  void ClearTargets() {
+    ++drag;
+    pair = SplitPair{};
+    focused = -1;
+    left = nullptr;
+    right = nullptr;
+  }
   void ResetPreview() {
     pending = nullptr;
     if (preview && preview->IsValid()) preview->SetImage(CEF_BUTTON_STATE_NORMAL,nullptr);
     preview = nullptr;
   }
   void ClosePanel() {
+    ClearTargets();
     ResetPreview();
     auto old = panel;
     panel = nullptr;
@@ -117,6 +144,57 @@ class HoverFrame final : public CefDevToolsMessageObserver {
   IMPLEMENT_REFCOUNTING(HoverFrame);
 };
 
+// Track only an active in-panel press. Release outside either target cancels.
+// The staged pair contains IDs only and dies with the panel.
+class SplitDrag final : public CefTask {
+ public:
+  SplitDrag(std::shared_ptr<TabState> state, int id)
+      : state_(state), id_(id), serial_(++state->drag) {}
+  void Execute() override {
+    if (serial_ != state_->drag || !state_->panel || !state_->left ||
+        !state_->right || !state_->panel->IsActive()) return;
+    CefPoint point;
+#if defined(OS_WIN)
+    POINT pt;
+    if (!GetCursorPos(&pt)) return;
+    point = CefDisplay::ConvertScreenPointFromPixels(CefPoint(pt.x, pt.y));
+    bool pressed = (GetKeyState(VK_LBUTTON) & 0x8000) != 0;
+#elif defined(OS_MAC)
+    int x = 0, y = 0;
+    bool pressed = ReddyDragPoint(x, y);
+    point = CefPoint(x,y);
+#endif
+    if (pressed) {
+      started_ = true;
+      CefPostDelayedTask(TID_UI,this,32);
+      return;
+    }
+    if (!started_) return;
+    if (state_->left->GetBoundsInScreen().Contains(point.x,point.y))
+      state_->Stage(id_,false);
+    else if (state_->right->GetBoundsInScreen().Contains(point.x,point.y))
+      state_->Stage(id_,true);
+  }
+ private:
+  std::shared_ptr<TabState> state_;
+  int id_;
+  unsigned serial_;
+  bool started_ = false;
+  IMPLEMENT_REFCOUNTING(SplitDrag);
+};
+
+class SplitButton final : public CefButtonDelegate {
+ public:
+  SplitButton(std::shared_ptr<TabState> state,bool right) : state_(state),right_(right) {}
+  void OnButtonPressed(CefRefPtr<CefButton>) override {
+    state_->Stage(state_->focused,right_);
+  }
+ private:
+  std::shared_ptr<TabState> state_;
+  bool right_;
+  IMPLEMENT_REFCOUNTING(SplitButton);
+};
+
 class TabButton final : public CefButtonDelegate {
  public:
   TabButton(std::shared_ptr<TabState> state, int id, bool rail)
@@ -126,6 +204,8 @@ class TabButton final : public CefButtonDelegate {
     if (state_->Activate(id_) && !rail_ && window && !window->IsClosed()) window->Close();
   }
   void OnButtonStateChanged(CefRefPtr<CefButton> button) override {
+    if (button->GetState()==CEF_BUTTON_STATE_PRESSED && !rail_)
+      CefPostTask(TID_UI,new SplitDrag(state_,id_));
     if (button->GetState() == CEF_BUTTON_STATE_HOVERED) OnFocus(button);
     else if (button->GetState()==CEF_BUTTON_STATE_NORMAL && !button->HasFocus()) OnBlur(button);
   }
@@ -136,6 +216,7 @@ class TabButton final : public CefButtonDelegate {
   void OnFocus(CefRefPtr<CefView> view) override {
     auto window = view->GetWindow();
     if (!window || !view->AsButton() || window.get()!=state_->panel.get()) return;
+    state_->focused = id_;
     const auto label = PreviewLabel(id_);
     window->SetTitle("Reddy   /   " + label);
     state_->ResetPreview();
@@ -192,6 +273,22 @@ class TabPanel final : public CefWindowDelegate {
       line->SetFlexForView(button,1);
       if (id == current_) active = button;
     }
+    if (!rail_) {
+      auto slots = CefPanel::CreatePanel(nullptr);
+      auto split = slots->SetToBoxLayout(layout);
+      window->AddChildView(slots);
+      for (bool second : {false,true}) {
+        auto target = CefLabelButton::CreateLabelButton(
+            new SplitButton(state_,second),second ? "Stage right   /   Drop tab" : "Stage left   /   Drop tab");
+        target->SetMinimumSize(CefSize(140,44));
+        target->SetEnabledTextColors(0xff15545a);
+        target->SetBackgroundColor(0xffd7eff1);
+        target->SetFocusable(true);
+        slots->AddChildView(target);
+        split->SetFlexForView(target,1);
+        (second ? state_->right : state_->left) = target;
+      }
+    }
     window->CenterWindow(rail_ ? CefSize(292,610) : CefSize(800,500));
     window->Show();
     if (active) active->RequestFocus();
@@ -207,6 +304,7 @@ class TabPanel final : public CefWindowDelegate {
   void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
     if (state_->panel.get() == window.get()) {
       state_->ResetPreview();
+      state_->ClearTargets();
       state_->panel = nullptr;
     }
   }

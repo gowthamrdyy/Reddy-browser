@@ -145,6 +145,16 @@ add_custom_command(TARGET Reddy POST_BUILD
     host = entries[0]
     host.write_text(configure_host(host.read_text(encoding='utf-8'), mac), encoding='utf-8')
     if mac:
+        with host.open('a', encoding='utf-8') as impl:
+            impl.write("""
+#import <AppKit/AppKit.h>
+bool ReddyDragPoint(int& x, int& y) {
+  NSPoint point = [NSEvent mouseLocation];
+  x = static_cast<int>(point.x);
+  y = static_cast<int>(NSMaxY([[[NSScreen screens] firstObject] frame]) - point.y);
+  return ([NSEvent pressedMouseButtons] & 1) != 0;
+}
+""")
         for plist in (sample / 'mac').glob('*.plist.in'):
             data = plist.read_text(encoding='utf-8')
             # Keep the kit's suffixes for GPU, renderer and other helpers.

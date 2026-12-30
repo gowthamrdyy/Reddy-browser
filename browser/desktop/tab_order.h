@@ -4,6 +4,16 @@
 
 namespace reddy {
 // UI-thread only. IDs expire with the native browser, never with its position.
+struct SplitPair {
+  int left = -1, right = -1;
+  bool Assign(const std::vector<int>& open, int id, bool second) {
+    if (std::find(open.begin(), open.end(), id) == open.end()) return false;
+    int& other = second ? left : right;
+    if (other == id) other = -1;
+    (second ? right : left) = id;
+    return true;
+  }
+};
 struct TabOrder {
   std::vector<int> open;
   std::vector<int> recent;
