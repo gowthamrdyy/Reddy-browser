@@ -1,0 +1,76 @@
+"""Run only in private_probe's disposable emulator APK, with synthetic pages."""
+from pathlib import Path
+import os
+import subprocess
+import time
+
+START = '''
+        if (!temporary && getIntent().getBooleanExtra("tabFixture",false)) {
+            for (int i=0;i<12;i++) {
+                if (i>0) addTab();
+                navigate("https://tab"+i+".invalid/");
+            }
+            content.postDelayed(new Runnable() {
+                int step;
+                public void run() {
+                    int index=(step*5)%12;
+                    Tab target=tabs.get(index);
+                    select(target);
+                    content.postDelayed(()->{
+                        if (tabs.size()!=12 || current!=target || !target.web.isShown() ||
+                            !("https://tab"+index+".invalid/").equals(target.web.getUrl()))
+                            throw new AssertionError("Incorrect selected tab "+index);
+                        for(Tab other:tabs) if(other!=target && other.web.isShown())
+                            throw new AssertionError("Overlapping pages");
+                        if(++step<20) content.postDelayed(this,320);
+                        else {
+                            listTabs();
+                            content.postDelayed(()->{
+                                if (!masked(tabs.get(7)) || previews.get(tabs.get(7))!=null)
+                                    throw new AssertionError("Form must stay hidden");
+                                overview.heading.setText("20 switches passed");
+                            },700);
+                        }
+                    },350);
+                }
+            },5500);
+        }
+'''
+
+PAGE = '''
+                    String domain=request.getUrl().getHost();
+                    if(domain!=null && domain.matches("tab[0-9]+[.]invalid")){
+                        int n=Integer.parseInt(domain.substring(3,domain.indexOf('.')));
+                        if(n==4)android.os.SystemClock.sleep(1500);
+                        fixture="<meta name=viewport content='width=device-width'><title>Page "+n+
+                            "</title><body style='font:48px sans-serif;background:hsl("+n*29+",60%,84%)'>"+
+                            (n==3?"":"Page "+n)+(n==5?"<video controls></video>":"")+
+                            (n==7?"<input type=password>":"");
+                    }
+'''
+
+
+def run(smoke, package):
+    out = Path("build/tab-review")
+    out.mkdir(exist_ok=True, parents=True)
+    adb = smoke.adb
+    try:
+        for theme in ("no", "yes"):
+            adb("shell", "am", "force-stop", package)
+            adb("shell", "cmd", "uimode", "night", theme)
+            time.sleep(1)
+            path = "/sdcard/reddy-tabs-" + theme + ".mp4"
+            recorder = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "28",
+                                         "--size", "540x1080", path])
+            try:
+                adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity",
+                    "--ez", "tabFixture", "true")
+                smoke.find("20 switches passed", timeout=50)
+                print("20/12 selection and password mask passed, night =", theme, flush=True)
+            finally:
+                recorder.wait(timeout=35)
+                if recorder.returncode == 0:
+                    adb("pull", path, str(out / ("night-" + theme + ".mp4")))
+                    adb("shell", "rm", path)
+    finally:
+        adb("shell", "cmd", "uimode", "night", "no")

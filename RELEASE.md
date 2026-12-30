@@ -1,3 +1,9 @@
+## Reddy Browser 0.6.0 · Alpha 2
+
+Android now has a full-screen tab overview. Tap a card, swipe to close a normal card, tap Undo close, or hold a card to organise tabs. Hold the favicon to drag. Select multiple tabs to group or close them. Recent shows eligible closed origins. Undo reopens an address and restores pin and group metadata, not unsaved form state.
+
+On desktop, open Tabs from the page menu. Try Alt+G for a grid, Alt+V for a resizable vertical panel and Alt+Q for the previous active page. Use Tab, Enter and Escape in the panel. This build uses conservative domain labels on desktop. Test with disposable data. Android debug keys may differ between builds.
+
 ## Reddy Browser 0.6.0 · Alpha 1
 
 Use the shield on Android or the page context menu on desktop to review blocked ads and trackers. Host exceptions last for the session. Reddy uses 100 built-in rules and sends no filter lookups to a server.

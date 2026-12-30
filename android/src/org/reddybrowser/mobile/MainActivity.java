@@ -48,14 +48,17 @@ public class MainActivity extends Activity {
     private boolean clearing;
     private final java.util.ArrayDeque<String> closed = new java.util.ArrayDeque<>();
 
-    private static final class Tab {
+    private final class Tab {
         WebView web;
         volatile String url = "";
         String title = "New Tab";
         int percent = 100;
-        boolean pinned;
+        boolean pinned, committed, sensitive=true, audio;
+        int generation;
+        android.graphics.Bitmap favicon;
         String group = "";
         String caption() {
+            if (masked(this)) return temporary?"Private tab":"Hidden tab";
             return (pinned ? "★ " : "") + (group.isEmpty() ? "" : group+" · ") + title;
         }
     }
@@ -78,6 +81,7 @@ public class MainActivity extends Activity {
         v.setText(value);
         v.setTextColor(Color.WHITE);
         v.setTextSize(size);
+        v.setLetterSpacing(-.015f);
         v.setGravity(Gravity.CENTER);
         return v;
     }
@@ -104,6 +108,8 @@ public class MainActivity extends Activity {
         preferences = getSharedPreferences(profile.preferences(),MODE_PRIVATE);
         temporary = profile==Profile.PRIVATE;
         boolean locked = preferences.getBoolean("locked",false);
+        if (android.os.Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false);
+        else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         if (locked || temporary) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         if (locked) {
             android.app.KeyguardManager manager = getSystemService(android.app.KeyguardManager.class);
@@ -470,6 +476,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 if (owner.web != v) return;
+                invalidatePage(owner);
                 if (!Navigation.allowed(url)) { v.stopLoading(); return; }
                 owner.url = url;
                 remember();
@@ -478,17 +485,24 @@ public class MainActivity extends Activity {
             }
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
                 if (owner.web != v || !Navigation.allowed(url)) return;
+                if (!owner.url.equals(url)) invalidatePage(owner);
                 owner.url = url;
                 remember();
                 if (owner == current) renderControls();
             }
             @Override public void onPageCommitVisible(WebView v,String url) {
-                if (owner.web == v && owner.url.equals(url)) recordVisit(url);
+                if (owner.web == v && owner.url.equals(url)) {
+                    owner.committed=true;
+                    recordVisit(url);
+                    inspectPage(owner);
+                }
             }
             @Override public void onPageFinished(WebView v, String url) {
+                if (owner.web==v && owner.url.equals(url)) inspectPage(owner);
                 if (owner.web == v && current == owner) renderControls();
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError error) {
+                if (req.isForMainFrame() && owner.web==v) invalidatePage(owner);
                 if (req.isForMainFrame() && owner == current) tip("Unable to load this website.");
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
@@ -505,6 +519,10 @@ public class MainActivity extends Activity {
                 if (owner.web != w) return;
                 owner.percent = value;
                 if (current == owner) renderControls();
+            }
+            @Override public void onReceivedIcon(WebView w,android.graphics.Bitmap bitmap) {
+                if(owner.web==w && !restricted() && owner.url.equals(w.getUrl()) && bitmap!=null)
+                    owner.favicon=android.graphics.Bitmap.createScaledBitmap(bitmap,48,48,true);
             }
             @Override public void onReceivedTitle(WebView w,String title) {
                 if (owner.web == w && title != null && !title.isEmpty()) {
@@ -607,6 +625,7 @@ public class MainActivity extends Activity {
         if (clearing) { tip("Clearing site data…"); return; }
         if (!Navigation.allowed(url)) { tip("Enter an HTTPS address or search terms."); return; }
         if (current.web == null) current.web = createBrowser(current);
+        invalidatePage(current);
         current.url = url;
         current.title = Navigation.origin(url);
         select(current);
@@ -706,6 +725,7 @@ public class MainActivity extends Activity {
     private void select(Tab tab) {
         boolean switching = current != null && current != tab;
         if (switching && current.web != null) current.web.onPause();
+        if (switching && tab.web!=null) tab.web.post(()->{if(current==tab)inspectPage(tab);});
         if (current == tab && current.web != null && current.web.getParent() == content) {
             content.requestFocus();
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
@@ -731,7 +751,7 @@ public class MainActivity extends Activity {
         }
         // Only move the incoming surface after the previous origin is hidden.
         if (switching && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            next.setTranslationX(dp(12));
+            next.setTranslationX(dp(5));
             next.animate().translationX(0).setDuration(145)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }
@@ -747,6 +767,7 @@ public class MainActivity extends Activity {
         select(tab);
     }
     private void discard(Tab tab) {
+        invalidatePage(tab);
         if (tab.web == null) return;
         WebView old = tab.web;
         tab.web = null;
@@ -764,7 +785,7 @@ public class MainActivity extends Activity {
         int index = tabs.indexOf(target);
         if (index < 0) return;
         if (temporary && tabs.size()==1) { finishAndRemoveTask(); return; }
-        if (!temporary && Navigation.allowed(target.url) && !skipHistory.contains(LibraryData.site(target.url))) {
+        if (!restricted() && PreviewPolicy.ordinary(target.url) && !target.sensitive && Navigation.allowed(target.url) && !skipHistory.contains(LibraryData.site(target.url))) {
             closed.push(target.url);
             if (closed.size() > Session.LIMIT) closed.removeLast();
         }
@@ -777,7 +798,7 @@ public class MainActivity extends Activity {
         else select(tabs.get(Math.min(index,tabs.size()-1)));
     }
 
-    // Native panels stay outside WebView content. Never snapshot pages for tab cards.
+    // Native panels stay outside WebView content.
     private static final int PAPER = 0xfff6f6f9, TEXT = 0xff202335, GRAY = 0xff616778, RED = 0xffa12e48;
     private TextView sheetText(String text,int size,int color) {
         TextView view = label(text,size);
@@ -800,7 +821,7 @@ public class MainActivity extends Activity {
             body.setBackground(surface(PAPER,26));
             LinearLayout head = row(false);
             heading = sheetText(name,23,TEXT);
-            heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));
+            heading.setTypeface(android.graphics.Typeface.create("sans-serif",0));
             heading.setLetterSpacing(-.03f);
             heading.setPadding(dp(8),0,0,0);
             head.addView(heading,new LinearLayout.LayoutParams(0,WRAP,1));
@@ -845,25 +866,25 @@ public class MainActivity extends Activity {
             link.setCompoundDrawablePadding(dp(6));
             link.setPadding(dp(2),dp(10),dp(2),dp(10));
             link.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x22a12e48),surface(0xffffede7,16),null));
+                android.content.res.ColorStateList.valueOf(0x22a12e48),surface(0xffeceef2,16),null));
             link.setOnClickListener(v -> { dismiss(); open.run(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,WRAP,1);
             lp.setMargins(dp(2),dp(4),dp(2),dp(6));
             links.addView(link,lp);
         }
         void group(String name) {
-            TextView caption = sheetText(name,12,GRAY);
-            caption.setLetterSpacing(.09f);
+            TextView caption = sheetText(name,14,GRAY);
+            caption.setLetterSpacing(.01f);
             caption.setPadding(dp(10),dp(15),0,dp(5));
             list.addView(caption,MATCH,WRAP);
         }
         void item(String name,int drawable,boolean enabled,Runnable action) {
-            TextView item = sheetText(name,16,TEXT);
+            TextView item = sheetText(name,17,TEXT);
             item.setCompoundDrawablesWithIntrinsicBounds(drawable,0,0,0);
             item.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(RED));
             item.setCompoundDrawablePadding(dp(14));
             item.setPadding(dp(14),dp(10),dp(12),dp(10));
-            item.setMinHeight(dp(50));
+            item.setMinHeight(dp(54));
             item.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x22a12e48),surface(Color.WHITE,14),null));
             item.setOnClickListener(v -> { dismiss(); action.run(); });
@@ -885,92 +906,298 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void listTabs() {
-        Sheet sheet = new Sheet("Tabs");
-        EditText filter = new EditText(this);
-        filter.setHint("Search tabs");
-        filter.setContentDescription("Search tabs");
-        filter.setCompoundDrawablesWithIntrinsicBounds(R.drawable.search,0,0,0);
-        filter.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(GRAY));
-        filter.setCompoundDrawablePadding(dp(8));
-        filter.setSingleLine();
-        filter.setTextSize(16);
-        filter.setTextColor(TEXT);
-        filter.setHintTextColor(GRAY);
-        filter.setBackground(surface(0xffe9eaf0,16));
-        filter.setPadding(dp(16),0,dp(12),0);
-        filter.setSaveEnabled(false);
-        filter.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        filter.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
-        sheet.body.addView(filter,1,new LinearLayout.LayoutParams(MATCH,dp(48)));
-        sheet.button("Close current",false,this::closeTab);
-        sheet.button("Organize",false,() -> tabTools(current));
-        sheet.button("New tab",true,this::addTab);
-        Runnable refresh = new Runnable() {
-            @Override public void run() {
-                sheet.list.removeAllViews();
-                sheet.heading.setText("Tabs  ·  " + tabs.size());
-                String query = filter.getText().toString();
-                for (Tab tab : tabs) {
-                    String origin = Navigation.origin(tab.url);
-                    if (!Session.matches(tab.caption(),origin,query)) continue;
-                    boolean selected = current == tab;
-                    int number = tabs.indexOf(tab)+1;
-                    LinearLayout line = row(false);
-                    GradientDrawable fill = surface(selected ? 0xffffeee7 : Color.WHITE,18);
-                    if (selected) fill.setStroke(dp(1),0xffda947f);
-                    line.setBackground(fill);
-                    if (selected) line.setTag(current);
-                    line.setPadding(dp(12),dp(9),0,dp(9));
-                    LinearLayout hit = row(false);
-                    TextView badge = label(String.valueOf(number),15);
-                    badge.setTextColor(selected ? Color.WHITE : GRAY);
-                    badge.setBackground(surface(selected ? RED : 0xffedeff5,13));
-                    hit.addView(badge,dp(38),dp(38));
-                    LinearLayout words = row(true);
-                    words.setPadding(dp(12),0,0,0);
-                    TextView title = sheetText(tab.caption(),16,TEXT);
-                    title.setSingleLine();
-                    title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                    String detail = origin.isEmpty() ? "Start page" : origin;
-                    TextView subtitle = sheetText((selected ? "Current  ·  " : "") + detail,13,selected ? RED : GRAY);
-                    subtitle.setMaxLines(2);
-                    words.addView(title,MATCH,WRAP);
-                    words.addView(subtitle,MATCH,WRAP);
-                    hit.addView(words,new LinearLayout.LayoutParams(0,WRAP,1));
-                    hit.setMinimumHeight(dp(50));
-                    hit.setOnClickListener(v -> { sheet.dismiss(); select(tab); });
-                    hit.setContentDescription("Switch to tab " + number + ", " + detail);
-                    hit.setSelected(selected);
-                    hit.setOnLongClickListener(v -> { sheet.dismiss(); tabTools(tab); return true; });
-                    line.addView(hit,new LinearLayout.LayoutParams(0,WRAP,1));
-                    ImageButton close = icon(R.drawable.close,"Close tab " + number,v -> {
-                        closeTab(tab);
-                        run();
-                    });
-                    close.setColorFilter(GRAY);
-                    line.addView(close,dp(48),dp(48));
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH,WRAP);
-                    lp.topMargin = dp(8);
-                    sheet.list.addView(line,lp);
-                }
-                if (sheet.list.getChildCount() == 0)
-                    sheet.list.addView(sheetText("No matching tabs",15,GRAY),MATCH,dp(60));
-            }
+    // Per-activity and therefore per-profile. No snapshot enters saved instance state.
+    private final android.util.LruCache<Tab,android.graphics.Bitmap> previews =
+        new android.util.LruCache<Tab,android.graphics.Bitmap>(3*1024*1024) {
+            protected int sizeOf(Tab tab,android.graphics.Bitmap b) { return b.getAllocationByteCount(); }
         };
-        filter.addTextChangedListener(new android.text.TextWatcher() {
-            public void onTextChanged(CharSequence s,int start,int before,int count) {}
-            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
-            public void afterTextChanged(android.text.Editable s) { refresh.run(); }
-        });
-        refresh.run();
-        sheet.present();
-        sheet.scroll.post(() -> {
-            View active = sheet.list.findViewWithTag(current);
-            if (active != null) sheet.scroll.scrollTo(0,Math.max(0,active.getTop()-dp(72)));
+    private Overview overview;
+    private boolean restricted() { return temporary || preferences.getBoolean("locked",false); }
+    private boolean masked(Tab t) {
+        return restricted() || (!t.url.isEmpty() && (!PreviewPolicy.ordinary(t.url) ||
+            t.sensitive || skipHistory.contains(LibraryData.site(t.url))));
+    }
+    private void invalidatePage(Tab t) {
+        ++t.generation;
+        t.committed=false;
+        t.sensitive=true;
+        t.audio=false;
+        t.favicon=null;
+        previews.remove(t);
+        if (overview!=null) overview.refresh();
+    }
+    private void purgePreviews() {
+        previews.evictAll();
+        for (Tab t:tabs) { ++t.generation; t.favicon=null; }
+        if (overview!=null) overview.refresh();
+    }
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        purgePreviews();
+    }
+    @Override public void onLowMemory() { super.onLowMemory(); purgePreviews(); }
+
+    private void inspectPage(Tab t) {
+        WebView web=t.web;
+        if (web==null || !PreviewPolicy.eligible(restricted(),t.committed,t.url,web.getUrl())
+            || skipHistory.contains(LibraryData.site(t.url))) return;
+        int generation=++t.generation;
+        // No bridge, page text or form values. Media reports playback only.
+        web.evaluateJavascript("(()=>{const a=[...document.querySelectorAll('audio,video')].some(m=>!m.paused&&!m.muted&&m.volume>0);"+
+            "const risk=document.querySelector('input,textarea,form,iframe,object,embed,[contenteditable],canvas')||"+
+            "/sign ?in|log ?in|password|payment|banking|checkout|account/i.test(document.title);"+
+            "return risk?0:(document.querySelector('video')?(a?3:2):(a?4:1))})()", result -> {
+            if (generation!=t.generation || web!=t.web || !t.url.equals(web.getUrl()) || restricted()) return;
+            t.audio="3".equals(result)||"4".equals(result);
+            t.sensitive=!("1".equals(result)||"4".equals(result)||"2".equals(result)||"3".equals(result));
+            previews.remove(t);
+            if (!masked(t) && ("1".equals(result)||"4".equals(result)) && current==t &&
+                web.isShown() && web.getWidth()>0 && web.getHeight()>0 && web.getProgress()==100) {
+                int w=256, h=Math.min(336,Math.max(1,web.getHeight()*w/web.getWidth()));
+                android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.RGB_565);
+                android.graphics.Canvas c=new android.graphics.Canvas(b);
+                float scale=(float)w/web.getWidth();
+                c.scale(scale,scale);
+                c.translate(-web.getScrollX(),-web.getScrollY());
+                web.draw(c);
+                int min=255,max=0;
+                for(int x=3;x<w;x+=7) for(int y=3;y<h;y+=7) {
+                    int value=Color.green(b.getPixel(x,y));
+                    min=Math.min(min,value); max=Math.max(max,value);
+                }
+                if (max-min>12) previews.put(t,b);
+            }
+            renderStrip();
+            if (overview!=null) overview.refresh();
         });
     }
+
+    private void listTabs() { openGrid(null); }
+    private void openGrid(Tab initial) {
+        if (overview!=null || clearing) return;
+        inspectPage(current);
+        overview=new Overview(initial);
+        overview.show();
+        overview.getWindow().setLayout(MATCH,MATCH);
+    }
+
+    private final class Overview extends android.app.Dialog {
+        final boolean dark=(getResources().getConfiguration().uiMode & 48)==32 || temporary;
+        final int bg=dark?0xff151619:0xfffafafa, fg=dark?0xfff6f6f8:0xff17181b;
+        final int soft=dark?0xff292b30:0xffeaeaec, muted=dark?0xffc4c6cc:0xff57595e;
+        final int accent=temporary?0xffd3bdff:dark?0xffffacbd:0xff9c213d;
+        final EditText filter=new EditText(MainActivity.this);
+        final ScrollView scroll=new ScrollView(MainActivity.this);
+        final LinearLayout grid=row(true), tools=row(false);
+        final Set<Tab> picked=new HashSet<>();
+        final TextView heading=label("",18);
+        final TextView undo=label("Undo close",15);
+        boolean selecting,recentMode;
+        Tab dragged;
+        Overview(Tab initial) {
+            super(MainActivity.this, android.R.style.Theme_Material_Light_NoActionBar);
+            if (initial!=null) { selecting=true; picked.add(initial); }
+            android.view.Window window=getWindow();
+            if (restricted() || android.os.Build.VERSION.SDK_INT<33) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            window.setStatusBarColor(bg); window.setNavigationBarColor(bg);
+            if (!dark) window.getDecorView().setSystemUiVisibility(0x2010);
+            window.setSoftInputMode(16|2);
+            LinearLayout body=row(true), head=row(false);
+            body.setBackgroundColor(bg);
+            body.setPadding(dp(12),dp(8),dp(12),dp(6));
+            ImageButton plus=icon(R.drawable.add,"New tab",v->{dismiss();addTab();});
+            plus.setBackground(surface(fg,16)); plus.setColorFilter(bg);
+            head.addView(plus,dp(48),dp(48));
+            heading.setTextColor(fg); heading.setLetterSpacing(-.02f);
+            head.addView(heading,new LinearLayout.LayoutParams(0,WRAP,1));
+            ImageButton done=icon(R.drawable.close,"Dismiss Tabs",v->dismiss());
+            done.setColorFilter(fg);head.addView(done,dp(48),dp(48));
+            body.addView(head,MATCH,WRAP);
+            filter.setSingleLine();filter.setTextSize(16);filter.setTextColor(fg);
+            filter.setHint("Search your tabs");filter.setContentDescription("Search tabs");
+            filter.setHintTextColor(muted);filter.setBackground(surface(soft,28));
+            filter.setCompoundDrawablesWithIntrinsicBounds(R.drawable.search,0,0,0);
+            filter.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(muted));
+            filter.setCompoundDrawablePadding(dp(10));filter.setPadding(dp(18),0,dp(12),0);
+            filter.setSaveEnabled(false);filter.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            filter.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|EditorInfo.IME_ACTION_DONE);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(MATCH,dp(48));
+            lp.setMargins(dp(4),dp(12),dp(4),dp(8));body.addView(filter,lp);
+            scroll.addView(grid,MATCH,WRAP);
+            body.addView(scroll,new LinearLayout.LayoutParams(MATCH,0,1));
+            undo.setBackground(surface(fg,20));undo.setTextColor(bg);undo.setVisibility(View.GONE);
+            body.addView(undo,MATCH,dp(48));body.addView(tools,MATCH,WRAP);
+            setContentView(body);
+            setOnDismissListener(d->{if(overview==this) overview=null;});
+            filter.addTextChangedListener(new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+                public void onTextChanged(CharSequence s,int a,int b,int c){}
+                public void afterTextChanged(android.text.Editable s){refresh();scroll.scrollTo(0,0);}
+            });
+            refresh();
+            scroll.post(()->{View active=grid.findViewWithTag(current);
+                if(active!=null) active.requestRectangleOnScreen(new android.graphics.Rect(0,0,active.getWidth(),active.getHeight()),true);});
+        }
+        void action(String name,Runnable run) {
+            TextView item=label(name,14);
+            item.setTextColor(accent);item.setMinHeight(dp(48));item.setOnClickListener(v->run.run());
+            tools.addView(item,new LinearLayout.LayoutParams(0,WRAP,1));
+        }
+        void closeOne(Tab t) {
+            int at=tabs.indexOf(t);
+            if(at<0)return;
+            String url=t.url, group=t.group; boolean pin=t.pinned, last=tabs.size()==1;
+            boolean allow=!masked(t);
+            closeTab(t);
+            if(isFinishing())return;
+            undo.setVisibility(allow?View.VISIBLE:View.GONE);
+            if(allow) undo.setOnClickListener(v->{
+                if(tabs.size()>=Session.LIMIT && !last)return;
+                Tab restored=new Tab();restored.url=url;restored.pinned=pin;restored.group=group;
+                if(last && current.url.isEmpty())tabs.remove(current);
+                tabs.add(Math.min(at,tabs.size()),restored);
+                if(!url.isEmpty())closed.removeFirstOccurrence(url);
+                dismiss();select(restored);
+            });
+            refresh();
+        }
+        void refresh() {
+            grid.removeAllViews();tools.removeAllViews();
+            picked.retainAll(tabs);
+            heading.setText(selecting?picked.size()+" selected":recentMode?"Recently closed":"Tabs  "+tabs.size());
+            String q=filter.getText().toString();
+            if(recentMode) {
+                action("Open tabs",()->{recentMode=false;refresh();});
+                for(String url:closed) {
+                    if(!PreviewPolicy.ordinary(url)||!Session.matches("",Navigation.origin(url),q))continue;
+                    TextView item=sheetText(Navigation.origin(url),16,fg);
+                    item.setPadding(dp(16),0,0,0);
+                    item.setOnClickListener(v->{if(tabs.size()<Session.LIMIT){closed.removeFirstOccurrence(url);
+                        closed.push(url);dismiss();reopen();}else tip("Close a tab first");});
+                    grid.addView(item,MATCH,dp(56));
+                }
+            } else {
+                if(selecting) {
+                    action("Cancel",()->{selecting=false;picked.clear();refresh();});
+                    action("Group",()->{if(picked.isEmpty())return;dismiss();
+                        askName("New tab group",name->{for(Tab t:picked)t.group=name;orderTabs();});});
+                    action("Close selected",()->{if(picked.isEmpty())return;
+                        new AlertDialog.Builder(MainActivity.this).setMessage("Close "+picked.size()+" selected tabs?")
+                            .setPositiveButton("Close",(d,i)->{dismiss();for(Tab t:new ArrayList<>(picked))closeTab(t);})
+                            .setNegativeButton("Cancel",null).show();});
+                } else {
+                    action("Close current",()->{dismiss();closeTab();});
+                    action("Select",()->{selecting=true;refresh();});
+                    if(!restricted())action("Recent",()->{recentMode=true;refresh();});
+                }
+                int columns=getResources().getConfiguration().fontScale>1.5f?1:2;
+                int shown=0;LinearLayout line=null;
+                for(Tab tab:tabs) {
+                    String title=masked(tab)?(temporary?"Private tab":"Hidden tab"):tab.caption();
+                    String origin=masked(tab)?"":Navigation.origin(tab.url);
+                    if(!Session.matches(title,origin,q))continue;
+                    if(shown++%columns==0){line=row(false);grid.addView(line,MATCH,WRAP);}
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,WRAP,1);
+                    lp.setMargins(dp(5),dp(6),dp(5),dp(8));
+                    line.addView(card(tab,title,origin),lp);
+                }
+                if(shown%columns!=0)line.addView(new View(MainActivity.this),new LinearLayout.LayoutParams(0,1,1));
+            }
+            if(grid.getChildCount()==0)grid.addView(sheetText(recentMode?"No recently closed tabs":"No matching tabs",16,muted),MATCH,dp(60));
+        }
+        View card(Tab tab,String title,String origin) {
+            boolean active=tab==current, chosen=picked.contains(tab), hidden=masked(tab);
+            int number=tabs.indexOf(tab)+1;
+            int ink=chosen?Color.WHITE:active?bg:fg;
+            LinearLayout card=row(true),head=row(false);
+            card.setTag(tab);card.setSelected(selecting?chosen:active);
+            GradientDrawable shell=surface(chosen?RED:active?fg:soft,23);
+            if(active)shell.setStroke(dp(2),accent);
+            card.setBackground(shell);card.setPadding(dp(4),dp(2),dp(4),dp(4));
+            ImageView fav=new ImageView(MainActivity.this);
+            if(!hidden && tab.favicon!=null)fav.setImageBitmap(tab.favicon);
+            else {fav.setImageResource(hidden?R.drawable.protect:R.drawable.tabs);fav.setColorFilter(ink);}
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(18),dp(18));
+            size.setMargins(dp(8),0,dp(6),0);head.addView(fav,size);
+            LinearLayout words=row(true);
+            TextView name=sheetText((chosen?"✓ ":"")+(!hidden&&tab.audio?"♫ ":"")+title,14,ink);
+            name.setSingleLine();name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            words.addView(name,MATCH,WRAP);
+            if(!origin.isEmpty()){
+                TextView host=sheetText(origin.substring(8),11,ink);
+                host.setSingleLine();host.setEllipsize(android.text.TextUtils.TruncateAt.START);
+                words.addView(host,MATCH,WRAP);
+            }
+            head.addView(words,new LinearLayout.LayoutParams(0,WRAP,1));
+            if(!selecting){
+                ImageButton x=icon(R.drawable.close,"Close tab "+number,v->closeOne(tab));
+                x.setColorFilter(ink);head.addView(x,dp(48),dp(48));
+            }
+            head.setMinimumHeight(dp(48));card.addView(head,MATCH,WRAP);
+            FrameLayout frame=new FrameLayout(MainActivity.this);
+            frame.setBackground(surface(bg,19));frame.setClipToOutline(true);
+            android.graphics.Bitmap b=hidden?null:previews.get(tab);
+            if(b!=null) {
+                ImageView image=new ImageView(MainActivity.this);image.setImageBitmap(b);
+                image.setScaleType(ImageView.ScaleType.FIT_START);frame.addView(image,MATCH,MATCH);
+            } else {
+                TextView fallback=label(hidden?"Preview hidden":tab.url.isEmpty()?"Reddy":
+                    tab.web==null?"Tap to load":tab.percent<100?"Loading…":"Preview unavailable",14);
+                fallback.setTextColor(muted);frame.addView(fallback,MATCH,MATCH);
+            }
+            card.addView(frame,MATCH,dp(185));
+            card.setContentDescription((selecting?"Select tab ":"Switch to tab ")+number+", "+
+                (hidden?title:origin.isEmpty()?"Start page":origin));
+            card.setFocusable(true);
+            card.setOnClickListener(v->{
+                if(!tabs.contains(tab))return;
+                if(selecting){if(!picked.add(tab))picked.remove(tab);refresh();}
+                else {dismiss();select(tab);}
+            });
+            card.setOnLongClickListener(v->{dismiss();tabTools(tab);return true;});
+            card.setOnTouchListener(new View.OnTouchListener(){
+                float x,y; boolean swipe;
+                public boolean onTouch(View v,android.view.MotionEvent e){
+                    float dx=e.getRawX()-x,dy=e.getRawY()-y;
+                    switch(e.getActionMasked()){
+                    case 0: x=e.getRawX();y=e.getRawY();swipe=false;break;
+                    case 2:
+                        if(!swipe && Math.abs(dx)>dp(14) && Math.abs(dx)>Math.abs(dy)){
+                            swipe=true;v.cancelLongPress();v.getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                        if(swipe)v.setTranslationX(dx);
+                        break;
+                    case 1:case 3:
+                        v.setTranslationX(0);
+                        if(swipe){v.setPressed(false);
+                            if(e.getActionMasked()==1 && Math.abs(dx)>v.getWidth()*.42f)closeOne(tab);
+                            return true;}
+                    }
+                    return swipe;
+                }
+            });
+            fav.setContentDescription("Move tab "+number);
+            fav.setOnLongClickListener(v->{
+                dragged=tab;
+                return card.startDragAndDrop(android.content.ClipData.newPlainText("Tab",""),
+                    new View.DragShadowBuilder(fav),tab,View.DRAG_FLAG_OPAQUE);
+            });
+            card.setOnDragListener((v,e)->{
+                if(dragged==null || e.getLocalState()!=dragged)return false;
+                switch(e.getAction()){
+                    case android.view.DragEvent.ACTION_DRAG_ENTERED:v.setAlpha(.65f);break;
+                    case android.view.DragEvent.ACTION_DRAG_EXITED:
+                    case android.view.DragEvent.ACTION_DRAG_ENDED:v.setAlpha(1);break;
+                    case android.view.DragEvent.ACTION_DROP:
+                        if(PreviewPolicy.move(tabs,dragged,tab)){remember();renderControls();refresh();}
+                        break;
+                }
+                return true;
+            });
+            return card;
+        }
+    }
+
     private void goBack() {
         if (input.hasFocus()) { content.requestFocus(); displayOrigin(); return; }
         if (current.web != null && current.web.canGoBack()) current.web.goBack();
@@ -1278,6 +1505,12 @@ public class MainActivity extends Activity {
         poll.run();
     }
 
+    private void moveBy(Tab t,int delta) {
+        int index=tabs.indexOf(t)+delta;
+        if(index>=0 && index<tabs.size() && PreviewPolicy.move(tabs,t,tabs.get(index))) {
+            remember();renderControls();listTabs();
+        }
+    }
     private void orderTabs() {
         tabs.sort((a,b) -> Session.compareTabs(a.pinned,a.group,b.pinned,b.group));
         remember();
@@ -1287,6 +1520,9 @@ public class MainActivity extends Activity {
     private void tabTools(Tab target) {
         if (!tabs.contains(target)) return;
         Sheet sheet = new Sheet("Organize tab");
+        sheet.item("Select multiple tabs",R.drawable.check,true,()->openGrid(target));
+        sheet.item("Move earlier",R.drawable.back,tabs.indexOf(target)>0,()->moveBy(target,-1));
+        sheet.item("Move later",R.drawable.forward,tabs.indexOf(target)+1<tabs.size(),()->moveBy(target,1));
         sheet.item(target.pinned ? "Unpin tab" : "Pin tab",R.drawable.pin,true,() -> {
             target.pinned=!target.pinned;
             orderTabs();
@@ -1384,7 +1620,8 @@ public class MainActivity extends Activity {
                 "Require your device screen lock to reopen. Leaving this profile closes its window. Unsaved tabs and forms can be lost. Anyone who can unlock this device can open the profile.")
             .setNegativeButton("Cancel",null).setPositiveButton(locked ? "Remove" : "Enable",(d,i) -> {
                 preferences.edit().putBoolean("locked",!locked).apply();
-                if (locked) getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                purgePreviews();closed.clear();renderStrip();
+                if (locked && android.os.Build.VERSION.SDK_INT>=33) getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
                 else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
                 tip(locked ? "Profile lock off" : "Profile lock on");
             }).show();
@@ -1687,7 +1924,7 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 1")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 2")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
@@ -1701,6 +1938,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onStop() {
         super.onStop();
+        purgePreviews();
         if (root==null || isChangingConfigurations()) return;
         if (temporary && closeOnBackground) finishAndRemoveTask();
         else if (!temporary && preferences.getBoolean("locked",false)) {
@@ -1713,6 +1951,7 @@ public class MainActivity extends Activity {
             CookieManager.getInstance().removeAllCookies(null);
             WebStorage.getInstance().deleteAllData();
         }
+        if(overview!=null){overview.dismiss();overview=null;}
         for (Tab tab:tabs) discard(tab);
         super.onDestroy();
     }

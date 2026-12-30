@@ -49,3 +49,9 @@ Local storage key `reddy.preview.1` contains user-chosen appearance, engine and 
 | DNS and browser safety services | Resolution or security operation | Document provider and precise disclosures. Keep established protections intact |
 
 No account, developer analytics, public issue upload, background screenshot capture, forced cloud sync or ongoing clipboard monitoring. For private windows exclude persistent history, session restore, site storage and thumbnails. Explain retained downloads and bookmarks. Test closure and crash paths before making privacy claims.
+
+### Tab overview in 0.6.0-alpha.2
+
+The Android grid may draw the last eligible normal viewport into a small bitmap. The cache belongs to one activity, has a 3 MiB limit and is cleared on navigation, tab disposal, profile lock, stop and memory pressure. No bitmap is written into session data, history or backups. The grid conceals private and credential-gated tabs, skipped sites and suspected sensitive pages. A local page check reads form and media presence without transmitting content. Dynamic site changes and custom login interfaces may escape detection. Use Private or a locked profile when content must stay out of previews. Recent Android versions disable system task screenshots, and older versions use secure windows.
+
+Desktop tab panels use a conservative origin or a neutral label. They do not capture page pixels. The browser engine's own tabs and OS previews need separate device review. The automated recordings use a disposable test APK and generated pages only.

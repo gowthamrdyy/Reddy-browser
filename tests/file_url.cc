@@ -1,3 +1,4 @@
+#include "../browser/desktop/tab_order.h"
 #include "../browser/desktop/tab_actions.h"
 #include "../browser/desktop/file_url.h"
 #include "../browser/desktop/profile.h"
@@ -6,6 +7,19 @@
 #include <cassert>
 #include <iostream>
 int main() {
+  reddy::TabOrder order;
+  for (int i=1; i<=12; ++i) order.Add(i);
+  int previous=-1;
+  for (int i=0;i<20;++i) {
+    const int current=(5*i)%12+1;
+    order.Visit(current);
+    order.Visit(current);
+    assert(order.Previous(current)==previous);
+    previous=current;
+  }
+  order.Remove(previous);
+  order.Visit(previous);
+  assert(order.open.size()==11 && order.recent.size()==11);
   using reddy::StartURL;
   assert(reddy::ShortcutIndex('A',true,false) == 0);
   assert(reddy::ShortcutIndex(0xDB,true,false) == 1);

@@ -61,6 +61,11 @@ def build(directory, package):
         if text.count(old)!=1:
             raise RuntimeError("Review private probe against the changed browser")
         text = text.replace(old,new)
+    import tab_probe
+    text = text.replace('if (temporary) navigate("https://session.invalid/");',
+        'if (temporary) navigate("https://session.invalid/");' + tab_probe.START)
+    text = text.replace('return new WebResourceResponse("text/html"', tab_probe.PAGE +
+                        'return new WebResourceResponse("text/html"')
     activity.write_text(text)
     subprocess.run(["bash","build.sh"],cwd=directory,check=True)
     return directory/"build/Reddy-Android-test.apk"
@@ -96,6 +101,11 @@ def run(smoke):
         launch()
         smoke.adb("shell","am","force-stop",package)
         launch()
+        smoke.tap("Show tabs, 1 open")
+        smoke.find("Private tab")
+        smoke.tap("Dismiss Tabs")
+        import tab_probe
+        tab_probe.run(smoke, package)
         print("Private cookies, DOM storage, blocking, exit and process-death isolation passed.")
     finally:
         smoke.PACKAGE = APP

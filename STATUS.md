@@ -1,3 +1,9 @@
+# Status · 0.6.0-alpha.2
+
+Local APK, synthetic probe APK, JVM policy and session checks, Python fixtures, C++ tab order tests and preview checks passed. The Android switcher uses a bounded in-process viewport cache. Site classification is conservative but cannot guarantee detection of every dynamic sensitive page. Device review remains open.
+
+CEF Views adds an independent grid and resizable vertical window alongside Chrome-style tabs. Desktop previews are origin-only or masked. Verify the packaged hosts, focus and activation on both systems. Pixel previews and split drop handling remain open. Review Android emulator recordings and manual gesture, rotation, lock and accessibility results before sign-off.
+
 # Status · 0.6.0-alpha.1
 
 Local developer checks passed for WebView APK building, alignment and signing, the separate test-only APK build, JVM logic including directory cleanup, 24 Node tests, 11 Python tests and 57 C++ assertions. The previous 0.5.0-alpha.4 emulator, project checks and desktop builds passed on a92e2ab.

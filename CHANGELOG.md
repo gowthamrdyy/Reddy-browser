@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.0-alpha.2 · Development
+
+- Replace the Android tab list with a searchable grid, gesture controls, selection and memory-only previews.
+- Add a CEF Views tab picker, keyboard navigation and recent-tab tracking.
+- Add a test-only 12-page emulator exercise and light and dark screen recording workflow.
+
 ## 0.6.0-alpha.1 · Development
 
 - Share bundled host rules across WebView and CEF. Count blocked subrequests and support session exceptions.

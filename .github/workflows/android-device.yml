@@ -7,6 +7,8 @@ on:
     paths:
       - 'android/**'
       - 'scripts/android_smoke.py'
+      - 'scripts/tab_probe.py'
+      - 'scripts/private_probe.py'
       - '.github/workflows/android-device.yml'
 permissions:
   contents: read
@@ -67,4 +69,11 @@ jobs:
           name: package-android
           path: android/build/Reddy-Android-test.apk
           if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tab-switch-review
+          path: build/tab-review/*.mp4
+          if-no-files-found: ignore
           retention-days: 3

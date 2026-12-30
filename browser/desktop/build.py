@@ -136,6 +136,8 @@ add_custom_command(TARGET Reddy POST_BUILD
     shutil.copyfile(HERE / 'protection.h', sample / 'protection.h')
     (sample / 'protection.inc').write_text(protection_rules(), encoding='ascii')
     shutil.copyfile(HERE / 'tab_actions.h', sample / 'tab_actions.h')
+    for header in ('tab_order.h', 'tab_panel.h'):
+        shutil.copyfile(HERE / header, sample / header)
     ext = '*.mm' if mac else '*_win.cc'
     entries = [p for p in sample.glob(ext) if 'CefSettings settings;' in p.read_text(encoding='utf-8')]
     if len(entries) != 1:

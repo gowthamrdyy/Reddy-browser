@@ -11,6 +11,7 @@
 #include "include/cef_resource_request_handler.h"
 #include "tests/cefsimple/protection.h"
 #include <cstdlib>
+#include "tests/cefsimple/tab_panel.h"
 #include "tests/cefsimple/profile.h"
 #include "include/cef_path_util.h"
 #include "include/wrapper/cef_helpers.h"
@@ -85,10 +86,24 @@ class FilterHandler final : public CefRequestHandler {
   IMPLEMENT_REFCOUNTING(FilterHandler);
 };
 
-class TabControls final : public CefContextMenuHandler, public CefKeyboardHandler {
+constexpr int kGrid = kTabMenu + 80;
+constexpr int kRail = kGrid + 1;
+constexpr int kRecent = kGrid + 2;
+class TabControls final : public CefContextMenuHandler, public CefKeyboardHandler, public CefFocusHandler {
  public:
   explicit TabControls(CefRefPtr<FilterHandler> filter) : filter_(filter) {}
 
+  std::shared_ptr<reddy::TabState> state = std::make_shared<reddy::TabState>();
+  void OnGotFocus(CefRefPtr<CefBrowser> browser) override {
+    state->order.Visit(browser->GetIdentifier());
+  }
+  bool Show(CefRefPtr<CefBrowser> browser, int item) {
+    int current = browser->GetIdentifier();
+    state->ClosePanel();
+    if (item == kRecent) return state->Activate(state->order.Previous(current));
+    CefWindow::CreateTopLevelWindow(new reddy::TabPanel(state,item==kRail,current));
+    return true;
+  }
   void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                            CefRefPtr<CefContextMenuParams> params,
                            CefRefPtr<CefMenuModel> model) override {
@@ -122,6 +137,15 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
     }
     auto tabs = model->AddSubMenu(kTabMenu, "Tabs");
     if (tabs) {
+      tabs->AddItem(kGrid,"All tabs");
+      tabs->SetAccelerator(kGrid,'G',false,false,true);
+      tabs->AddItem(kRail,"Vertical tab panel");
+      tabs->SetAccelerator(kRail,'V',false,false,true);
+      if (state->order.Previous(browser->GetIdentifier()) >= 0) {
+        tabs->AddItem(kRecent,"Last active tab");
+        tabs->SetAccelerator(kRecent,'Q',false,false,true);
+      }
+      tabs->AddSeparator();
       tabs->AddItem(kAudio, host->IsAudioMuted() ? "Unmute tab" : "Mute tab");
       tabs->AddSeparator();
     }
@@ -147,6 +171,7 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
   bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                             CefRefPtr<CefContextMenuParams> params, int id,
                             cef_event_flags_t) override {
+    if (id >= kGrid && id <= kRecent) return Show(browser,id);
     if (id == kToggle) {
       const auto main = browser->GetMainFrame();
       const auto domain = WebHost(params->GetPageUrl());
@@ -177,6 +202,12 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       return false;
     constexpr unsigned int modifiers = EVENTFLAG_ALT_DOWN | EVENTFLAG_CONTROL_DOWN |
         EVENTFLAG_SHIFT_DOWN | EVENTFLAG_COMMAND_DOWN | EVENTFLAG_ALTGR_DOWN;
+    if (event.type == KEYEVENT_RAWKEYDOWN && !event.focus_on_editable_field &&
+        (event.modifiers & modifiers) == EVENTFLAG_ALT_DOWN) {
+      if (event.windows_key_code == 'G') return Show(browser,kGrid);
+      if (event.windows_key_code == 'V') return Show(browser,kRail);
+      if (event.windows_key_code == 'Q') return Show(browser,kRecent);
+    }
     const int index = reddy::ShortcutIndex(event.windows_key_code,
         (event.modifiers & modifiers) == EVENTFLAG_ALT_DOWN,
         event.focus_on_editable_field != 0);
@@ -206,6 +237,20 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
 class ReddyClient final : public SimpleHandler {
  public:
   ReddyClient() : SimpleHandler(false), filter_(new FilterHandler()), controls_(new TabControls(filter_)) {}
+  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+    SimpleHandler::OnAfterCreated(browser);
+    controls_->state->ClosePanel();
+    controls_->state->order.Add(browser->GetIdentifier());
+  }
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
+    controls_->state->ClosePanel();
+    controls_->state->order.Remove(browser->GetIdentifier());
+    SimpleHandler::OnBeforeClose(browser);
+  }
+  void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, const CefString&) override {
+    if (frame->IsMain()) controls_->state->ClosePanel();
+  }
+  CefRefPtr<CefFocusHandler> GetFocusHandler() override { return controls_; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return filter_; }
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override {
     return controls_;
