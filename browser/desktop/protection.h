@@ -41,15 +41,37 @@ class Protection {
     if (!exceptions_.erase(host)) exceptions_.insert(host);
   }
 
-  bool Block(const std::string& top, const std::string& target, bool main_frame) {
-    if (main_frame || target.empty() || target == top) return false;
-    const auto category = Match(target);
+  static bool Youtube(const std::string& host) {
+    for(const std::string base : {"youtube.com","youtube-nocookie.com"}) {
+      if (host==base || (host.size()>base.size() &&
+          host.compare(host.size()-base.size()-1,base.size()+1,"."+base)==0)) return true;
+    }
+    return false;
+  }
+  bool Block(const std::string& top, const std::string& target, bool main_frame,
+             const std::string& path = {}) {
+    if (main_frame || target.empty()) return false;
+    auto category = target==top ? Category::allow : Match(target);
+    auto under=[&](const std::string& prefix) {
+      return path==prefix || path.rfind(prefix+"/",0)==0;
+    };
+    if (Youtube(top) && Youtube(target)) {
+      if (under("/pagead") || under("/api/stats/ads") || under("/get_midroll_info") ||
+          under("/youtubei/v1/player/ad_break")) category=Category::ad;
+      if (strict && (under("/api/stats/qoe") || under("/youtubei/v1/log_event")))
+        category=Category::tracker;
+    }
+    if (strict && target!=top && ((target=="www.facebook.com" && under("/tr")) ||
+        (target=="www.googletagmanager.com" && under("/gtag/js")) ||
+        (target=="connect.facebook.net" && path.size()>=12 &&
+         path.compare(path.size()-12,12,"/fbevents.js")==0))) category=Category::tracker;
     if (category == Category::allow || Paused(top)) return false;
     if (category == Category::ad) ++ads;
     else ++trackers;
     return true;
   }
 
+  std::atomic<bool> strict{false};
   std::atomic<unsigned long long> ads{0};
   std::atomic<unsigned long long> trackers{0};
 

@@ -1,3 +1,9 @@
+## Reddy Browser 0.6.0 · Alpha 4
+
+Android now opens the menu above the bottom toolbar. Use Settings → Background playback for supported videos in regular unlocked profiles. Start a video and press Home, or tap Picture in picture in the menu. A floating page can include surrounding content. Playback while locked depends on the device and site.
+
+Use Protection to change filtering and reload the page. Standard includes ad rules and cosmetic filtering. Strict adds tracker paths. Android also has custom controls and a clean sharing preview. Video ads may remain.
+
 ## Reddy Browser 0.6.0 · Alpha 3
 
 Android users can open Settings → Performance to opt into Memory Saver, choose an idle interval, exempt the current site, pause background checks and view Task manager. Tap a sleeping tab to reload. Pin important work. A reload needs connectivity and can change the reading position.

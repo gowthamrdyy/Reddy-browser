@@ -104,5 +104,16 @@ int main() {
   filter.Toggle(top);
   assert(filter.Block(top,ad,false));
   assert(filter.ads.load()==3 && filter.trackers.load()==2);
+  const std::string yt="m.youtube.com";
+  assert(filter.Block(yt,yt,false,"/api/stats/ads"));
+  assert(!filter.Block(yt,yt,true,"/api/stats/ads"));
+  assert(!filter.Block(yt,yt,false,"/youtubei/v1/player"));
+  assert(!filter.Block(yt,"r1.googlevideo.com",false,"/videoplayback"));
+  assert(!filter.Block(yt,"notyoutube.com",false,"/pagead/a"));
+  assert(!filter.Block(yt,yt,false,"/api/stats/qoe"));
+  filter.strict=true;
+  assert(filter.Block(yt,yt,false,"/api/stats/qoe"));
+  filter.Toggle(yt);
+  assert(!filter.Block(yt,yt,false,"/pagead/a"));
   std::cout << "12 protection checks, 24 desktop action, 5 start URL and 16 profile checks passed\n";
 }

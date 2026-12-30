@@ -98,3 +98,13 @@ tracker mc.yandex.ru
 tracker mc.yandex.com
 tracker cdn.heapanalytics.com
 tracker analytics.reddit.com
+ad adservice.google.co.in
+ad ads.amazon.com
+ad adsystem.com
+ad adsafeprotected.com
+ad adserver.yahoo.com
+ad adserver.snapads.com
+ad adserver.unityads.unity3d.com
+tracker analytics.snapchat.com
+tracker events.reddit.com
+tracker tracking.epicgames.com

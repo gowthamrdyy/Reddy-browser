@@ -1,3 +1,7 @@
+# Status · 0.6.0-alpha.4
+
+Local APK and synthetic probe builds, JVM, C++, Python and Node checks passed. Review Android menu placement at large font sizes, live playback on Home and screen lock, YouTube ad formats and desktop CEF builds before sign-off. No remote filter updates.
+
 # Status · 0.6.0-alpha.3
 
 Local test APK, both comparison fixture APKs, JVM, C++, Python and preview checks passed. The previous Android run returned to the launcher after loading example.org. Preview capture changed and crash logging was expanded. The cause and fix remain unverified. Review the new CI runs independently. See [measurements and platform limitations](docs/PERFORMANCE.md).

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.0-alpha.4 · Development
+
+- Refresh the Android start page, lower menu, settings and typography. Bundle Inter on Android and the desktop start page.
+- Add Android video fullscreen handling, optional picture in picture and background playback for supported sites.
+- Share ad placement CSS and expand local rules on Android and desktop. Add strict tracking protection and Android clean sharing.
+
 ## 0.6.0-alpha.3 · Development
 
 - Defer the Android start surface until needed. Add opt-in static article sleeping, site exceptions, wake, Energy Saver and measured app diagnostics.

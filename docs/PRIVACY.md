@@ -11,9 +11,11 @@ Use disposable data until the desktop and physical device checks are complete. P
 
 ## Request filtering
 
-Reddy's own starter list in `android/res/raw/protection.txt` contains 100 ad and analytics host rules. Desktop packaging derives its rules from the same source. The list ships with the app. There are no online lookups or page content uploads. The shield on Android and the Protection context menu on desktop show totals from the current activity or browser client. Counts represent intercepted requests, not unique trackers or bytes saved.
+Reddy's own starter list in `android/res/raw/protection.txt` contains 110 ad and analytics host rules. Desktop packaging derives its rules from the same source. The list ships with the app. There are no online lookups or page content uploads. The shield on Android and the Protection context menu on desktop show totals from the current activity or browser client. Counts represent intercepted requests, not unique trackers or bytes saved.
 
-Rules match host names and subdomains at DNS label boundaries. Top-level navigations and requests to the same host are excluded. A pause applies to the exact page host for the session, across tabs. Reload manually after changing a rule. First-party ads, some redirects, service-worker requests and embedded video ads can escape filtering. Reddy does not remove page elements or claim malware protection.
+Rules match host names and subdomains at DNS label boundaries. Main navigations are excluded. Selected same-host YouTube ad paths are filtered. Strict adds analytics paths. A pause applies to the exact page host within the activity or client. Reload after changes. Both engines insert local CSS to hide known ad slots. Counts exclude cosmetic changes. Some redirects, service-worker requests and embedded video ads can escape filtering. No remote filter updates are enabled.
+
+Android checks the selected page for playing media locally when background playback is enabled. Leaving a regular unlocked profile during video may show the page in a floating window, including surrounding content. Turn off Background playback in Settings to disable automatic picture in picture. Site and OS restrictions can still stop playback. Clean sharing offers removal of common tracking parameters with a choice to keep the original URL. Check the destination before sharing.
 
 ## Cloudflare WARP
 

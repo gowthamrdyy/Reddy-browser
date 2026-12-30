@@ -43,6 +43,7 @@ std::string CookieHost(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuPa
 constexpr int kProtection = kTabMenu + 66;
 constexpr int kStats = kTabMenu + 67;
 constexpr int kToggle = kTabMenu + 68;
+constexpr int kStrict = kTabMenu + 69;
 constexpr int kPage = kTabMenu + 62;
 static_assert(kTabMenu + reddy::command_count < kLibrary);
 
@@ -52,6 +53,15 @@ std::string WebHost(const CefString& url) {
   const auto scheme = CefString(&parts.scheme).ToString();
   if (scheme != "http" && scheme != "https") return {};
   return reddy::CanonicalHost(CefString(&parts.host).ToString());
+}
+
+void ApplyStyle(CefRefPtr<CefFrame> frame, bool paused) {
+  if (!frame || !frame->IsMain() || WebHost(frame->GetURL()).empty()) return;
+  static constexpr char add[] =
+#include "tests/cefsimple/site_style.inc"
+  ;
+  frame->ExecuteJavaScript(paused ? "document.querySelector('style#reddy-local-filter')?.remove()" : add,
+                           frame->GetURL(), 0);
 }
 
 class CancelLoad final : public CefResourceRequestHandler {
@@ -76,7 +86,10 @@ class FilterHandler final : public CefRequestHandler {
     if (download || !browser || request->GetResourceType() == RT_MAIN_FRAME) return nullptr;
     const auto top = browser->GetMainFrame();
     if (!top) return nullptr;
-    if (!protection.Block(WebHost(top->GetURL()), WebHost(request->GetURL()), false))
+    CefURLParts parts;
+    if (!CefParseURL(request->GetURL(),parts)) return nullptr;
+    if (!protection.Block(WebHost(top->GetURL()), WebHost(request->GetURL()), false,
+                          CefString(&parts.path).ToString()))
       return nullptr;
     return new CancelLoad();
   }
@@ -125,6 +138,8 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       panel->AddItem(kStats, "Session blocked: " + std::to_string(guard.ads.load()) +
           " ads, " + std::to_string(guard.trackers.load()) + " trackers");
       panel->SetEnabled(kStats, false);
+      panel->AddCheckItem(kStrict,"Strict tracker blocking");
+      panel->SetChecked(kStrict,guard.strict.load());
       const auto domain = WebHost(params->GetPageUrl());
       if (!domain.empty()) {
         const std::string verb = guard.Paused(domain) ? "Resume for " : "Pause for ";
@@ -180,10 +195,17 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       state->ResetPreview();
       return true;
     }
+    if (id==kStrict) {
+      filter_->protection.strict = !filter_->protection.strict.load();
+      return true;
+    }
     if (id == kToggle) {
       const auto main = browser->GetMainFrame();
       const auto domain = WebHost(params->GetPageUrl());
-      if (main && domain == WebHost(main->GetURL())) filter_->protection.Toggle(domain);
+      if (main && domain == WebHost(main->GetURL())) {
+        filter_->protection.Toggle(domain);
+        ApplyStyle(main, filter_->protection.Paused(domain));
+      }
       return true;
     }
     if (id == kClearHost) {
@@ -245,6 +267,10 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
 class ReddyClient final : public SimpleHandler {
  public:
   ReddyClient() : SimpleHandler(false), filter_(new FilterHandler()), controls_(new TabControls(filter_)) {}
+  void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int) override {
+    if (frame && frame->IsMain())
+      ApplyStyle(frame, filter_->protection.Paused(WebHost(frame->GetURL())));
+  }
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     SimpleHandler::OnAfterCreated(browser);
     controls_->state->ClosePanel();

@@ -43,6 +43,11 @@ public final class Protection {
         } catch (IllegalArgumentException e) { return ""; }
     }
 
+    public static final int ADS=1, TRACKERS=2, COSMETIC=4, STRICT=8;
+    public static final int STANDARD=ADS|TRACKERS|COSMETIC, ALL=STANDARD|STRICT;
+    public volatile int options=STANDARD;
+    public boolean enabled(int flag) { return (options & flag)!=0; }
+
     public int size() { return rules.size(); }
     public boolean paused(String site) { return paused.contains(site); }
     public void setPaused(String site,boolean value) {
@@ -66,8 +71,10 @@ public final class Protection {
     public boolean block(String top,String url,boolean mainFrame) {
         if (mainFrame || paused(top)) return false;
         String target = host(url);
-        if (target.isEmpty() || target.equals(top)) return false;
-        Kind result = match(target);
+        if (target.isEmpty()) return false;
+        Kind result = SiteFilters.classify(top,target,url,enabled(STRICT));
+        if (result==null && !target.equals(top)) result=match(target);
+        if (result==Kind.AD && !enabled(ADS) || result==Kind.TRACKER && !enabled(TRACKERS)) return false;
         if (result==null) return false;
         (result==Kind.AD ? ads : trackers).incrementAndGet();
         return true;

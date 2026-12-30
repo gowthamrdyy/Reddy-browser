@@ -56,6 +56,7 @@ shutil.copyfile(sdk, out / "CEF-LICENSE.txt")
 for doc in ("LICENSE", "THIRD_PARTY_NOTICES.md", "SECURITY.md", "RELEASE.md"):
     shutil.copyfile(doc, out / doc)
 shutil.copyfile("docs/PRIVACY.md", out / "PRIVACY.md")
+shutil.copyfile("docs/Inter-LICENSE.txt", out / "Inter-LICENSE.txt")
 name = "Reddy-" + target + ".zip"
 if mac:
     subprocess.run(["ditto", "-c", "-k", "--keepParent", str(out), name], check=True)

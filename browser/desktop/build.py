@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+import json
 from pathlib import Path
 import platform
 import re
@@ -49,6 +50,8 @@ def landing():
     ]:
         encoded = base64.b64encode((ROOT / file).read_bytes()).decode('ascii')
         html = html.replace('@' + key + '@', 'data:image/' + mime + ';base64,' + encoded)
+    font = base64.b64encode((ROOT / 'docs/inter.woff2').read_bytes()).decode('ascii')
+    html = html.replace('@inter@', 'data:font/woff2;base64,' + font)
     controller = (HERE / "start.js").read_text(encoding="utf-8")
     digest = base64.b64encode(hashlib.sha256(controller.encode("utf-8")).digest()).decode("ascii")
     return html.replace("@digest@", digest).replace("@controller@", controller)
@@ -134,6 +137,11 @@ add_custom_command(TARGET Reddy POST_BUILD
     shutil.copyfile(HERE / 'file_url.h', sample / 'file_url.h')
     shutil.copyfile(HERE / 'profile.h', sample / 'profile.h')
     shutil.copyfile(HERE / 'protection.h', sample / 'protection.h')
+    css = (ROOT / "android/res/raw/site_style.css").read_text()
+    script = ("(()=>{if(!document.head||document.getElementById('reddy-local-filter'))return;"
+              "const s=document.createElement('style');s.id='reddy-local-filter';s.textContent="
+              + json.dumps(css) + ";document.head.append(s)})()")
+    (sample / "site_style.inc").write_text(json.dumps(script), encoding="ascii")
     (sample / 'protection.inc').write_text(protection_rules(), encoding='ascii')
     shutil.copyfile(HERE / 'tab_actions.h', sample / 'tab_actions.h')
     for header in ('tab_order.h', 'tab_panel.h'):

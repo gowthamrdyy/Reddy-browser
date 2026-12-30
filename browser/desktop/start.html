@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-@digest@'; base-uri 'none'; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'sha256-@digest@'; base-uri 'none'; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
 <title>Reddy · Start</title>
 <style>
+@font-face{font-family:Inter;src:url('@inter@') format('woff2');font-weight:100 900;font-display:swap}
 *{box-sizing:border-box}
 :root{--day:url('@wallpaper@');--night:url('@evening@');--wall:var(--day);--line:#ffffff38;--accent:#ffc79e;color-scheme:dark}
 [data-wall=Twilight]{--wall:var(--night)}
 [data-wall=Solid]{--wall:linear-gradient(145deg,#55637f,#222944 65%,#4f364b)}
-body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:#455674;color:white;font:16px/1.45 system-ui}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:#455674;color:white;font:16px/1.45 Inter,system-ui,sans-serif}
 body:before{content:"";position:fixed;inset:-12px;z-index:-1;filter:brightness(var(--light,1)) blur(var(--blur,0px));background:linear-gradient(#14224459,#12173025 22%,#16193477 75%,#12172cc9),var(--wall) center/cover}
 header,footer,form,.brand,.tools,label,.choices{display:flex;align-items:center;gap:10px}
 header,footer{justify-content:space-between;padding:clamp(16px,3vw,42px)}

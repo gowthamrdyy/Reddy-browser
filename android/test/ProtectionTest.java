@@ -1,5 +1,6 @@
 import org.reddybrowser.mobile.PrivateStore;
 import org.reddybrowser.mobile.Protection;
+import org.reddybrowser.mobile.SiteFilters;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -30,6 +31,23 @@ public class ProtectionTest {
             new Protection(new ByteArrayInputStream("ad .".getBytes()));
             throw new AssertionError("Invalid rule accepted");
         } catch (IllegalArgumentException expected) {}
+        String yt="m.youtube.com", base="https://m.youtube.com/";
+        assert p.block(yt,base+"api/stats/ads?x=1",false);
+        assert !p.block(yt,base+"api/stats/ads",true);
+        assert !p.block(yt,base+"youtubei/v1/player",false);
+        assert !p.block(yt,"https://r1.googlevideo.com/videoplayback",false);
+        assert !p.block(yt,"https://notyoutube.com/pagead/a",false);
+        assert !p.block(yt,base+"api/stats/qoe",false);
+        p.options=Protection.ALL;
+        assert p.block(yt,base+"api/stats/qoe",false);
+        p.setPaused(yt,true);
+        assert !p.block(yt,base+"pagead/a",false);
+        p.setPaused(yt,false);
+        p.options=Protection.TRACKERS;
+        assert !p.block(yt,base+"pagead/a",false);
+        String link=base+"watch?v=x%2Fy&utm_source=a&t=5";
+        assert SiteFilters.clean(link).equals(base+"watch?v=x%2Fy&t=5");
+        assert SiteFilters.clean(link+"&signature=1").equals(link+"&signature=1");
         Path sandbox=Files.createTempDirectory("reddy-private-test");
         try {
             File files=Files.createDirectory(sandbox.resolve("files")).toFile();
