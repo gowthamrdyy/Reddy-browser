@@ -4,13 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'themes/**'
-      - 'android/**'
-      - 'scripts/android_smoke.py'
-      - 'scripts/tab_probe.py'
-      - 'scripts/private_probe.py'
-      - '.github/workflows/android-device.yml'
+  # Exercise the emulator on every main push.
 permissions:
   contents: read
 jobs:

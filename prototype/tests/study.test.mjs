@@ -26,15 +26,21 @@ function desk(hash="", store=new Map()) {
     assert.ok(markup.includes('id="'+id+'"'),id);
     return nodes[id] ??= node();
   }
+  const timers = new Map();
+  let visibility, timerId = 0;
+  const document = {
+    hidden:false,getElementById:el,createElement:node,querySelectorAll:()=>[],
+    addEventListener(name,fn){if(name==="visibilitychange")visibility=fn;}
+  };
   vm.runInNewContext(source,{
-    location:{hash},URL,document:{getElementById:el,createElement:node,querySelectorAll:()=>[]},
-    window:{addEventListener(){}},setInterval(){},confirm:()=>true,
+    location:{hash},URL,document,
+    window:{addEventListener(){}},setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);},confirm:()=>true,
     localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},
     navigator:{mediaDevices:{getDisplayMedia:async opts=>{
       assert.equal(opts.audio,false); throw Error("denied");
     }}}, createImageBitmap:async ()=>({width:4,height:4,close(){}})
   });
-  return {nodes,el,pixels,store};
+  return {nodes,el,pixels,store,timers,hide(hidden){document.hidden=hidden;visibility();}};
 }
 
 test("Study restores a pinned note and exact source URLs, dismisses preview and detects conflicting edits",()=>{
@@ -79,4 +85,17 @@ test("Study cancels capture and blackens all touched pixels at scaled coordinate
   el("deskClose").onclick();
   assert.equal(canvas.width,1);
   assert.equal(store.size,0);
+});
+
+test("Study timer pauses work while hidden and resumes without duplicating callbacks",()=>{
+  const {el,timers,hide}=desk();
+  assert.equal(timers.size,0);
+  el("focusClock").onclick();
+  assert.equal(timers.size,1);
+  hide(true);
+  assert.equal(timers.size,0);
+  hide(false);hide(false);
+  assert.equal(timers.size,1);
+  el("focusClock").onclick();
+  assert.equal(timers.size,0);
 });

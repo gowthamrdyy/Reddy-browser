@@ -2,20 +2,7 @@ name: Desktop CEF build
 on:
   push:
     branches: [main]
-    paths:
-      - 'themes/**'
-      - 'browser/desktop/**'
-      - 'docs/bengal.webp'
-      - 'docs/inter.woff2'
-      - 'tests/mac_window.mm'
-      - 'design/branding/**'
-      - 'design/icons/**'
-      - 'android/res/drawable-nodpi/**'
-      - 'scripts/inspect_desktop.py'
-      - 'scripts/package_desktop.py'
-      - 'scripts/mac_image.py'
-      - 'scripts/windows.iss'
-      - '.github/workflows/desktop.yml'
+  # Exercise platform builds on every main push, including shared code and test changes.
   workflow_call:
   workflow_dispatch:
 permissions:
