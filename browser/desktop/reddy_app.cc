@@ -118,7 +118,10 @@ class FilterHandler final : public CefRequestHandler {
     if (!top) return nullptr;
     CefURLParts parts;
     if (!CefParseURL(request->GetURL(),parts)) return nullptr;
-    if (!protection.Block(WebHost(top->GetURL()), WebHost(request->GetURL()), false,
+    const std::string scheme = CefString(&parts.scheme).ToString();
+    if (scheme != "http" && scheme != "https") return nullptr;
+    const auto target = reddy::CanonicalHost(CefString(&parts.host).ToString());
+    if (!protection.Block(WebHost(top->GetURL()), target, false,
                           CefString(&parts.path).ToString()))
       return nullptr;
     return new CancelLoad();

@@ -1,5 +1,11 @@
 # Android release signing
 
+First publication on a trusted Mac with a JDK, OpenSSL and authenticated GitHub CLI:
+run `bash scripts/setup_android_signing.sh` from a reviewed checkout. The script keeps
+the keystore under `~/.reddy-signing/`. Back it up and record its password separately
+before approving the upload. Reuse the same file on subsequent runs. The manual
+alternative below is for a separate first setup only. Never use both to create keys.
+
 The manual Publish alpha workflow signs the tested browser and Sites APKs using the same persistent PKCS12 identity. Test workflow artifacts remain disposable. Distribution stops if the required values are missing or the certificate differs. Only run publication from reviewed main commits.
 
 Use an existing release key if one exists. Never replace a production identity to fix a build. For a first publication only, create a dedicated single-key PKCS12 outside the checkout on a trusted machine. Keep two independent secure backups and protect the password in a password manager. Do not paste keys or passwords in chat, issues or source files.

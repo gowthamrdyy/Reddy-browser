@@ -16,8 +16,10 @@
     if (!active || !value || typeof value !== 'object') return value;
     try {
       if (!Array.isArray(value) && !value.playerResponse && !value.playabilityStatus) return value;
-      const rows = Array.isArray(value) ? value.slice(0, 16) : [value];
-      for (const row of rows) {
+      const array = Array.isArray(value);
+      const limit = array ? Math.min(value.length,16) : 1;
+      for (let i=0; i<limit; i++) {
+        const row = array ? value[i] : value;
         if (!row || typeof row !== 'object') continue;
         const player = row.playerResponse || row;
         if (!player.playabilityStatus || !(player.videoDetails || player.streamingData)) continue;
@@ -47,7 +49,7 @@
     return active ? clean(result) : result;
   };
   function playerEndpoint(response) {
-    if (!active) return false;
+    if (!active || !response.url || !response.url.includes('/youtubei/v1/')) return false;
     try {
       const url = new URL(response.url);
       return url.origin === location.origin && /^\/youtubei\/v1\/(player|next|reel\/reel_item_watch)\/?$/.test(url.pathname);

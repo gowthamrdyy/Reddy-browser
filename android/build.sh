@@ -17,8 +17,17 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/src" "$tmp/classes" "$tmp/dex"
 bash check.sh
-"$tools/aapt2" compile --dir res -o "$tmp/resources.zip"
-"$tools/aapt2" link --manifest AndroidManifest.xml -I "$platform" --java "$tmp/src" \
+test "$(find ../themes -maxdepth 1 -name '*.webp' | wc -l)" -eq 19
+cp -R res "$tmp/res"
+rm -f "$tmp/res/drawable-nodpi/hills.webp" "$tmp/res/drawable-nodpi/evening.webp"
+"$tools/aapt2" compile --dir "$tmp/res" -o "$tmp/resources.zip"
+mkdir -p "$tmp/assets/themes"
+if [[ -d ../themes ]]; then
+  for photo in ../themes/*.webp; do
+    [[ ! -f "$photo" ]] || cp "$photo" "$tmp/assets/themes/"
+  done
+fi
+"$tools/aapt2" link -A "$tmp/assets" --manifest AndroidManifest.xml -I "$platform" --java "$tmp/src" \
     -o "$tmp/app.apk" "$tmp/resources.zip"
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$tmp/classes" \
     src/org/reddybrowser/mobile/*.java "$tmp/src/org/reddybrowser/mobile/R.java"
@@ -37,5 +46,6 @@ apk="$out/Reddy-Android-test.apk"
 if [[ -f sites/build.sh ]]; then source sites/build.sh; fi
 unset REDDY_BUILD_PASS
 "$tools/apksigner" verify --verbose "$apk"
+test "$(unzip -Z1 "$apk" | grep -c '^assets/themes/.*[.]webp$')" -eq 19
 "$tools/zipalign" -c 4 "$apk"
 echo "Created $apk"

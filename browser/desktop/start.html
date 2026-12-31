@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-wall="Twilight">
+<html lang="en" data-wall="Dusk">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'sha256-@digest@'; base-uri 'none'; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob: 'self'; font-src data:; style-src 'unsafe-inline'; script-src 'sha256-@digest@'; base-uri 'none'; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
 <title>New tab</title>
@@ -52,7 +52,7 @@
   <p id="privateNote" hidden>Close every private window to end this session. Downloaded files stay on your device. Sites and network providers can still see activity.</p>
 </main>
 <footer>
-  <span>Alpha 13  ·  Use sample data only</span>
+  <span>Alpha 15  ·  Use sample data only</span>
   <button class="glass" id="custom" aria-haspopup="dialog" aria-label="Customize start page"><svg viewBox="0 0 24 24"><path d="M3 7h9m4 0h5M3 17h4m4 0h10M14 4v6M9 14v6"/></svg><span>Customize</span></button>
 </footer>
 <dialog aria-labelledby="title">
@@ -66,8 +66,8 @@
     <div id="sortTools" hidden></div>
   </section>
   <div class="choices">
-    <label><input type="radio" name="wallpaper" value="Bengal"><i></i>Bengal</label>
-    <label><input type="radio" name="wallpaper" value="Twilight" checked><i></i>Twilight</label>
+    <label><input type="radio" name="wallpaper" value="Mist"><i></i>Mist</label>
+    <label><input type="radio" name="wallpaper" value="Dusk" checked><i></i>Dusk</label>
     <label><input type="radio" name="wallpaper" value="Solid"><i></i>Slate</label>
   </div>
   <section id="studio" hidden>
@@ -75,6 +75,12 @@
     <input type="file" id="photos" multiple accept="image/webp,image/jpeg,image/png" hidden>
     <div id="gallery"></div><small id="galleryStatus" role="status">Choose up to 20 photos. Stored on this profile.</small>
     <div class="line"><button id="forget" hidden>Remove selected</button><button id="exportPrefs">Back up settings</button><button id="restorePrefs">Import settings</button></div>
+    <details id="transfer"><summary>Encrypted link transfer</summary>
+    <small>Share up to six custom shortcuts. Import fills empty slots only. Send the passphrase separately.</small>
+    <div class="line"><input id="transferPass" type="password" autocomplete="off" placeholder="Passphrase · 12+ characters" aria-label="Transfer passphrase"></div>
+    <div class="line"><button id="sendLinks">Export links</button><button id="getLinks">Import links</button></div>
+    <input type="file" id="linkArchive" accept=".reddy" hidden>
+    <small id="transferStatus" role="status"></small></details>
     <input type="file" id="settingsFile" accept=".json" hidden>
   </section>
   <input type="hidden" id="layout"><input type="hidden" id="accent">

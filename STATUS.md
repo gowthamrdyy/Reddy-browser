@@ -1,3 +1,14 @@
+## 0.6.0-alpha.15 · Combined Alpha 14 and 15
+
+Test build only. Use sample data. No stable tag, Apple notarization or Windows publisher signature.
+
+- Mac starts with top tabs. Switch to the 56-point rail or use the floating tab list to keep page width fixed. Fullscreen uses a single target frame. Recheck live YouTube playback, visual quality and flashes on hardware.
+- Android and desktop ship 19 local themes. Customize → My wallpapers on desktop, Settings → Background on Android. Private windows use neutral backgrounds. Artwork is distributed with the owner's permission and is excluded from the code licence.
+- Desktop Customize → Encrypted link transfer and Android Profiles → Import encrypted backup support file-based transfer. Use a unique passphrase and send it separately. Desktop imports up to six safe links into free shortcut slots. Link-only imports on Android leave history, settings and sessions intact. Older builds cannot read link-only exports.
+- Android offers manual recovery after a foreground renderer crash. PiP recovery stops at four seconds. Test artifacts keep temporary signatures. Never uninstall an existing profile to work around an update error.
+
+Before stable, verify the persistent Android identity and an actual previous-version upgrade, physical device playback and power, desktop launch, private cleanup and recovery. QR pairing, full desktop profile restore, desktop automatic updates and a hosted VPN remain outside this build. See [signing setup](docs/RELEASE_SIGNING.md).
+
 ## 0.6.0-alpha.13 · Combined Alpha 12 and 13 test build
 
 - Android Settings → Browser updates offers optional daily GitHub checks and a manual check. The system handles installation. No silent updates. Checks stay off in Private and locked profiles.

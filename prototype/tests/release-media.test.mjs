@@ -17,6 +17,9 @@ test('PiP keeps the buffering source, honours pause, and never restarts a change
   enter('fullscreen');
   video.paused=true; now=3900;
   enter('recover');assert.equal(video.paused,false);
+  video.paused=true; now=4000;
+  enter('recover');assert.equal(video.paused,true);
+  enter('play');assert.equal(video.paused,false);
   video.currentSrc='blob:b';video.paused=true;
   enter('recover');assert.equal(video.paused,true);
   video.currentSrc='blob:a';enter('pause');enter('recover');assert.equal(video.paused,true);

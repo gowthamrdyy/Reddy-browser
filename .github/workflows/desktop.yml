@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'themes/**'
       - 'browser/desktop/**'
       - 'docs/bengal.webp'
       - 'docs/inter.woff2'

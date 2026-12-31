@@ -46,15 +46,16 @@ def landing():
     html = html.replace('@style@', (HERE / 'start.css').read_text(encoding='utf-8'))
     for key, file, mime in [
         ('mark', 'design/branding/reverse.svg', 'svg+xml'),
-        ('evening', 'android/res/drawable-nodpi/evening.webp', 'webp'),
-        ('wallpaper', 'docs/bengal.webp', 'webp'),
     ]:
         encoded = base64.b64encode((ROOT / file).read_bytes()).decode('ascii')
         html = html.replace('@' + key + '@', 'data:image/' + mime + ';base64,' + encoded)
     font = base64.b64encode((ROOT / 'docs/inter.woff2').read_bytes()).decode('ascii')
     html = html.replace('@inter@', 'data:font/woff2;base64,' + font)
     controller = (HERE / "start.js").read_text(encoding="utf-8")
+    names = sorted(p.stem for p in (ROOT/'themes').glob('*.webp') if re.fullmatch('[a-z0-9_]+',p.stem))
+    controller = controller.replace('/*pack*/[]', json.dumps(names))
     controller += "\n" + (HERE / "study.js").read_text(encoding="utf-8")
+    controller += "\n" + (HERE / "transfer.js").read_text(encoding="utf-8")
     digest = base64.b64encode(hashlib.sha256(controller.encode("utf-8")).digest()).decode("ascii")
     return html.replace("@digest@", digest).replace("@controller@", controller)
 
@@ -138,7 +139,9 @@ endif()
 target_sources(Reddy PRIVATE network_status.cc)
 add_custom_command(TARGET Reddy POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-  "${CMAKE_CURRENT_SOURCE_DIR}/ReddyStart.html" "''' + target + '''/ReddyStart.html" VERBATIM)
+  "${CMAKE_CURRENT_SOURCE_DIR}/ReddyStart.html" "''' + target + '''/ReddyStart.html"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+  "${CMAKE_CURRENT_SOURCE_DIR}/themes" "'''+target+'''/themes" VERBATIM)
 '''
     if mac:
         code += """
@@ -151,6 +154,11 @@ set_source_files_properties(mac_window.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
         tools = (HERE / "page_tools.js").read_text(encoding="utf-8")
         (sample / "page_tools.inc").write_text(json.dumps("(" + tools + ")") + "\n", encoding="ascii")
     cmake.write_text(code, encoding='utf-8')
+    (sample/'themes').mkdir(exist_ok=True)
+    for asset in (ROOT/'themes').glob('*.webp'):
+        shutil.copyfile(asset, sample/'themes'/asset.name)
+    if (ROOT/'themes'/'thumbs').is_dir():
+        shutil.copytree(ROOT/'themes'/'thumbs',sample/'themes'/'thumbs',dirs_exist_ok=True)
     (sample / 'ReddyStart.html').write_text(landing(), encoding='utf-8')
     shutil.copyfile(HERE / 'reddy_app.cc', sample / 'simple_app.cc')
     shutil.copyfile(HERE / 'file_url.h', sample / 'file_url.h')

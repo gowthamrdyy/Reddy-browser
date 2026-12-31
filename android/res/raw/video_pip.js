@@ -60,7 +60,7 @@ enter => {
     if(action==='play'||action==='pause'||action==='recover'){
       if(!layout || !valid())return;
       if(action==='recover'){
-        if(!auto || now()-entered>4300)return;
+        if(!auto || now()-entered>=4000)return;
       }else auto=false;
       if(action==='pause')video.pause();
       else if(video.paused)video.play().catch(()=>{});

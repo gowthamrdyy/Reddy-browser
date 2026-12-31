@@ -11,20 +11,22 @@ import javax.crypto.spec.*;
 public final class ProfileArchive {
     private static final int MAX=6*1024*1024;
     private static final byte[] HEADER="ReddyBackup1".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] LINKS="ReddyLinks01".getBytes(StandardCharsets.US_ASCII);
+    public boolean linksOnly;
     public final Set<String> links=new HashSet<>();
     public final Map<String,String> folders=new HashMap<>();
     public String tabs="",study="",history="",engine="DUCK";
     public boolean motion=true,energy=false;
     public int zoom=100,wall=0;
 
-    private static Cipher cipher(int mode,char[] password,byte[] salt,byte[] iv) throws Exception {
+    private static Cipher cipher(int mode,char[] password,byte[] salt,byte[] iv,byte[] aad) throws Exception {
         PBEKeySpec spec=new PBEKeySpec(password,salt,600000,256);
         try {
             byte[] key=SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
             Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
             c.init(mode,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,iv));
             Arrays.fill(key,(byte)0);
-            c.updateAAD(HEADER);
+            c.updateAAD(aad);
             return c;
         } finally { spec.clearPassword(); }
     }
@@ -57,7 +59,8 @@ public final class ProfileArchive {
         random.nextBytes(salt); random.nextBytes(iv);
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         out.write(HEADER);out.write(salt);out.write(iv);
-        out.write(cipher(Cipher.ENCRYPT_MODE,password,salt,iv).doFinal(plain.toByteArray()));
+        if(plain.size()>MAX-HEADER.length-salt.length-iv.length-16)throw new IOException("Archive too large");
+        out.write(cipher(Cipher.ENCRYPT_MODE,password,salt,iv,HEADER).doFinal(plain.toByteArray()));
         return out.toByteArray();
     }
     public static ProfileArchive open(InputStream input,char[] password) throws Exception {
@@ -70,13 +73,14 @@ public final class ProfileArchive {
         DataInputStream raw=new DataInputStream(new ByteArrayInputStream(buffer.toByteArray()));
         byte[] header=new byte[HEADER.length],salt=new byte[16],iv=new byte[12];
         raw.readFully(header);
-        if(!Arrays.equals(header,HEADER))throw new IOException();
+        if(!Arrays.equals(header,HEADER) && !Arrays.equals(header,LINKS))throw new IOException();
         raw.readFully(salt);raw.readFully(iv);
         byte[] body=new byte[raw.available()];
         raw.readFully(body);
-        byte[] plain=cipher(Cipher.DECRYPT_MODE,password,salt,iv).doFinal(body);
+        byte[] plain=cipher(Cipher.DECRYPT_MODE,password,salt,iv,header).doFinal(body);
         DataInputStream d=new DataInputStream(new ByteArrayInputStream(plain));
         ProfileArchive a=new ProfileArchive();
+        a.linksOnly=Arrays.equals(header,LINKS);
         int count=d.readInt();
         if(count<0 || count>5000)throw new IOException();
         for(int i=0;i<count;i++){

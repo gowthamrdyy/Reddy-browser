@@ -647,8 +647,23 @@ public class MainActivity extends Activity {
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
                 if (owner.web == v) {
+                    String last=owner.url;
                     discard(owner);
-                    if (current == owner) { select(owner); tip("Web content stopped. Reopen the page."); }
+                    if(current==owner){
+                        select(owner);
+                        if(portable() && Navigation.allowed(last)){
+                            new AlertDialog.Builder(MainActivity.this).setTitle("Page stopped")
+                                .setMessage("Reload "+Navigation.origin(last)+"? Unsaved form edits may be lost.")
+                                .setNegativeButton("Stay on start page",null)
+                                .setPositiveButton("Reload",(dialog,which)->{
+                                    if(portable() && current==owner && owner.web==null)navigate(last);
+                                }).show();
+                        }else tip("Web content stopped.");
+                    }else if(!temporary && Navigation.allowed(last)){
+                        owner.url=last;
+                        owner.title=Navigation.origin(last);
+                        owner.sleeping=true;
+                    }
                 }
                 return true;
             }
@@ -663,7 +678,7 @@ public class MainActivity extends Activity {
             @Override public void onHideCustomView(){if(current==owner)leaveFullScreen();}
             @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
             @Override public void onProgressChanged(WebView w,int value) {
-                if (owner.web != w) return;
+                if (owner.web != w || owner.percent==value) return;
                 owner.percent = value;
                 if (current == owner) renderControls();
             }
@@ -1073,7 +1088,7 @@ public class MainActivity extends Activity {
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
         // Only move the incoming surface after the previous origin is hidden.
-        if (switching && !energySaver && preferences.getBoolean("tabMotion",true) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        if (switching && tab.web==null && !energySaver && preferences.getBoolean("tabMotion",true) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
             next.setTranslationX(direction*dp(7));
             next.animate().translationX(0).setDuration(115)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
@@ -2493,9 +2508,24 @@ public class MainActivity extends Activity {
         return java.util.Arrays.binarySearch(SIZES,stored) < 0 ? 100 : stored;
     }
 
-    private static final String[] WALLPAPERS = {"Munnar","Twilight","Solid"};
+    private String[] backgrounds(){
+        java.util.List<String> names=new java.util.ArrayList<>(java.util.Arrays.asList("Mist","Dusk","Slate"));
+        try {
+            for(String item:getAssets().list("themes")){
+                if(item.matches("[a-z0-9_]+[.]webp"))
+                    names.add(Character.toUpperCase(item.charAt(0))+item.substring(1,item.length()-5));
+            }
+        } catch(java.io.IOException ignored) {}
+        return names.toArray(new String[0]);
+    }
+    private String[] WALLPAPERS;
+    private java.io.InputStream photoStream(android.net.Uri uri) throws java.io.IOException {
+        if("bundled".equals(uri.getScheme()))return getAssets().open("themes/"+uri.getLastPathSegment());
+        return getContentResolver().openInputStream(uri);
+    }
     private int wallpaper() {
-        int choice = preferences.getInt("wallpaper",0);
+        if(WALLPAPERS==null)WALLPAPERS=backgrounds();
+        int choice = preferences.getInt("wallpaper",!temporary && WALLPAPERS.length>3?3:0);
         return choice < 0 || choice >= WALLPAPERS.length ? 0 : choice;
     }
     private void loadPhoto(android.net.Uri uri,boolean save) {
@@ -2504,7 +2534,7 @@ public class MainActivity extends Activity {
             try {
                 android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
                 options.inJustDecodeBounds=true;
-                try(java.io.InputStream inputStream=getContentResolver().openInputStream(uri)){
+                try(java.io.InputStream inputStream=photoStream(uri)){
                     android.graphics.BitmapFactory.decodeStream(inputStream,null,options);
                 }
                 int longest=Math.max(options.outWidth,options.outHeight);
@@ -2513,7 +2543,7 @@ public class MainActivity extends Activity {
                 options.inSampleSize=1;
                 while(longest/options.inSampleSize>2048) options.inSampleSize*=2;
                 android.graphics.Bitmap image;
-                try(java.io.InputStream inputStream=getContentResolver().openInputStream(uri)){
+                try(java.io.InputStream inputStream=photoStream(uri)){
                     image=android.graphics.BitmapFactory.decodeStream(inputStream,null,options);
                 }
                 if(image==null) throw new java.io.IOException();
@@ -2562,8 +2592,11 @@ public class MainActivity extends Activity {
         if(photo!=null)loadPhoto(android.net.Uri.parse(photo),false);
         scene.setBackgroundColor(temporary?0xffefeaf4:0xfff2f4f5);
         scene.setColorFilter(temporary?0xdcefeaf4:0xc7f2f4f5);
-        scene.setImageResource(wallpaper() == 0 ? R.drawable.hills :
-            wallpaper() == 1 ? R.drawable.evening : 0);
+        int choice=wallpaper();
+        scene.setImageDrawable(null);
+        if(!temporary)scene.setBackgroundColor(choice==1?0xffe7e4ee:choice==2?0xffe2e6eb:0xffe4f1ef);
+        if(photo==null && choice>=3 && !temporary)
+            loadPhoto(android.net.Uri.parse("bundled://themes/"+WALLPAPERS[choice].toLowerCase(java.util.Locale.ROOT)+".webp"),false);
     }
     private void choices(String title,String[] options,int selected,java.util.function.IntConsumer choose) {
         Sheet sheet = new Sheet(title);
@@ -2576,10 +2609,13 @@ public class MainActivity extends Activity {
         sheet.present();
     }
 
+    private String backgroundName(){int index=wallpaper();return WALLPAPERS[index];}
     private void chooseWallpaper() {
-        String[] options=temporary?WALLPAPERS:new String[]{"Munnar","Twilight","Solid","Choose photo…"};
-        choices("Start page background",options,preferences.contains("homePhoto")?3:wallpaper(),i -> {
-            if(i==3){
+        int index=wallpaper();
+        String[] options=java.util.Arrays.copyOf(WALLPAPERS,temporary?3:WALLPAPERS.length+1);
+        if(!temporary)options[WALLPAPERS.length]="Choose photo…";
+        choices("Start page background",options,preferences.contains("homePhoto")?WALLPAPERS.length:index,i -> {
+            if(i==WALLPAPERS.length){
                 android.content.Intent pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("image/*");
                 try { startActivityForResult(pick,PICK_WALL); }
@@ -2741,7 +2777,7 @@ public class MainActivity extends Activity {
         sheet.group("Basics");
         sheet.item("Search engine · " + engine().label,R.drawable.search,true,this::chooseEngine);
         sheet.item("Website text · " + textSize() + "%",R.drawable.text,true,this::chooseSize);
-        sheet.item("Background · " + (preferences.contains("homePhoto")?"Photo":WALLPAPERS[wallpaper()]),R.drawable.home,true,this::chooseWallpaper);
+        sheet.item("Background · " + (preferences.contains("homePhoto")?"Photo":backgroundName()),R.drawable.home,true,this::chooseWallpaper);
         boolean bottom = preferences.getBoolean("bottomAddress",false);
         sheet.item("Address bar · " + (bottom ? "Bottom" : "Top"),R.drawable.search,true,() -> {
             preferences.edit().putBoolean("bottomAddress",!bottom).apply();
@@ -3356,7 +3392,7 @@ public class MainActivity extends Activity {
                     a.links.addAll(saved);a.folders.putAll(folders);a.tabs=snapshot();
                     a.study=preferences.getString("study.v1","");
                     if(preferences.getBoolean("keepHistory",false))a.history=String.join("\n",recent);
-                    a.engine=engine().name();a.energy=energySaver;a.wall=wallpaper();a.zoom=textSize();
+                    a.engine=engine().name();a.energy=energySaver;a.wall=Math.min(wallpaper(),2);a.zoom=textSize();
                     a.motion=preferences.getBoolean("tabMotion",true);
                 }
                 archiveBusy=true;
@@ -3396,6 +3432,17 @@ public class MainActivity extends Activity {
             }).show();
     }
     private void reviewArchive(ProfileArchive a){
+        if(a.linksOnly){
+            new AlertDialog.Builder(this).setTitle("Import links into "+profile.label+"?")
+                .setMessage("Merge "+a.links.size()+" bookmarks. Settings, history and tabs stay unchanged.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,i)->{
+                    if(!portable())return;
+                    saved.addAll(a.links);
+                    preferences.edit().putStringSet("bookmarks",new HashSet<>(saved)).apply();
+                    renderControls();tip("Bookmarks merged");
+                }).show();
+            return;
+        }
         boolean keep=preferences.getBoolean("keepHistory",false);
         int count=Session.read(a.tabs).urls.size();
         new AlertDialog.Builder(this).setTitle("Import into "+profile.label+"?")

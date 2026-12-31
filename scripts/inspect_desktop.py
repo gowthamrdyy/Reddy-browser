@@ -22,6 +22,9 @@ from build import landing
 page = next(p for p in files if p.name == "ReddyStart.html")
 if page.read_text(encoding="utf-8") != landing():
     raise SystemExit("Bundled start page does not match this checkout")
+photos = list(Path('themes').rglob('*.webp'))
+if len(photos) != 38 or any((page.parent / p).read_bytes() != p.read_bytes() for p in photos):
+    raise SystemExit("Incomplete theme bundle")
 report = 'Build output check only. Launch and sandbox status unverified.\n'
 report += '\n'.join(str(p.relative_to(root)) for p in files)
 (root / 'report.txt').write_text(report, encoding='utf-8')

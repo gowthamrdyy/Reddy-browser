@@ -250,7 +250,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _online = !_privateMode && [settings[@"googleSuggestions"] boolValue];
   _engine = [settings[@"engine"] integerValue];
   if (_engine < 0 || _engine >= 4) _engine = 0;
-  _vertical = ![settings[@"horizontal"] boolValue];
+  _vertical = [settings[@"compactTabs"] boolValue];
   _saved = [settings[@"saved"] mutableCopy] ?: [NSMutableArray array];
   _spaces = [settings[@"spaces"] mutableCopy] ?: [NSMutableArray array];
   _notes = [settings[@"notes"] mutableCopy] ?: [NSMutableArray array];
@@ -360,7 +360,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 - (void)persist {
   if (!_privateMode)
     [NSUserDefaults.standardUserDefaults setObject:@{@"saved":_saved, @"engine":@(_engine), @"googleSuggestions":@(_online),
-      @"siteProfiles":_routes, @"spaces":_spaces, @"notes":_notes, @"horizontal":@(!_vertical)} forKey:_prefs];
+      @"siteProfiles":_routes, @"spaces":_spaces, @"notes":_notes, @"compactTabs":@(_vertical)} forKey:_prefs];
 }
 - (void)themeFrom:(RDTab*)tab {
   if (_privateMode || tab != _current || ![tab.url isEqual:_home] || ![tab.title hasPrefix:@"New tab · "]) return;
@@ -439,33 +439,35 @@ static void HoverTab(RDButton* button, BOOL inside) {
   for (RDButton* b in @[_side,_back,_forward,_refresh,_homeButton,_more,_bookmark,
                           _overview,_library,_downloads,_media]) b.contentTintColor = _ink;
   CGFloat w = _window.contentView.bounds.size.width, h = _window.contentView.bounds.size.height;
-  CGFloat left = _vertical ? 212 : 8, top = _vertical ? 56 : 97;
+  CGFloat left = _vertical ? 56 : 8, top = _vertical ? 56 : 97;
   _rail.frame = _vertical ? NSMakeRect(0,0,left,h) : NSMakeRect(0,h-44,w,44);
   _bar.frame = NSMakeRect(left,h-top,w-left-8,54);
-  _content.frame = NSMakeRect(left,8,w-left-8,h-top-8);
+  NSRect viewport = _video ? _window.contentView.bounds : NSMakeRect(left,8,w-left-8,h-top-8);
+  if (!NSEqualRects(_content.frame,viewport)) _content.frame = viewport;
   _bar.hidden = _rail.hidden = _video != nil;
   for (NSWindowButton kind : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton})
     [_window standardWindowButton:kind].hidden = _video != nil;
   _content.layer.cornerRadius = _video ? 0 : 13;
-  if (_video) _content.frame = _window.contentView.bounds;
+
   _exitHint.frame = NSMakeRect(round((w-430)/2),h-82,430,26);
   _error.frame = NSMakeRect(left,round(h/2),w-left-8,26);
-  _logo.hidden = _brand.hidden = _section.hidden = !_vertical;
+  _logo.hidden = _brand.hidden = _section.hidden = YES;
+  _profileName.hidden = _vertical;
   _logo.frame = NSMakeRect(12,h-84,35,35);
   _brand.frame = NSMakeRect(52,h-79,140,26);
   _profileName.frame = _vertical ? NSMakeRect(20,20,100,19) : NSMakeRect(w-238,10,77,20);
   _section.frame = NSMakeRect(20,h-174,120,16);
-  _add.frame = _vertical ? NSMakeRect(12,h-138,188,36) : NSMakeRect(w-281,6,32,32);
-  _add.title = _vertical ? @"  New tab     ⌘T" : @"";
-  _add.imagePosition = _vertical ? NSImageLeading : NSImageOnly;
-  _overview.frame = _vertical ? NSMakeRect(168,h-181,30,30) : NSMakeRect(w-48,6,32,32);
-  _library.frame = _vertical ? NSMakeRect(125,14,32,32) : NSMakeRect(w-126,6,32,32);
-  _downloads.frame = _vertical ? NSMakeRect(164,14,32,32) : NSMakeRect(w-87,6,32,32);
-  _scroll.frame = _vertical ? NSMakeRect(8,56,196,h-242) : NSMakeRect(88,2,w-377,40);
+  _add.frame = _vertical ? NSMakeRect(10,h-84,36,36) : NSMakeRect(w-281,6,32,32);
+  _add.title = @"";
+  _add.imagePosition = NSImageOnly;
+  _overview.frame = _vertical ? NSMakeRect(12,h-120,32,32) : NSMakeRect(w-48,6,32,32);
+  _library.frame = _vertical ? NSMakeRect(12,52,32,32) : NSMakeRect(w-126,6,32,32);
+  _downloads.frame = _vertical ? NSMakeRect(12,12,32,32) : NSMakeRect(w-87,6,32,32);
+  _scroll.frame = _vertical ? NSMakeRect(5,90,46,h-216) : NSMakeRect(88,2,w-377,40);
   _scroll.hasVerticalScroller = _vertical;
   _scroll.hasHorizontalScroller = !_vertical;
   CGFloat width = _bar.bounds.size.width;
-  CGFloat x = 0;
+  CGFloat x = _vertical ? 36 : 0;
   for (NSButton* b in @[_side,_back,_forward,_refresh,_homeButton]) {
     b.frame = NSMakeRect(x,11,31,32);
     x += 33;
@@ -606,7 +608,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   }
   CGFloat unit = _vertical ? 40 : MAX(126,MIN(198,floor(_scroll.bounds.size.width / MAX(_tabs.count,1ul))));
   CGFloat height = _vertical ? MAX(_scroll.bounds.size.height,unit*_tabs.count) : 40;
-  list.frame = NSMakeRect(0,0,_vertical ? 196 : MAX(_scroll.bounds.size.width,unit*_tabs.count),height);
+  list.frame = NSMakeRect(0,0,_vertical ? 46 : MAX(_scroll.bounds.size.width,unit*_tabs.count),height);
   NSUInteger i = 0;
   for (RDTab* item in _tabs) {
     NSString* title = [self name:item];
@@ -630,10 +632,11 @@ static void HoverTab(RDButton* button, BOOL inside) {
     RDButton* close = parts[1];
     NSImageView* icon = parts[2];
     NSTextField* text = parts[3];
-    NSRect frame = _vertical ? NSMakeRect(3,height-40*(i+1)+2,190,36) : NSMakeRect(i*unit,3,unit-4,34);
+    NSRect frame = _vertical ? NSMakeRect(3,height-40*(i+1)+2,38,36) : NSMakeRect(i*unit,3,unit-4,34);
     if (!NSEqualRects(row.frame,frame)) {
       row.frame = frame;
-      text.frame = NSMakeRect(34,8,frame.size.width-65,19);
+      text.hidden = close.hidden = _vertical;
+      text.frame = NSMakeRect(34,8,MAX(0.,frame.size.width-65),19);
       close.frame = NSMakeRect(NSMaxX(frame)-27,NSMidY(frame)-11,22,22);
     }
     if (![text.stringValue isEqual:title] || !close.toolTip || [close.toolTip isEqual:@"Close"]) {
@@ -681,6 +684,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 - (void)newTab:(id)sender { Perform(Action::NewTab,_current.number); }
 - (void)closeTab:(id)sender {
   int number = [sender isKindOfClass:RDButton.class] ? (int)[sender tag] : _current.number;
+  [_popover close];
   Perform(Action::Close,number);
 }
 - (void)reopen:(id)sender {
@@ -714,7 +718,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _matches = list;
   _popover.contentViewController = controller;
   [self filterTabs:field];
-  [_popover showRelativeToRect:_overview.bounds ofView:_overview preferredEdge:NSRectEdgeMaxX];
+  [_popover showRelativeToRect:_overview.bounds ofView:_overview preferredEdge:_vertical ? NSRectEdgeMaxX : NSRectEdgeMinY];
   [field.window makeFirstResponder:field];
 }
 - (void)filterTabs:(NSSearchField*)field {
@@ -739,7 +743,11 @@ static void HoverTab(RDButton* button, BOOL inside) {
     RDButton* row = [self button:tab == _current ? @"checkmark.circle.fill" : @"globe"
                             name:name parent:doc click:@selector(choose:)];
     row.tag = tab.number;
-    row.frame = NSMakeRect(0,height-42*(++i),303,39);
+    row.frame = NSMakeRect(0,height-42*(++i),267,39);
+    RDButton* close = [self button:@"xmark" name:[@"Close " stringByAppendingString:name]
+                          parent:doc click:@selector(closeTab:)];
+    close.tag = tab.number;
+    close.frame = NSMakeRect(269,NSMinY(row.frame)+4,31,31);
     row.title = [@"   " stringByAppendingString:name];
     row.imagePosition = NSImageLeading;
     row.alignment = NSTextAlignmentLeft;
@@ -1269,10 +1277,15 @@ static void HoverTab(RDButton* button, BOOL inside) {
 - (void)placePanes {
   BOOL split = !_video && _first && _second && (_current == _first || _current == _second);
   NSRect bounds = _content.bounds;
+  // Make the incoming surface visible in its final size before hiding the old one.
+  if (!split && _current.view) {
+    if (!NSEqualRects(_current.view.frame,bounds)) _current.view.frame = bounds;
+    if (_current.view.hidden) _current.view.hidden = NO;
+  }
   for (RDTab* t in _tabs) {
     BOOL hide = split ? (t != _first && t != _second) || t.error != 0 : t != _current;
     if (t.view.hidden != hide) t.view.hidden = hide;
-    if (!split && t == _current && !NSEqualRects(t.view.frame,bounds)) t.view.frame = bounds;
+
   }
   _leftLabel.hidden = _rightLabel.hidden = _divider.hidden = !split;
   if (!split) return;
@@ -1291,7 +1304,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
     RDButton* label = tab == _first ? _leftLabel : _rightLabel;
     NSRect header, page;
     NSDivideRect(tab == _first ? first : rest,&header,&page,30,NSMaxYEdge);
-    tab.view.frame = page;
+    if (!NSEqualRects(tab.view.frame,page)) tab.view.frame = page;
     label.frame = [_content convertRect:header toView:label.superview];
     label.tag = tab.number;
     NSString* host = [NSURL URLWithString:tab.url ?: @""].host;
@@ -1492,7 +1505,8 @@ static void HoverTab(RDButton* button, BOOL inside) {
 
   [self add:menu title:@"Privacy Screen" icon:@"eye.slash" click:@selector(cover:) key:@"K"];
   [self add:menu title:@"Reopen closed tab" icon:@"arrow.uturn.backward" click:@selector(reopen:) key:@"T"];
-  [self add:menu title:_vertical ? @"Use horizontal tabs" : @"Use vertical tabs" icon:@"sidebar.left"
+  [self add:menu title:@"Floating tab list" icon:@"list.bullet" click:@selector(overview:) key:@""];
+  [self add:menu title:_vertical ? @"Use horizontal tabs" : @"Use compact vertical tabs" icon:@"sidebar.left"
          click:@selector(toggle:) key:@""];
   [menu addItem:NSMenuItem.separatorItem];
   [self add:menu title:@"Bookmarks and history" icon:@"book" click:@selector(library:) key:@""];
@@ -1516,7 +1530,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.13",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.15",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {

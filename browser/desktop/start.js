@@ -59,7 +59,7 @@
   }
   renderBadge();
   if (providers.has(saved?.engine)) engine.value = saved.engine;
-  const previous = saved?.wall === "Munnar" ? "Bengal" : saved?.wall;
+  const previous = saved?.wall;
   const wallpaper = walls.find((el) => el.value === previous);
   if (wallpaper) wallpaper.checked = true;
   let large = saved?.large === true;
@@ -350,7 +350,7 @@
     visible.disabled = minimal;
     format.disabled = !showClock;
     clock();
-    const wall = walls.find((el) => el.checked)?.value || "Twilight";
+    const wall = walls.find((el) => el.checked)?.value || "Dusk";
     const name = providers.has(engine.value) ? engine.value : "DuckDuckGo";
     document.documentElement.dataset.wall = document.documentElement.dataset.photo ? "Photo" : wall;
     document.body.classList.toggle("large", large);
@@ -509,7 +509,7 @@
     pickEngine(provider);
     welcome.showModal();
   }
-  if (!globalThis.indexedDB) {one("#studio").hidden=true;return;}
+  if (!globalThis.indexedDB && !globalThis.Image) return;
   const root = document.documentElement;
   const status = one("#galleryStatus"), gallery = one("#gallery");
   const photoKey = key + ".photo";
@@ -524,10 +524,13 @@
   };
   const faces = {serif:'Georgia,serif',modern:'Inter,system-ui,sans-serif',
     round:'ui-rounded,"Avenir Next",system-ui',mono:'ui-monospace,monospace'};
+  const pack = (/*pack*/[]).map(slug=>({id:"bundle-"+slug, bundled:true,
+    name:slug[0].toUpperCase()+slug.slice(1), thumb:"themes/thumbs/"+slug+".webp",
+    path:"themes/"+slug+".webp", palette:["a0ebe1","modern"]}));
   let active = "", url = "", serial = 0;
   function clearPhoto() {
     serial++;
-    if (url) URL.revokeObjectURL(url);
+    if (url.startsWith("blob:")) URL.revokeObjectURL(url);
     active = url = "";
     delete root.dataset.photo;
     for (const prop of ["--photo","--veil","--face","--shade"]) root.style.removeProperty(prop);
@@ -573,14 +576,14 @@
   async function select(meta) {
     const request = ++serial;
     if (active === meta.id && url) return;
-    const file = await read("photos",meta.id);
+    const file = meta.bundled ? meta.path : await read("photos",meta.id);
     if (!file || request !== serial) return;
-    const next = URL.createObjectURL(file);
+    const next = meta.bundled ? file : URL.createObjectURL(file);
     const img = new Image();
     img.src = next;
     try { await img.decode(); } catch { URL.revokeObjectURL(next); return; }
     if (request !== serial) { URL.revokeObjectURL(next); return; }
-    if (url) URL.revokeObjectURL(url);
+    if (url.startsWith("blob:")) URL.revokeObjectURL(url);
     url = next;
     active = meta.id;
     root.dataset.photo = "true";
@@ -594,12 +597,14 @@
     root.style.setProperty("--shade",meta.bright ? "#05091352" : "#05091321");
     for (const wall of walls) wall.checked = false;
     root.dataset.wall = "Photo";
-    one("#forget").hidden = false;
+    one("#forget").hidden = !!meta.bundled;
     for (const b of gallery.children) b.setAttribute("aria-pressed",String(b.dataset.id===active));
     try { localStorage.setItem(photoKey,active); } catch {}
   }
   async function renderGallery() {
-    const records = await read("thumbs");
+    const records = pack.concat(await read("thumbs").catch(()=>{
+      one("#importArt").disabled=true;status.textContent="Only built-in themes available.";return [];
+    }));
     gallery.replaceChildren();
     for (const meta of records) {
       const b = document.createElement("button"), img = new Image(), title = document.createElement("span");
@@ -665,9 +670,42 @@
     await renderGallery();
   };
   renderGallery().then(items=>{
-    const meta = items.find(m=>m.id===localStorage.getItem(photoKey));
-    if (meta) return select(meta);
+    let id; try { id=localStorage.getItem(photoKey); } catch {}
+    const meta = items.find(m=>m.id===id) || (!id && !["Mist","Dusk","Solid"].includes(saved?.wall) && pack[0]);
+    if (meta && !serial) return select(meta);
   }).catch(()=>{status.textContent="Photo storage unavailable";one("#importArt").disabled=true;});
+  const report = one("#transferStatus"), pass = one("#transferPass");
+  async function transfer(file) {
+    const password = pass.value;
+    pass.value = "";
+    if(password.length<12){report.textContent="Enter at least 12 characters.";return;}
+    one("#sendLinks").disabled = one("#getLinks").disabled = true;
+    try {
+      if(file){
+        if(file.size>6291456)throw Error();
+        const urls = await portableLinks(password,new Uint8Array(await file.arrayBuffer()));
+        const incoming = urls.filter(url=>!links.some(x=>x.url===url)).slice(0,6-links.length);
+        if(!incoming.length){report.textContent="No new links or no free slots.";return;}
+        if(!confirm("Add "+incoming.length+" of "+urls.length+" links? Default settings stay unchanged."))return;
+        for(const url of incoming)links.push({url,name:new URL(url).hostname.slice(0,26)});
+        renderLinks();update(true);
+        report.textContent="Added "+incoming.length+" shortcuts.";
+      } else {
+        if(!links.length){report.textContent="Add custom shortcuts first.";return;}
+        const data=await portableLinks(password,links.map(x=>x.url));
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(new Blob([data],{type:"application/octet-stream"}));
+        a.download="Reddy-links.reddy";a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        report.textContent="Save the file and share the passphrase separately.";
+      }
+    }catch{report.textContent="Check the file, passphrase and browser encryption support.";}
+    finally{one("#sendLinks").disabled=one("#getLinks").disabled=false;}
+  }
+  one("#sendLinks").onclick=()=>transfer(null);
+  one("#getLinks").onclick=()=>one("#linkArchive").click();
+  one("#linkArchive").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)transfer(f);};
+  panel.addEventListener("close",()=>{pass.value="";});
   one("#exportPrefs").onclick = () => {
     update(true);
     const a = document.createElement("a");

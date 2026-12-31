@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'themes/**'
       - 'android/**'
       - 'scripts/android_smoke.py'
       - 'scripts/tab_probe.py'

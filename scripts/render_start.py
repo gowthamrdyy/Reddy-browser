@@ -9,4 +9,7 @@ from build import landing
 out = root / "build/Reddy-Desktop-Start.html"
 out.parent.mkdir(exist_ok=True)
 out.write_text(landing(), encoding="utf-8")
+if (root/'themes').is_dir():
+    import shutil
+    shutil.copytree(root/'themes',out.parent/'themes',dirs_exist_ok=True)
 print(out)
