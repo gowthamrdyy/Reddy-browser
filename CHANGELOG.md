@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.0-alpha.7 · Mac window and desktop start
+
+- Embed CEF Alloy tabs in AppKit with native navigation, tab search, layout switching, protection, profile launch, bookmarks, current-page tools and session transfers.
+- Replace the start page selectors with a keyboard picker, theme samples, accent swatches and segmented controls. Add editable shortcuts.
+- Supply Windows IP Helper prerequisites and exercise the Mac frame in CI.
+
 ## 0.6.0-alpha.6 · Selected sites and network status
 
 Install the matching Android browser and Reddy Sites builds. Include only Reddy Sites in an existing per-app VPN. Use Shield → VPN and network → Selected sites in Personal. Desktop Protection now reports local interface evidence. No hosted VPN or system kill switch. Review [coverage and pending tests](docs/NETWORK_SCOPE.md).

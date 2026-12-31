@@ -9,6 +9,7 @@
 #include "include/cef_task.h"
 #include "include/views/cef_display.h"
 #if defined(OS_MAC)
+#include "tests/cefsimple/mac_window.h"
 bool ReddyDragPoint(int& x,int& y);
 #endif
 #include "include/cef_image.h"
@@ -58,12 +59,16 @@ struct TabState {
       return false;
     auto browser = CefBrowserHost::GetBrowserByIdentifier(id);
     if (!browser || !browser->IsValid()) return false;
+#if defined(OS_MAC)
+    return mac::Select(id);
+#else
     auto host = browser->GetHost();
     // Local CEF method, no remote debugging port, address injection or page script.
     if (!host->ExecuteDevToolsMethod(0, "Page.bringToFront", nullptr)) return false;
     host->SetFocus(true);
     order.Visit(id);
     return true;
+#endif
   }
 };
 

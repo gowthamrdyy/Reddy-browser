@@ -6,7 +6,7 @@ React and TypeScript render a local state model. esbuild produces one self-conta
 
 ## Current native architecture
 
-The C++ desktop host uses the precompiled standard CEF kit. An isolated build directory receives the Reddy entry point and local start page. A single hash-pinned script updates the clock and preferences without a native bridge. The platform bootstrap, Chromium runtime, window controls, renderer processes and shutdown flow come from CEF. The two initial SDK targets are macOS ARM64 and Windows x64. Review [build details](../browser/README.md) before fetching a kit.
+The C++ desktop host uses the precompiled standard CEF kit. An isolated build directory receives the Reddy entry point and local start page. A single hash-pinned script updates the clock and preferences without a native bridge. CEF supplies the platform bootstrap, Chromium runtime, renderer processes and shutdown. Windows uses the CEF Chrome-style frame. macOS embeds one Alloy child view per tab in a native AppKit window. Only an exact match to the bundled start URL receives a blank address field. The two initial SDK targets are macOS ARM64 and Windows x64. Review [build details](../browser/README.md) before fetching a kit.
 
 Android has an independent Java activity with native controls. Each active page uses the system WebView with JavaScript and DOM storage, without a JavaScript bridge. Tabs share cookies and site storage. Bookmarks are local preferences. The mobile product does not depend on CEF.
 
@@ -14,7 +14,7 @@ Android has an independent Java activity with native controls. Each active page 
 
 | Boundary | Planned responsibility | Rule |
 | --- | --- | --- |
-| Browser process | CEF Chrome-style window, native menus, tabs and site identity | Keep origin and permission controls outside web content |
+| Browser process | AppKit or CEF window, native menus, tabs and site identity | Keep origin and permission controls outside web content |
 | Internal pages | Local, unprivileged start page and native settings panels | Use reviewed controllers, explicit origin checks, CSP and permission checks for each operation. Evaluate reddy:// only after an isolation review |
 | Web content | Upstream Blink and V8, sandboxed renderers and network service | Keep site isolation, TLS validation, same-origin checks and download protections intact |
 | Profile services | Existing preference, bookmark, history and password managers, with OS credential protection | Each profile has its own root. Spaces organize tabs within a profile. No durable private sessions |

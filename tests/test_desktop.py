@@ -50,7 +50,20 @@ class OverlayTest(unittest.TestCase):
                 self.assertTrue((sample / "file_url.h").is_file())
                 self.assertIn("CEF_RUNTIME_STYLE_CHROME", (sample / "simple_app.cc").read_text())
                 self.assertTrue((sample / "tab_actions.h").is_file())
-                self.assertIn("new ReddyClient()", (sample / "simple_app.cc").read_text())
+                app_code = (sample / "simple_app.cc").read_text()
+                self.assertIn("new ReddyClient()", app_code)
+                self.assertEqual((sample / "mac_window.mm").exists(), mac)
+                if mac:
+                    self.assertIn("mac_window.mm", config.read_text())
+                    host = (sample / "mac_host.inc").read_text()
+                    self.assertIn("CEF_RUNTIME_STYLE_ALLOY", host)
+                    self.assertIn("SetAsChild", host)
+                    self.assertIn("reddy::mac::Start(", app_code)
+                    tools = (sample / "page_tools.inc").read_text()
+                    self.assertTrue(tools.endswith("\n"))
+                    self.assertEqual(json.loads(tools), "(" + (build.HERE / "page_tools.js").read_text() + ")")
+                else:
+                    self.assertNotIn("mac_window.mm", config.read_text())
                 self.assertIn("ReddyStart.html", config.read_text())
                 page = (sample / "ReddyStart.html").read_text(encoding="utf-8")
                 self.assertEqual(page, build.landing())
@@ -59,6 +72,12 @@ class OverlayTest(unittest.TestCase):
                     self.assertIn('"https://' + host + '/search"',page)
                 self.assertIn('id="size"',page)
                 self.assertEqual(page.count('name="q"'),1)
+
+    def test_stock_mac_menu_cannot_replace_our_menu(self):
+        host = 'CefSettings settings;\n[[NSBundle mainBundle] loadNibNamed:@"MainMenu"\n owner:NSApp topLevelObjects:nil];'
+        self.assertNotIn('loadNibNamed:', build.configure_host(host, True))
+        with self.assertRaises(RuntimeError):
+            build.configure_host('CefSettings settings; loadNibNamed:@"MainMenu" modified', True)
 
     def test_changed_host_stops_build(self):
         for stub in ["", "CefSettings settings;\nCefSettings settings;"]:
@@ -73,6 +92,11 @@ class OverlayTest(unittest.TestCase):
         self.assertIn("script-src 'sha256-" + digest + "';",html)
         self.assertNotRegex(html,r'(src="https?:|fetch\(|XMLHttpRequest|innerHTML|eval\()')
         self.assertNotIn("@controller@",html)
+        self.assertNotIn("@style@",html)
+        self.assertNotIn("<select", html)
+        self.assertIn('id="picker"', html)
+        self.assertIn('value="Bengal"', html)
+        self.assertIn(base64.b64encode((ROOT / "docs/bengal.webp").read_bytes()).decode(), html)
         self.assertIn("settings.background_color",build.configure_host("CefSettings settings;", True))
         self.assertNotIn("@wallpaper@", html)
         self.assertNotIn("@mark@", html)

@@ -1,3 +1,12 @@
+## Reddy Browser 0.6.0-alpha.7 · Mac window
+
+Use the Apple Silicon test DMG from the matching Desktop CEF build. Quit the old app first. The test build has an ad hoc signature and no notarization. Keep Gatekeeper enabled. Use disposable data only.
+
+- Mac now opens in a Reddy window with native sidebar tabs. Use Command-Shift-S for horizontal tabs, Command-Shift-A for tab search, Command-L for the address bar and Command-Shift-T to reopen a recently closed HTTPS address.
+- Use the shield for session counts and per-host filtering. Open the menu to change address bar search or open a different profile. The start page has its own search preference.
+- Use Customize to choose Bengal, Twilight or Slate. Right-click a personal shortcut or press F2 on it to edit. Enter ! to search once with another engine.
+- Mac provides a session history, local HTTPS bookmarks, current-page media actions, a reading layout and a download menu. Site support varies. Imports from the old Chromium bookmark store, full reader extraction, playlists, PDF position recovery and cross-session download resume remain open. Windows keeps its existing browser frame. Android has a version bump only.
+
 ## 0.6.0-alpha.6 · Selected sites and network status
 
 Install the matching Android browser and Reddy Sites builds. Include only Reddy Sites in an existing per-app VPN. Use Shield → VPN and network → Selected sites in Personal. Desktop Protection now reports local interface evidence. No hosted VPN or system kill switch. Review [coverage and pending tests](docs/NETWORK_SCOPE.md).

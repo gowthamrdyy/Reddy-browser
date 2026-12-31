@@ -16,7 +16,7 @@ python browser/desktop/build.py --target windows64 --fetch
 
 This retrieves the standard SDK from the [CEF automated builds](https://cef-builds.spotifycdn.com/), checks its published archive checksum and extracts it under `build/<target>/`. Allow several GB of workspace for the SDK, debug files and compilation. Actual size depends on the kit. A full Chromium source tree is unnecessary. Never place personal data in the disposable build directory.
 
-The first window uses Chrome-style CEF UI for its address and navigation controls. The local start page uses a bundled image and a search form with DuckDuckGo, Google, Bing and Brave Search. Enter sends the query to the selected provider. Large text applies only to this start page. The React study is separate. Development profiles use ReddyDev-specific data directories. There are no custom blocking claims, extension promises or production installers.
+Mac uses a Reddy AppKit window with Alloy child views. Windows uses Chrome-style CEF controls. The local start page uses a bundled image and a search form with DuckDuckGo, Google, Bing and Brave Search. Enter sends the query to the selected provider. Large text applies only to this start page. The React study is separate. Development profiles use ReddyDev-specific data directories. There are no custom blocking claims, extension promises or production installers.
 
 ## Verification
 
@@ -26,11 +26,11 @@ The pin in `desktop/build.py` follows the [upstream example](https://github.com/
 
 ## Desktop tab controls
 
-Right-click a non-editable page area with no selection. Tabs provides per-tab audio mute. Additional pin, group and navigation commands depend on the current CEF host. Library routes to available built-in history, download and bookmark managers. Test tab search, previous, next, duplicate, reopen, vertical tab toggles and split view individually. While page content has focus outside input fields, try Alt+A for search and Alt+[ or Alt+] for adjacent tabs (Option on Mac). Check keyboard layout conflicts. The online browser uses native Chrome controls. The card grid remains a design study.
+Right-click a non-editable page area with no selection. Tabs provides per-tab audio mute. Additional pin, group and navigation commands depend on the current CEF host. Library routes to available built-in history, download and bookmark managers. Test tab search, previous, next, duplicate, reopen, vertical tab toggles and split view individually. While page content has focus outside input fields, try Alt+A for search and Alt+[ or Alt+] for adjacent tabs (Option on Mac). Check keyboard layout conflicts. On macOS the sidebar button changes tab layout in the same window. Command-Shift-A searches tabs. Option-G opens the older CEF preview grid. Chrome commands are available only on Windows.
 
 ## Profiles and appearance
 
-Use the background and text controls at the bottom of the start page. The launch page saves those choices and the search provider when local storage works. Use Customize for the background and Aa for large text. Check the separate CEF address bar independently. Run `python3 scripts/render_start.py` to inspect the local launch page without CEF. The three backgrounds are bundled with the application.
+Use Customize at the bottom of the start page and Aa at the top. The launch page saves those choices and the search provider when local storage works. Use Customize for the background and Aa for large text. The Mac toolbar menu has a separate Address bar search preference. Run `python3 scripts/render_start.py` to inspect the local launch page without CEF. The three backgrounds are bundled with the application.
 
 A second development profile uses the sibling ReddyDev-Work directory. Close Reddy before switching. On macOS, from the directory containing Reddy.app, run `REDDY_PROFILE=work ./Reddy.app/Contents/MacOS/Reddy`. In Windows PowerShell, from the extracted program directory, run the following.
 

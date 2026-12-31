@@ -1,0 +1,862 @@
+// The AppKit frame and its actions are outside the renderer. This file can
+// also be compiled with the command line SDK and a local test driver.
+#import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
+#include "mac_window.h"
+#include "network_status.h"
+
+using namespace reddy::mac;
+namespace {
+NSString* Text(const std::string& s) {
+  return [[NSString alloc] initWithBytes:s.data() length:s.size()
+                                encoding:NSUTF8StringEncoding] ?: @"";
+}
+std::string String(NSString* s) { return s.UTF8String ?: ""; }
+NSColor* RGB(unsigned value) {
+  return [NSColor colorWithSRGBRed:((value >> 16) & 255) / 255.
+                            green:((value >> 8) & 255) / 255.
+                             blue:(value & 255) / 255. alpha:1];
+}
+NSImage* Symbol(NSString* symbol, CGFloat size = 15) {
+  NSImage* icon = [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
+  return [icon imageWithSymbolConfiguration:
+      [NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightMedium]];
+}
+NSTextField* Label(NSString* s, CGFloat size, NSFontWeight weight) {
+  NSTextField* v = [NSTextField labelWithString:s];
+  v.font = [NSFont systemFontOfSize:size weight:weight];
+  v.lineBreakMode = NSLineBreakByTruncatingTail;
+  v.usesSingleLineMode = YES;
+  return v;
+}
+NSView* Surface(NSView* parent, CGFloat radius) {
+  NSView* v = [[NSView alloc] initWithFrame:NSZeroRect];
+  v.wantsLayer = YES;
+  v.layer.cornerRadius = radius;
+  v.layer.cornerCurve = kCACornerCurveContinuous;
+  v.layer.masksToBounds = YES;
+  [parent addSubview:v];
+  return v;
+}
+NSArray<NSString*>* Engines() {
+  return @[@"DuckDuckGo", @"Google", @"Bing", @"Brave"];
+}
+NSString* Destination(NSString* input, NSInteger engine) {
+  NSString* q = [input stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if (!q.length || q.length > 8192 || [q rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].length) return nil;
+  BOOL explicitURL = [q.lowercaseString hasPrefix:@"https://"] || [q.lowercaseString hasPrefix:@"http://"];
+  NSString* candidate = explicitURL ? q : [@"https://" stringByAppendingString:q];
+  NSString* authority = [q componentsSeparatedByString:@"/"].firstObject;
+  if (explicitURL || (![authority containsString:@" "] &&
+                      ([authority containsString:@"."] || [authority isEqual:@"localhost"] ||
+                       [authority hasPrefix:@"localhost:"] || [authority hasPrefix:@"["]))) {
+    NSURLComponents* c = [NSURLComponents componentsWithString:candidate];
+    if (c.host.length && !c.user && !c.password && ![q containsString:@"\\"])
+      return c.URL.absoluteString;
+    return nil;
+  }
+  if ([q containsString:@"://"] || [q.lowercaseString hasPrefix:@"javascript:"] ||
+      [q.lowercaseString hasPrefix:@"data:"] || [q.lowercaseString hasPrefix:@"file:"]) return nil;
+  NSArray* base = @[@"https://duckduckgo.com/?q=", @"https://www.google.com/search?q=",
+                    @"https://www.bing.com/search?q=", @"https://search.brave.com/search?q="];
+  return [base[engine] stringByAppendingString:
+      [q stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet]];
+}
+}  // namespace
+
+@interface RDButton : NSButton
+@property(nonatomic, strong) NSColor* fill;
+@end
+@implementation RDButton {
+  NSTrackingArea* _tracking;
+}
+// Treat decorative labels and symbols as part of the button. Close is a
+// sibling with its own hit target, never a subview of the tab button.
+- (NSView*)hitTest:(NSPoint)point {
+  return [super hitTest:point] ? self : nil;
+}
+- (void)setFill:(NSColor*)fill {
+  _fill = fill;
+  self.layer.backgroundColor = fill.CGColor;
+}
+- (void)updateTrackingAreas {
+  [super updateTrackingAreas];
+  if (_tracking) [self removeTrackingArea:_tracking];
+  _tracking = [[NSTrackingArea alloc] initWithRect:NSZeroRect
+      options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
+      owner:self userInfo:nil];
+  [self addTrackingArea:_tracking];
+}
+- (void)mouseEntered:(NSEvent*)event {
+  if (self.enabled) self.layer.backgroundColor =
+      [NSColor.labelColor colorWithAlphaComponent:.12].CGColor;
+}
+- (void)mouseExited:(NSEvent*)event { self.layer.backgroundColor = self.fill.CGColor; }
+@end
+
+@interface RDTab : NSObject
+@property(nonatomic) int number;
+@property(nonatomic, weak) NSView* view;
+@property(nonatomic, copy) NSString *url, *title;
+@property(nonatomic) BOOL busy, back, forward, closing;
+@property(nonatomic) int error;
+@end
+@implementation RDTab
+@end
+
+@interface RDShell : NSObject <NSWindowDelegate, NSTextFieldDelegate, NSPopoverDelegate>
+@property(nonatomic, strong) NSWindow* window;
+@property(nonatomic, strong) NSView* content;
+@property(nonatomic, strong) NSMutableArray<RDTab*>* tabs;
+@property(nonatomic, strong) RDTab* current;
+@property(nonatomic, copy) NSString *profile, *home;
+- (void)start;
+- (RDTab*)tab:(int)number;
+- (void)activate:(RDTab*)tab;
+- (void)refresh;
+- (void)layout;
+- (void)transfer:(const Transfer&)transfer;
+@end
+
+static RDShell* shell;
+
+@implementation RDShell {
+  NSView *_bar, *_rail, *_location, *_line;
+  NSScrollView* _scroll;
+  __weak NSScrollView* _matches;
+  NSTextField *_address, *_brand, *_section, *_profileName, *_error;
+  NSImageView *_logo, *_identity;
+  RDButton *_side, *_back, *_forward, *_refresh, *_homeButton, *_bookmark, *_shield,
+           *_more, *_add, *_overview, *_library, *_downloads, *_media;
+  NSPopover* _popover;
+  NSMutableArray<NSString*> *_saved, *_closed, *_history;
+  NSMutableDictionary<NSNumber*, NSDictionary*>* _transfers;
+  NSColor *_base, *_tint, *_tile, *_ink, *_quiet, *_active;
+  BOOL _vertical, _privateMode;
+  NSInteger _engine;
+  NSString* _prefs;
+  NSString* _lastQuery;
+}
+- (RDTab*)tab:(int)number {
+  for (RDTab* tab in _tabs) if (tab.number == number) return tab;
+  return nil;
+}
+- (RDButton*)button:(NSString*)symbol name:(NSString*)name parent:(NSView*)parent
+              click:(SEL)click {
+  RDButton* b = [[RDButton alloc] initWithFrame:NSMakeRect(0,0,32,32)];
+  b.bordered = NO;
+  b.title = @"";
+  b.target = self;
+  b.action = click;
+  b.controlSize = NSControlSizeRegular;
+  b.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+  b.image = Symbol(symbol);
+  b.imagePosition = NSImageOnly;
+  b.toolTip = name;
+  [b setAccessibilityLabel:name];
+  b.wantsLayer = YES;
+  b.layer.cornerRadius = 9;
+  b.contentTintColor = _ink;
+  [parent addSubview:b];
+  return b;
+}
+- (void)start {
+  _privateMode = [_profile isEqual:@"Private"];
+  _prefs = [@"Reddy." stringByAppendingString:_profile];
+  NSDictionary* settings = _privateMode ? nil : [NSUserDefaults.standardUserDefaults dictionaryForKey:_prefs];
+  _engine = [settings[@"engine"] integerValue];
+  if (_engine < 0 || _engine >= 4) _engine = 0;
+  _vertical = ![settings[@"horizontal"] boolValue];
+  _saved = [settings[@"saved"] mutableCopy] ?: [NSMutableArray array];
+  _closed = [NSMutableArray array];
+  _history = [NSMutableArray array];
+  _transfers = [NSMutableDictionary dictionary];
+  _tabs = [NSMutableArray array];
+  NSRect screen = NSScreen.mainScreen.visibleFrame;
+  NSRect frame = NSMakeRect(0,0,MIN(1380,screen.size.width*.92),MIN(900,screen.size.height*.91));
+  _window = [[NSWindow alloc] initWithContentRect:frame
+      styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView |
+                NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskClosable
+      backing:NSBackingStoreBuffered defer:NO];
+  _window.title = _privateMode ? @"Reddy · Private" : @"Reddy";
+  _window.titleVisibility = NSWindowTitleHidden;
+  _window.titlebarAppearsTransparent = YES;
+  _window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+  _window.releasedWhenClosed = NO;
+  _window.restorable = NO;
+  _window.tabbingMode = NSWindowTabbingModeDisallowed;
+  _window.minSize = NSMakeSize(820,510);
+  _window.movableByWindowBackground = NO;
+  _window.delegate = self;
+  [_window center];
+  NSView* root = _window.contentView;
+  root.wantsLayer = YES;
+  _rail = Surface(root,0);
+  _bar = Surface(root,0);
+  _location = Surface(_bar,12);
+  _content = Surface(root,13);
+  _content.layer.backgroundColor = RGB(0x121212).CGColor;
+  _line = Surface(_bar,1);
+  _logo = [NSImageView imageViewWithImage:NSApp.applicationIconImage];
+  [_rail addSubview:_logo];
+  _brand = Label(@"Reddy",19,NSFontWeightBold);
+  _section = Label(@"TABS",10,NSFontWeightSemibold);
+  _profileName = Label(_profile,12,NSFontWeightMedium);
+  for (NSView* v in @[_brand,_section,_profileName]) [_rail addSubview:v];
+  _scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+  _scroll.drawsBackground = NO;
+  _scroll.scrollerStyle = NSScrollerStyleOverlay;
+  _scroll.documentView = [[NSView alloc] initWithFrame:NSZeroRect];
+  [_rail addSubview:_scroll];
+  _side = [self button:@"sidebar.left" name:@"Switch tab layout" parent:_bar click:@selector(toggle:)];
+  _back = [self button:@"chevron.left" name:@"Back" parent:_bar click:@selector(back:)];
+  _forward = [self button:@"chevron.right" name:@"Forward" parent:_bar click:@selector(forward:)];
+  _refresh = [self button:@"arrow.clockwise" name:@"Reload or stop" parent:_bar click:@selector(reload:)];
+  _homeButton = [self button:@"house" name:@"Start page" parent:_bar click:@selector(home:)];
+  _shield = [self button:@"shield.lefthalf.filled" name:@"Protection" parent:_bar click:@selector(shield:)];
+  _media = [self button:@"play.rectangle" name:@"Media and reading" parent:_bar click:@selector(media:)];
+  _more = [self button:@"ellipsis.circle" name:@"Reddy menu" parent:_bar click:@selector(menu:)];
+  _bookmark = [self button:@"bookmark" name:@"Save or remove bookmark" parent:_location click:@selector(save:)];
+  _add = [self button:@"plus" name:@"New tab" parent:_rail click:@selector(newTab:)];
+  _overview = [self button:@"square.grid.2x2" name:@"Search open tabs" parent:_rail click:@selector(overview:)];
+  _library = [self button:@"book" name:@"Bookmarks and history" parent:_rail click:@selector(library:)];
+  _downloads = [self button:@"arrow.down.circle" name:@"Downloads" parent:_rail click:@selector(downloads:)];
+  _identity = [[NSImageView alloc] initWithFrame:NSZeroRect];
+  [_location addSubview:_identity];
+  _address = [[NSTextField alloc] initWithFrame:NSZeroRect];
+  _address.bordered = NO;
+  _address.drawsBackground = NO;
+  _address.focusRingType = NSFocusRingTypeNone;
+  _address.font = [NSFont systemFontOfSize:13 weight:NSFontWeightRegular];
+  _address.usesSingleLineMode = YES;
+  _address.lineBreakMode = NSLineBreakByTruncatingTail;
+  _address.baseWritingDirection = NSWritingDirectionLeftToRight;
+  _address.delegate = self;
+  _address.target = self;
+  _address.action = @selector(go:);
+  [_address setAccessibilityLabel:@"Search or enter web address"];
+  [_location addSubview:_address];
+  _error = Label(@"",13,NSFontWeightMedium);
+  _error.alignment = NSTextAlignmentCenter;
+  _error.hidden = YES;
+  [root addSubview:_error];
+  [self installMenu];
+  [self layout];
+  [_window makeKeyAndOrderFront:nil];
+  if (@available(macOS 14.0, *)) [NSApp activate]; else [NSApp activateIgnoringOtherApps:YES];
+}
+- (void)persist {
+  if (!_privateMode)
+    [NSUserDefaults.standardUserDefaults setObject:@{@"saved":_saved, @"engine":@(_engine),
+      @"horizontal":@(!_vertical)} forKey:_prefs];
+}
+- (void)layout {
+  const BOOL dark = [[_window.effectiveAppearance bestMatchFromAppearancesWithNames:
+      @[NSAppearanceNameAqua,NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua];
+  _base = RGB(dark ? 0x171819 : 0xf2f1ee);
+  _ink = RGB(dark ? 0xf4f3ef : 0x272727);
+  _quiet = RGB(dark ? 0xa9a9ae : 0x68686f);
+  _tile = RGB(dark ? 0x27282b : 0xffffff);
+  _tint = RGB(_privateMode ? (dark ? 0xcab6ff : 0x6849be) : (dark ? 0xffbc84 : 0xa24718));
+  _active = RGB(dark ? 0x393a3d : 0xffffff);
+  _window.backgroundColor = _base;
+  _location.layer.backgroundColor = _tile.CGColor;
+  _location.layer.borderColor = [_quiet colorWithAlphaComponent:.20].CGColor;
+  _location.layer.borderWidth = 1;
+  _section.textColor = _quiet;
+  _profileName.textColor = _tint;
+  _add.fill = [_tint colorWithAlphaComponent:.12];
+  _add.contentTintColor = _tint;
+  _shield.contentTintColor = _tint;
+  for (RDButton* b in @[_side,_back,_forward,_refresh,_homeButton,_more,_bookmark,
+                          _overview,_library,_downloads,_media]) b.contentTintColor = _ink;
+  CGFloat w = _window.contentView.bounds.size.width, h = _window.contentView.bounds.size.height;
+  CGFloat left = _vertical ? 212 : 8, top = _vertical ? 56 : 97;
+  _rail.frame = _vertical ? NSMakeRect(0,0,left,h) : NSMakeRect(0,h-44,w,44);
+  _bar.frame = NSMakeRect(left,h-top,w-left-8,54);
+  _content.frame = NSMakeRect(left,8,w-left-8,h-top-8);
+  _error.frame = NSMakeRect(left,round(h/2),w-left-8,26);
+  _logo.hidden = _brand.hidden = _section.hidden = !_vertical;
+  _logo.frame = NSMakeRect(12,h-84,35,35);
+  _brand.frame = NSMakeRect(52,h-79,140,26);
+  _profileName.frame = _vertical ? NSMakeRect(20,20,100,19) : NSMakeRect(w-238,10,77,20);
+  _section.frame = NSMakeRect(20,h-174,120,16);
+  _add.frame = _vertical ? NSMakeRect(12,h-138,188,36) : NSMakeRect(w-281,6,32,32);
+  _add.title = _vertical ? @"  New tab     ⌘T" : @"";
+  _add.imagePosition = _vertical ? NSImageLeading : NSImageOnly;
+  _overview.frame = _vertical ? NSMakeRect(168,h-181,30,30) : NSMakeRect(w-48,6,32,32);
+  _library.frame = _vertical ? NSMakeRect(125,14,32,32) : NSMakeRect(w-126,6,32,32);
+  _downloads.frame = _vertical ? NSMakeRect(164,14,32,32) : NSMakeRect(w-87,6,32,32);
+  _scroll.frame = _vertical ? NSMakeRect(8,56,196,h-242) : NSMakeRect(88,2,w-377,40);
+  _scroll.hasVerticalScroller = _vertical;
+  _scroll.hasHorizontalScroller = !_vertical;
+  CGFloat width = _bar.bounds.size.width;
+  CGFloat x = 0;
+  for (NSButton* b in @[_side,_back,_forward,_refresh,_homeButton]) {
+    b.frame = NSMakeRect(x,11,31,32);
+    x += 33;
+  }
+  _location.frame = NSMakeRect(x+6,9,width-x-121,36);
+  _identity.frame = NSMakeRect(11,10,16,16);
+  _address.frame = NSMakeRect(34,8,_location.bounds.size.width-72,19);
+  _bookmark.frame = NSMakeRect(_location.bounds.size.width-33,3,30,30);
+  _shield.frame = NSMakeRect(width-107,11,32,32);
+  _media.frame = NSMakeRect(width-71,11,32,32);
+  _more.frame = NSMakeRect(width-35,11,32,32);
+  _line.frame = NSMakeRect(x+16,6,_location.bounds.size.width-20,2);
+  _line.layer.backgroundColor = _tint.CGColor;
+  [self refresh];
+}
+- (void)windowDidResize:(NSNotification*)notification { [self layout]; }
+- (void)windowDidChangeEffectiveAppearance:(NSNotification*)notification { [self layout]; }
+- (void)windowDidBecomeKey:(NSNotification*)notification { [self layout]; }
+- (BOOL)windowShouldClose:(NSWindow*)sender {
+  for (RDTab* t in [_tabs copy]) if (!t.closing) Perform(Action::Close,t.number);
+  return !_tabs.count;
+}
+- (void)activate:(RDTab*)tab {
+  if (!tab || tab.closing) return;
+  [_popover close];
+  [_window makeFirstResponder:nil];
+  _current = tab;
+  for (RDTab* t in _tabs) t.view.hidden = t != tab;
+  _lastQuery = nil;
+  [self refresh];
+  [_window makeKeyAndOrderFront:nil];
+  Perform(Action::Select,tab.number);
+  NSView* document = _scroll.documentView;
+  for (NSView* v in document.subviews)
+    if (v.tag == tab.number) { [v scrollRectToVisible:v.bounds]; break; }
+}
+- (void)refresh {
+  RDTab* t = _current;
+  NSString* url = t.url ?: @"";
+  BOOL home = [url isEqual:_home] || !url.length;
+  BOOL secure = [url hasPrefix:@"https://"];
+  _error.hidden = t.error == 0;
+  if (t.error) _error.stringValue = [NSString stringWithFormat:@"Page unavailable  ·  Error %d  ·  ⌘R to retry", t.error];
+  _content.hidden = !_error.hidden;
+  _identity.image = Symbol(home ? @"magnifyingglass" : secure ? @"globe" : @"exclamationmark.triangle",13);
+  _identity.contentTintColor = home || secure ? _quiet : _tint;
+  if (!_address.currentEditor) _address.stringValue = home ? @"" : url;
+  _address.toolTip = home ? nil : url;
+  _address.placeholderString = [NSString stringWithFormat:@"Search %@ or enter address", Engines()[_engine]];
+  _back.enabled = t.back;
+  _forward.enabled = t.forward;
+  _line.hidden = !t.busy;
+  _refresh.image = Symbol(t.busy ? @"xmark" : @"arrow.clockwise");
+  _bookmark.enabled = secure && !_privateMode;
+  _bookmark.image = Symbol([_saved containsObject:url] ? @"bookmark.fill" : @"bookmark",14);
+  _section.stringValue = [NSString stringWithFormat:@"TABS   %lu", (unsigned long)_tabs.count];
+  NSView* list = _scroll.documentView;
+  for (NSView* v in [list.subviews copy]) [v removeFromSuperview];
+  CGFloat unit = _vertical ? 40 : MAX(126,MIN(198,floor(_scroll.bounds.size.width / MAX(_tabs.count,1ul))));
+  CGFloat height = _vertical ? MAX(_scroll.bounds.size.height,unit*_tabs.count) : 40;
+  list.frame = NSMakeRect(0,0,_vertical ? 196 : MAX(_scroll.bounds.size.width,unit*_tabs.count),height);
+  NSUInteger i = 0;
+  for (RDTab* item in _tabs) {
+    NSString* title = [self name:item];
+    RDButton* row = [self button:item.busy ? @"ellipsis" : [item.url isEqual:_home] ? @"house" : @"globe"
+                           name:title parent:list click:@selector(choose:)];
+    row.tag = item.number;
+    row.frame = _vertical ? NSMakeRect(3,height-40*(i+1)+2,190,36) : NSMakeRect(i*unit,3,unit-4,34);
+    row.fill = item == t ? _active : NSColor.clearColor;
+    row.image = nil;
+    NSImageView* icon = [NSImageView imageViewWithImage:Symbol(item.busy ? @"ellipsis" :
+        [item.url isEqual:_home] ? @"house.fill" : @"globe",14)];
+    icon.frame = NSMakeRect(11,9,16,16);
+    icon.contentTintColor = item == t ? _tint : _quiet;
+    [row addSubview:icon];
+    NSTextField* text = Label(title,12.5,item == t ? NSFontWeightSemibold : NSFontWeightRegular);
+    text.frame = NSMakeRect(34,8,row.bounds.size.width-65,19);
+    text.textColor = item == t ? _ink : _quiet;
+    [row addSubview:text];
+    RDButton* close = [self button:@"xmark" name:[@"Close " stringByAppendingString:title]
+                           parent:list click:@selector(closeTab:)];
+    close.image = Symbol(@"xmark",10);
+    close.contentTintColor = _quiet;
+    close.tag = item.number;
+    close.frame = NSMakeRect(NSMaxX(row.frame)-27,NSMidY(row.frame)-11,22,22);
+    ++i;
+  }
+}
+
+- (void)choose:(NSButton*)button { [self activate:[self tab:(int)button.tag]]; }
+- (void)toggle:(id)sender { _vertical = !_vertical; [self persist]; [self layout]; [self activate:_current]; }
+- (void)newTab:(id)sender { Perform(Action::NewTab,_current.number); }
+- (void)closeTab:(id)sender {
+  int number = [sender isKindOfClass:RDButton.class] ? (int)[sender tag] : _current.number;
+  Perform(Action::Close,number);
+}
+- (void)reopen:(id)sender {
+  if (!_closed.count) return;
+  Perform(Action::NewTab,_current.number,String(_closed.lastObject));
+  [_closed removeLastObject];
+}
+- (void)focus:(id)sender { [_window makeKeyAndOrderFront:nil]; [_address selectText:self]; }
+- (void)back:(id)sender { Perform(Action::Back,_current.number); }
+- (void)forward:(id)sender { Perform(Action::Forward,_current.number); }
+- (void)home:(id)sender { Perform(Action::Home,_current.number); }
+- (void)reload:(id)sender { Perform(_current.busy ? Action::Stop : Action::Reload,_current.number); }
+- (void)overview:(id)sender {
+  [_popover close];
+  _popover = [[NSPopover alloc] init];
+  _popover.behavior = NSPopoverBehaviorTransient;
+  NSViewController* controller = [[NSViewController alloc] init];
+  CGFloat h = MIN(400., 42.*_tabs.count + 75.);
+  controller.view = [[NSView alloc] initWithFrame:NSMakeRect(0,0,330,h)];
+  NSSearchField* field = [[NSSearchField alloc] initWithFrame:NSMakeRect(14,h-45,302,30)];
+  field.placeholderString = @"Search open tabs";
+  field.sendsSearchStringImmediately = YES;
+  field.target = self;
+  field.action = @selector(filterTabs:);
+  [controller.view addSubview:field];
+  NSScrollView* list = [[NSScrollView alloc] initWithFrame:NSMakeRect(10,10,310,h-68)];
+  list.drawsBackground = NO;
+  list.hasVerticalScroller = YES;
+  list.scrollerStyle = NSScrollerStyleOverlay;
+  [controller.view addSubview:list];
+  _matches = list;
+  _popover.contentViewController = controller;
+  [self filterTabs:field];
+  [_popover showRelativeToRect:_overview.bounds ofView:_overview preferredEdge:NSRectEdgeMaxX];
+  [field.window makeFirstResponder:field];
+}
+- (void)filterTabs:(NSSearchField*)field {
+  NSScrollView* list = _matches;
+  NSMutableArray<RDTab*>* matches = [NSMutableArray array];
+  for (RDTab* tab in _tabs) {
+    NSString* name = [self name:tab];
+    NSString* host = _privateMode ? @"" : [NSURL URLWithString:tab.url ?: @""].host;
+    if (!field.stringValue.length || [name localizedCaseInsensitiveContainsString:field.stringValue] ||
+        [host localizedCaseInsensitiveContainsString:field.stringValue]) [matches addObject:tab];
+  }
+  if (_popover.shown && NSApp.currentEvent.type == NSEventTypeKeyDown && NSApp.currentEvent.keyCode == 36 && matches.count) {
+    [self activate:matches.firstObject];
+    return;
+  }
+  CGFloat height = MAX(list.bounds.size.height,42.*matches.count);
+  NSView* doc = [[NSView alloc] initWithFrame:NSMakeRect(0,0,305,height)];
+  list.documentView = doc;
+  NSInteger i = 0;
+  for (RDTab* tab in matches) {
+    NSString* name = [self name:tab];
+    RDButton* row = [self button:tab == _current ? @"checkmark.circle.fill" : @"globe"
+                            name:name parent:doc click:@selector(choose:)];
+    row.tag = tab.number;
+    row.frame = NSMakeRect(0,height-42*(++i),303,39);
+    row.title = [@"   " stringByAppendingString:name];
+    row.imagePosition = NSImageLeading;
+    row.alignment = NSTextAlignmentLeft;
+    [(NSCell*)row.cell setLineBreakMode:NSLineBreakByTruncatingTail];
+    if (tab == _current) row.fill = [_tint colorWithAlphaComponent:.16];
+  }
+  if (!matches.count) {
+    NSTextField* empty = Label(@"No matching tabs",13,NSFontWeightMedium);
+    empty.frame = NSMakeRect(10,height-28,280,22);
+    [doc addSubview:empty];
+  }
+  [doc scrollPoint:NSMakePoint(0,height)];
+}
+- (NSString*)name:(RDTab*)item {
+  if (!item.url.length || [item.url isEqual:_home]) return @"New tab";
+  if (_privateMode) return @"Private tab";
+  return item.title.length ? item.title : [NSURL URLWithString:item.url].host ?: @"Web page";
+}
+- (void)recent:(id)sender { Perform(Action::Recent,_current.number); }
+- (void)go:(id)sender {
+  NSString* dest = Destination(_address.stringValue,_engine);
+  if (!dest) { NSBeep(); return; }
+  [_window makeFirstResponder:nil];
+  [self refresh];
+  Perform(Action::Navigate,_current.number,String(dest));
+}
+- (void)controlTextDidBeginEditing:(NSNotification*)note {
+  if (note.object == _address) _location.layer.borderColor = _tint.CGColor;
+}
+- (void)controlTextDidEndEditing:(NSNotification*)note {
+  if (note.object != _address) return;
+  _location.layer.borderColor = [_quiet colorWithAlphaComponent:.20].CGColor;
+  dispatch_async(dispatch_get_main_queue(), ^{ [self refresh]; });
+}
+- (BOOL)control:(NSControl*)control textView:(NSTextView*)editor doCommandBySelector:(SEL)selector {
+  if (selector != @selector(cancelOperation:)) return NO;
+  [_window makeFirstResponder:nil];
+  [self refresh];
+  Perform(Action::Select,_current.number);
+  return YES;
+}
+- (void)save:(id)sender {
+  NSString* url = _current.url;
+  if (_privateMode || ![url hasPrefix:@"https://"]) return;
+  if ([_saved containsObject:url]) [_saved removeObject:url];
+  else [_saved insertObject:url atIndex:0];
+  [self persist];
+  [self refresh];
+}
+- (void)record:(NSString*)url {
+  if (_privateMode || ![url hasPrefix:@"https://"]) return;
+  [_history removeObject:url];
+  [_history insertObject:url atIndex:0];
+  if (_history.count > 50) [_history removeLastObject];
+}
+- (void)rememberClosed:(NSString*)url {
+  if (_privateMode || ![url hasPrefix:@"https://"]) return;
+  [_closed addObject:url];
+  if (_closed.count > 12) [_closed removeObjectAtIndex:0];
+}
+- (void)jump:(NSMenuItem*)item {
+  NSInteger index = item.tag == 9 ? (NSInteger)_tabs.count-1 : item.tag-1;
+  if (index >= 0 && index < (NSInteger)_tabs.count) [self activate:_tabs[index]];
+}
+- (void)step:(NSMenuItem*)item {
+  if (!_tabs.count) return;
+  NSUInteger n = [_tabs indexOfObject:_current];
+  [self activate:_tabs[(n+_tabs.count+item.tag)%_tabs.count]];
+}
+- (void)execute:(NSMenuItem*)item {
+  Perform(static_cast<Action>(item.tag),_current.number,String(item.representedObject));
+}
+- (void)find:(id)sender {
+  [_popover close];
+  _popover = [[NSPopover alloc] init];
+  _popover.behavior = NSPopoverBehaviorTransient;
+  _popover.delegate = self;
+  NSViewController* controller = [[NSViewController alloc] init];
+  controller.view = [[NSView alloc] initWithFrame:NSMakeRect(0,0,315,58)];
+  NSSearchField* field = [[NSSearchField alloc] initWithFrame:NSMakeRect(14,14,287,30)];
+  field.placeholderString = @"Find on this page";
+  field.sendsSearchStringImmediately = YES;
+  field.target = self;
+  field.action = @selector(search:);
+  [controller.view addSubview:field];
+  _popover.contentViewController = controller;
+  [_popover showRelativeToRect:_location.bounds ofView:_location preferredEdge:NSRectEdgeMinY];
+  [field.window makeFirstResponder:field];
+}
+- (void)search:(NSSearchField*)field {
+  Action action = !field.stringValue.length ? Action::EndFind :
+      [_lastQuery isEqual:field.stringValue] ? Action::FindNext : Action::Find;
+  _lastQuery = field.stringValue;
+  Perform(action,_current.number,String(_lastQuery));
+}
+- (void)popoverDidClose:(NSNotification*)notification {
+  Perform(Action::EndFind,_current.number);
+  _lastQuery = nil;
+}
+- (NSMenuItem*)add:(NSMenu*)menu title:(NSString*)title icon:(NSString*)icon
+              click:(SEL)click key:(NSString*)key {
+  NSMenuItem* item = [menu addItemWithTitle:title action:click keyEquivalent:key];
+  if (icon.length) item.image = Symbol(icon,14);
+  if (click) item.target = self;
+  return item;
+}
+- (NSMenuItem*)command:(NSMenu*)menu title:(NSString*)title icon:(NSString*)icon
+                action:(Action)action key:(NSString*)key {
+  NSMenuItem* item = [self add:menu title:title icon:icon click:@selector(execute:) key:key];
+  item.tag = static_cast<NSInteger>(action);
+  return item;
+}
+- (void)show:(NSMenu*)menu at:(NSButton*)button {
+  CGFloat edge = button.isFlipped ? NSMaxY(button.bounds)+5 : -5;
+  [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,edge) inView:button];
+}
+- (void)shield:(id)sender {
+  auto protection = Inspect(_current.number);
+  NSMenu* menu = [[NSMenu alloc] init];
+  NSString* name = Text(protection.host);
+  [self add:menu title:@"Reddy Protection" icon:@"shield" click:nullptr key:@""];
+  [self add:menu title:[NSString stringWithFormat:@"%llu ads  ·  %llu trackers this session",
+      protection.ads,protection.trackers] icon:@"" click:nullptr key:@""];
+  if (name.length) {
+    NSMenuItem* item = [self command:menu title:[NSString stringWithFormat:@"%@ for %@",
+        protection.paused ? @"Resume" : @"Pause",name] icon:@"hand.raised" action:Action::ToggleHost key:@""];
+    item.representedObject = name;
+  }
+  NSMenuItem* strict = [self command:menu title:@"Strict tracker blocking" icon:@""
+      action:Action::Strict key:@""];
+  strict.state = protection.strict ? NSControlStateValueOn : NSControlStateValueOff;
+  [menu addItem:NSMenuItem.separatorItem];
+  [self add:menu title:Text(reddy::NetworkLabel(reddy::ReadLinks())) icon:@"network" click:nullptr key:@""];
+  [self show:menu at:_shield];
+}
+- (void)openSaved:(NSMenuItem*)item { Perform(Action::NewTab,_current.number,String(item.representedObject)); }
+- (void)addLinks:(NSArray<NSString*>*)links to:(NSMenu*)menu {
+  if (!links.count) [self add:menu title:@"No pages yet" icon:@"" click:nullptr key:@""];
+  for (NSString* url in links) {
+    NSString* title = url.length > 68 ? [[url substringToIndex:67] stringByAppendingString:@"…"] : url;
+    NSMenuItem* item = [self add:menu title:title icon:@"globe" click:@selector(openSaved:) key:@""];
+    item.representedObject = url;
+  }
+}
+- (void)library:(id)sender {
+  NSMenu* menu = [[NSMenu alloc] init];
+  if (_privateMode) {
+    [self add:menu title:@"Saving is off in Private" icon:@"lock" click:nullptr key:@""];
+  } else {
+    [self add:menu title:@"Bookmarks" icon:@"bookmark" click:nullptr key:@""];
+    [self addLinks:_saved to:menu];
+    NSMenuItem* history = [self add:menu title:@"Session history" icon:@"clock" click:nullptr key:@""];
+    history.submenu = [[NSMenu alloc] init];
+    [self addLinks:_history to:history.submenu];
+    [menu addItem:NSMenuItem.separatorItem];
+    [self add:menu title:@"Clear session history" icon:@"trash" click:@selector(clear:) key:@""];
+  }
+  [self show:menu at:_library];
+}
+- (void)clear:(id)sender { [_history removeAllObjects]; [_closed removeAllObjects]; }
+- (void)media:(id)sender {
+  NSMenu* menu = [[NSMenu alloc] init];
+  [self add:menu title:@"Current tab" icon:@"" click:nullptr key:@""];
+  for (NSArray* option in @[@[@"Play or pause",@"playpause",@"play"],@[@"Back 10 seconds",@"gobackward.10",@"back"],
+        @[@"Forward 10 seconds",@"goforward.10",@"ahead"],@[@"Cycle playback speed",@"speedometer",@"speed"],
+        @[@"Picture in Picture",@"pip",@"pip"]]) {
+    NSMenuItem* item = [self command:menu title:option[0] icon:option[1] action:Action::Media key:@""];
+    item.representedObject = option[2];
+  }
+  [self command:menu title:Inspect(_current.number).muted ? @"Unmute tab" : @"Mute tab"
+           icon:@"speaker.wave.2" action:Action::Mute key:@""];
+  [menu addItem:NSMenuItem.separatorItem];
+  [self command:menu title:@"Toggle reading layout" icon:@"text.alignleft"
+         action:Action::Read key:@""].representedObject = @"read";
+  [self show:menu at:_media];
+}
+- (void)transfer:(const Transfer&)t {
+  NSString* path = Text(t.path);
+  NSString* label = path.length ? path.lastPathComponent : @"Download";
+  NSString* progress = t.complete ? @"Complete" : t.cancelled ? @"Cancelled" : @"Interrupted";
+  if (t.running) {
+    auto size = [](int64_t bytes) { return [NSByteCountFormatter stringFromByteCount:bytes
+        countStyle:NSByteCountFormatterCountStyleFile]; };
+    progress = size(t.received);
+    if (t.total > 0) progress = [progress stringByAppendingFormat:@" of %@",size(t.total)];
+    if (t.paused) progress = [progress stringByAppendingString:@" · Paused"];
+    else if (t.speed > 0) {
+      progress = [progress stringByAppendingFormat:@" · %@/s",size(t.speed)];
+      if (t.total > t.received) progress = [progress stringByAppendingFormat:@" · %lld s left",
+          (long long)((t.total-t.received)/t.speed)];
+    }
+  }
+  _transfers[@(t.id)] = @{@"name":label, @"source":Text(t.origin), @"path":path, @"progress":progress,
+      @"running":@(t.running), @"complete":@(t.complete), @"paused":@(t.paused)};
+  if (_transfers.count > 24) {
+    for (NSNumber* number in [_transfers.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+      if (![_transfers[number][@"running"] boolValue]) { [_transfers removeObjectForKey:number]; break; }
+    }
+  }
+  _downloads.image = Symbol(t.running ? @"arrow.down.circle.fill" : @"arrow.down.circle");
+  _downloads.toolTip = [NSString stringWithFormat:@"%@ · %@",label,progress];
+}
+- (void)manage:(NSMenuItem*)item {
+  ChangeDownload([item.representedObject unsignedIntValue],static_cast<DownloadAction>(item.tag));
+}
+- (void)reveal:(NSMenuItem*)item {
+  [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:item.representedObject]]];
+}
+- (void)downloads:(id)sender {
+  NSMenu* menu = [[NSMenu alloc] init];
+  if (!_transfers.count) [self add:menu title:@"No downloads this session" icon:@"arrow.down.circle" click:nullptr key:@""];
+  for (NSNumber* key in [[_transfers.allKeys sortedArrayUsingSelector:@selector(compare:)] reverseObjectEnumerator]) {
+    NSDictionary* entry = _transfers[key];
+    [self add:menu title:[NSString stringWithFormat:@"%@ · %@",entry[@"name"],entry[@"source"]]
+         icon:@"doc" click:nullptr key:@""];
+    [self add:menu title:entry[@"progress"] icon:@"" click:nullptr key:@""];
+    if ([entry[@"running"] boolValue]) {
+      BOOL paused = [entry[@"paused"] boolValue];
+      NSMenuItem* item = [self add:menu title:paused ? @"Resume" : @"Pause" icon:paused ? @"play" : @"pause"
+                             click:@selector(manage:) key:@""];
+      item.tag = static_cast<NSInteger>(paused ? DownloadAction::Resume : DownloadAction::Pause);
+      item.representedObject = key;
+      NSMenuItem* cancel = [self add:menu title:@"Cancel" icon:@"xmark" click:@selector(manage:) key:@""];
+      cancel.tag = static_cast<NSInteger>(DownloadAction::Cancel);
+      cancel.representedObject = key;
+    } else if ([entry[@"complete"] boolValue] && [entry[@"path"] length]) {
+      [self add:menu title:@"Show in Finder" icon:@"folder" click:@selector(reveal:) key:@""].representedObject = entry[@"path"];
+    }
+  }
+  [self show:menu at:_downloads];
+}
+- (void)changeEngine:(NSMenuItem*)item { _engine = item.tag; [self persist]; [self refresh]; }
+- (void)openProfile:(NSMenuItem*)item {
+  NSArray* modes = @[@"default",@"work",@"study",@"private"];
+  if (item.tag < 0 || item.tag >= (NSInteger)modes.count) return;
+  NSWorkspaceOpenConfiguration* config = [NSWorkspaceOpenConfiguration configuration];
+  config.createsNewApplicationInstance = YES;
+  config.environment = @{@"REDDY_PROFILE":modes[item.tag]};
+  [NSWorkspace.sharedWorkspace openApplicationAtURL:NSBundle.mainBundle.bundleURL
+      configuration:config completionHandler:^(NSRunningApplication* app,NSError* error) {
+        if (error) dispatch_async(dispatch_get_main_queue(), ^{
+          NSAlert* alert = [NSAlert alertWithError:error];
+          [alert runModal];
+        });
+      }];
+}
+- (void)menu:(id)sender {
+  NSMenu* menu = [[NSMenu alloc] init];
+  [self add:menu title:[@"Reddy  ·  " stringByAppendingString:_profile] icon:@"" click:nullptr key:@""];
+  [self add:menu title:@"New tab" icon:@"plus" click:@selector(newTab:) key:@"t"];
+  NSMenuItem* profiles = [self add:menu title:@"Open profile" icon:@"person.crop.circle" click:nullptr key:@""];
+  profiles.submenu = [[NSMenu alloc] init];
+  NSInteger index = 0;
+  for (NSString* name in @[@"Personal",@"Work",@"Study",@"Private"]) {
+    NSMenuItem* item = [self add:profiles.submenu title:name icon:@"" click:@selector(openProfile:) key:@""];
+    item.tag = index++;
+    if ([name isEqual:_profile]) { item.action = nullptr; item.state = NSControlStateValueOn; }
+  }
+  [self add:menu title:@"Reopen closed tab" icon:@"arrow.uturn.backward" click:@selector(reopen:) key:@"T"];
+  [self add:menu title:_vertical ? @"Use horizontal tabs" : @"Use vertical tabs" icon:@"sidebar.left"
+         click:@selector(toggle:) key:@""];
+  [menu addItem:NSMenuItem.separatorItem];
+  [self add:menu title:@"Bookmarks and history" icon:@"book" click:@selector(library:) key:@""];
+  [self add:menu title:@"Downloads" icon:@"arrow.down.circle" click:@selector(downloads:) key:@""];
+  [self add:menu title:@"Find on page" icon:@"magnifyingglass" click:@selector(find:) key:@"f"];
+  [self command:menu title:@"Print…" icon:@"printer" action:Action::Print key:@"p"];
+  [menu addItem:NSMenuItem.separatorItem];
+  NSMenuItem* engine = [self add:menu title:@"Address bar search" icon:@"globe" click:nullptr key:@""];
+  engine.submenu = [[NSMenu alloc] init];
+  for (NSString* name in Engines()) {
+    NSMenuItem* item = [self add:engine.submenu title:name icon:@"" click:@selector(changeEngine:) key:@""];
+    item.tag = [Engines() indexOfObject:name];
+    item.state = item.tag == _engine ? NSControlStateValueOn : NSControlStateValueOff;
+  }
+  [self add:menu title:@"About Reddy" icon:@"info.circle" click:@selector(about:) key:@""];
+  [self show:menu at:_more];
+}
+- (void)about:(id)sender {
+  [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
+      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.7",NSAboutPanelOptionVersion:@"",
+      @"Copyright":@"Developer preview · Use sample data only"}];
+}
+- (void)installMenu {
+  NSMenu* main = [[NSMenu alloc] init];
+  NSMenu* app = [[NSMenu alloc] initWithTitle:@"Reddy"];
+  NSMenu* file = [[NSMenu alloc] initWithTitle:@"File"];
+  NSMenu* edit = [[NSMenu alloc] initWithTitle:@"Edit"];
+  NSMenu* view = [[NSMenu alloc] initWithTitle:@"View"];
+  NSMenu* tabs = [[NSMenu alloc] initWithTitle:@"Tabs"];
+  NSMenu* window = [[NSMenu alloc] initWithTitle:@"Window"];
+  for (NSMenu* sub in @[app,file,edit,view,tabs,window])
+    [main addItemWithTitle:sub.title action:nullptr keyEquivalent:@""].submenu = sub;
+  [self add:app title:@"About Reddy" icon:@"" click:@selector(about:) key:@""];
+  [app addItem:NSMenuItem.separatorItem];
+  [app addItemWithTitle:@"Hide Reddy" action:@selector(hide:) keyEquivalent:@"h"];
+  [app addItemWithTitle:@"Quit Reddy" action:@selector(terminate:) keyEquivalent:@"q"];
+  [self add:file title:@"New Tab" icon:@"" click:@selector(newTab:) key:@"t"];
+  [self add:file title:@"Close Tab" icon:@"" click:@selector(closeTab:) key:@"w"];
+  [self add:file title:@"Reopen Closed Tab" icon:@"" click:@selector(reopen:) key:@"T"];
+  [self add:file title:@"Bookmark Page" icon:@"" click:@selector(save:) key:@"d"];
+  [self command:file title:@"Print…" icon:@"" action:Action::Print key:@"p"];
+  [edit addItemWithTitle:@"Undo" action:NSSelectorFromString(@"undo:") keyEquivalent:@"z"];
+  [edit addItemWithTitle:@"Redo" action:NSSelectorFromString(@"redo:") keyEquivalent:@"Z"];
+  [edit addItem:NSMenuItem.separatorItem];
+  [edit addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+  [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+  [edit addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+  [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+  [self add:edit title:@"Find…" icon:@"" click:@selector(find:) key:@"f"];
+  [self add:view title:@"Open Location" icon:@"" click:@selector(focus:) key:@"l"];
+  [self add:view title:@"Back" icon:@"" click:@selector(back:) key:@"["];
+  [self add:view title:@"Forward" icon:@"" click:@selector(forward:) key:@"]"];
+  [self add:view title:@"Reload" icon:@"" click:@selector(reload:) key:@"r"];
+  [self command:view title:@"Zoom In" icon:@"" action:Action::ZoomIn key:@"="];
+  [self command:view title:@"Zoom Out" icon:@"" action:Action::ZoomOut key:@"-"];
+  [self command:view title:@"Actual Size" icon:@"" action:Action::ActualSize key:@"0"];
+  [view addItemWithTitle:@"Toggle Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"]
+      .keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagControl;
+  [self add:tabs title:@"Switch Tab Layout" icon:@"" click:@selector(toggle:) key:@"S"];
+  [self add:tabs title:@"Search Open Tabs" icon:@"" click:@selector(overview:) key:@"A"];
+  [self add:tabs title:@"Previous Tab" icon:@"" click:@selector(step:) key:@"{"].tag = -1;
+  [self add:tabs title:@"Next Tab" icon:@"" click:@selector(step:) key:@"}"].tag = 1;
+  [self add:tabs title:@"Last Active Tab" icon:@"" click:@selector(recent:) key:@"e"];
+  for (int i=1; i<=9; ++i) {
+    NSString* key = @(i).stringValue;
+    [self add:tabs title:i==9 ? @"Last Tab" : [@"Tab " stringByAppendingString:key]
+           icon:@"" click:@selector(jump:) key:key].tag = i;
+  }
+  [window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+  [window addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
+  NSApp.mainMenu = main;
+  NSApp.windowsMenu = window;
+}
+@end
+
+namespace reddy::mac {
+View Content() {
+  NSSize size = shell.content.bounds.size;
+  return {(__bridge void*)shell.content,static_cast<int>(size.width),static_cast<int>(size.height)};
+}
+View Start(const std::string& profile, const std::string& start_url) {
+  shell = [[RDShell alloc] init];
+  shell.profile = Text(profile);
+  shell.home = Text(start_url);
+  [shell start];
+  return Content();
+}
+void Added(int number, void* view) {
+  RDTab* tab = [[RDTab alloc] init];
+  tab.number = number;
+  tab.view = (__bridge NSView*)view;
+  tab.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  tab.view.frame = shell.content.bounds;
+  [shell.tabs addObject:tab];
+  [shell activate:tab];
+}
+bool Select(int number) {
+  RDTab* tab = [shell tab:number];
+  if (!tab || tab.closing) return false;
+  [shell activate:tab];
+  return true;
+}
+void Detach(int number) {
+  RDTab* tab = [shell tab:number];
+  if (!tab || tab.closing) return;
+  tab.closing = YES;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (shell.current == tab) [shell.window makeFirstResponder:nil];
+    [tab.view removeFromSuperview];
+  });
+}
+void Removed(int number) {
+  RDTab* tab = [shell tab:number];
+  if (!tab) return;
+  [shell rememberClosed:tab.url];
+  NSUInteger old = [shell.tabs indexOfObject:tab];
+  [shell.tabs removeObject:tab];
+  if (!shell.tabs.count) {
+    shell.current = nil;
+    [shell.window orderOut:nil];
+  } else if (shell.current == tab) {
+    [shell activate:shell.tabs[MIN(old,shell.tabs.count-1)]];
+  } else {
+    [shell refresh];
+  }
+}
+void Address(int number, const std::string& url) {
+  RDTab* tab = [shell tab:number];
+  if (!tab) return;
+  tab.url = Text(url);
+  tab.title = nil;
+  tab.error = 0;
+  if (tab == shell.current && [shell.window.firstResponder isKindOfClass:NSTextView.class])
+    [shell.window makeFirstResponder:nil];
+  [shell record:tab.url];
+  [shell refresh];
+}
+void Title(int number, const std::string& title) {
+  [shell tab:number].title = Text(title);
+  [shell refresh];
+}
+void Failure(int number, int code) {
+  [shell tab:number].error = code;
+  [shell refresh];
+}
+void Loading(int number, bool busy, bool back, bool forward) {
+  RDTab* tab = [shell tab:number];
+  tab.busy = busy;
+  tab.back = back;
+  tab.forward = forward;
+  if (busy) tab.error = 0;
+  [shell refresh];
+}
+void Download(const Transfer& transfer) { [shell transfer:transfer]; }
+}  // namespace reddy::mac

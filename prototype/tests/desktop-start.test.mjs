@@ -5,16 +5,23 @@ import vm from "node:vm";
 const controller = readFileSync("browser/desktop/start.js", "utf8");
 function launch(storage, hash = "") {
   const nodes = {};
-  const walls = ["Munnar", "Twilight", "Solid"].map((value) => ({
+  const walls = ["Bengal", "Twilight", "Solid"].map((value) => ({
     value,
-    checked: value === "Munnar",
+    checked: value === "Bengal",
   }));
+  const choices = ["DuckDuckGo", "Google", "Bing", "Brave"].map(provider => ({
+    dataset: { provider }, setAttribute() {}, focus() { this.focused = true; },
+  }));
+  nodes["choices"] = choices;
   const one = (key) =>
-    (nodes[key] ??= { value: "DuckDuckGo", focus() {}, setAttribute() {} });
+    (nodes[key] ??= { value: "DuckDuckGo", focus() {}, setAttribute() {}, style: {setProperty() {}},
+       classList: {toggle() {}}, getBoundingClientRect: () => ({top:230, bottom:296}) });
   const document = {
     querySelector: one,
     querySelectorAll: (selector) =>
-      selector === "#engines button" ? [] : walls,
+      selector === "#picker button" ? choices :
+      selector.includes("wallpaper") ? walls : [],
+    addEventListener() {},
     documentElement: { dataset: {}, style: { setProperty() {} } },
     body: { classList: { toggle() {} } },
   };
@@ -22,7 +29,7 @@ function launch(storage, hash = "") {
     document,
     localStorage: storage,
     location: { hash },
-    setInterval() {},
+    innerHeight: 768, URL, setInterval() {},
   });
   return one;
 }
@@ -80,12 +87,12 @@ test("desktop accent is validated, retained and reset", () => {
   let data = '{"accent":"unknown"}';
   const storage = { getItem: () => data, setItem: (_, v) => (data = v) };
   const page = launch(storage);
-  assert.equal(page("#accent").value, "Rose");
+  assert.equal(page("#accent").value, "Amber");
   page("#accent").value = "Ocean";
   page("#accent").onchange();
   assert.equal(launch(storage)("#accent").value, "Ocean");
   page("#reset").onclick();
-  assert.equal(launch(storage)("#accent").value, "Rose");
+  assert.equal(launch(storage)("#accent").value, "Amber");
 });
 
 test("minimal layout preserves clock preferences across layout changes", () => {
@@ -175,4 +182,33 @@ test("private start page avoids persistent preferences and exposes session guida
   assert.equal(open, true);
   page("#closeConnect").onclick();
   assert.equal(open, false);
+});
+
+test("start picker selects with keyboard, closes and persists a validated provider", () => {
+  let saved = "";
+  const storage = {getItem: () => saved, setItem: (_, v) => (saved = v)};
+  const page = launch(storage);
+  const picker = page("#picker"), options = page("choices");
+  page("#engine").onkeydown({key:"ArrowDown",preventDefault() {}});
+  assert.equal(picker.hidden,false);
+  picker.onkeydown({key:"End",target:options[0],preventDefault() {}});
+  assert.equal(options[3].focused,true);
+  options[3].onclick();
+  assert.equal(picker.hidden,true);
+  assert.equal(launch(storage)("#engine").value,"Brave");
+  page("#engine").onclick();
+  picker.onkeydown({key:"Escape"});
+  assert.equal(picker.hidden,true);
+});
+
+test("custom shortcuts reject unsafe targets and credentials", () => {
+  let writes = 0;
+  const page = launch({getItem: () => null, setItem: () => ++writes});
+  page("#shortcutName").value = "News";
+  for (const url of ["javascript:alert(1)", "file:///private", "https://host@invalid.test/"]) {
+    page("#shortcutURL").value = url;
+    page("#saveLink").onclick();
+    assert.match(page("#linkError").textContent, /HTTPS/);
+  }
+  assert.equal(writes,0);
 });

@@ -43,10 +43,11 @@ def download(directory, name):
 
 def landing():
     html = (HERE / 'start.html').read_text(encoding='utf-8')
+    html = html.replace('@style@', (HERE / 'start.css').read_text(encoding='utf-8'))
     for key, file, mime in [
         ('mark', 'design/branding/reverse.svg', 'svg+xml'),
         ('evening', 'android/res/drawable-nodpi/evening.webp', 'webp'),
-        ('wallpaper', 'android/res/drawable-nodpi/hills.webp', 'webp'),
+        ('wallpaper', 'docs/bengal.webp', 'webp'),
     ]:
         encoded = base64.b64encode((ROOT / file).read_bytes()).decode('ascii')
         html = html.replace('@' + key + '@', 'data:image/' + mime + ';base64,' + encoded)
@@ -64,6 +65,12 @@ def configure_host(src, mac):
     # Refuse to run if the platform bootstrap cannot initialize the sandbox.
     src = re.sub(r'settings\.no_sandbox\s*=\s*(true|1)\s*;', 'return 1;', src)
     if mac:
+        # Our AppKit host installs the application menu. Loading the sample
+        # nib later would replace it and reclaim Command-key equivalents.
+        src = re.sub(r'\[\[NSBundle mainBundle\] loadNibNamed:@"MainMenu"\s+'
+                     r'owner:NSApp\s+topLevelObjects:nil\];', '', src)
+        if 'loadNibNamed:@"MainMenu"' in src:
+            raise RuntimeError("Review CEF application menu bootstrap")
         profile = '''
   const char* home = std::getenv("HOME");
   if (!home || home[0] != '/') { return 1; }
@@ -132,6 +139,16 @@ add_custom_command(TARGET Reddy POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
   "${CMAKE_CURRENT_SOURCE_DIR}/ReddyStart.html" "''' + target + '''/ReddyStart.html" VERBATIM)
 '''
+    if mac:
+        code += """
+target_sources(Reddy PRIVATE mac_window.mm)
+target_link_libraries(Reddy "-framework QuartzCore")
+set_source_files_properties(mac_window.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+"""
+        for file in ("mac_window.h", "mac_window.mm", "mac_host.inc", "mac_downloads.h"):
+            shutil.copyfile(HERE / file, sample / file)
+        tools = (HERE / "page_tools.js").read_text(encoding="utf-8")
+        (sample / "page_tools.inc").write_text(json.dumps("(" + tools + ")") + "\n", encoding="ascii")
     cmake.write_text(code, encoding='utf-8')
     (sample / 'ReddyStart.html').write_text(landing(), encoding='utf-8')
     shutil.copyfile(HERE / 'reddy_app.cc', sample / 'simple_app.cc')

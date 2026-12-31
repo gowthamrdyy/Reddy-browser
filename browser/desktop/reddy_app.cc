@@ -20,6 +20,18 @@
 #include "include/cef_id_mappers.h"
 #include "include/cef_menu_model.h"
 #include "tests/cefsimple/tab_actions.h"
+#if defined(OS_MAC)
+#include "tests/cefsimple/mac_window.h"
+#include "include/cef_download_handler.h"
+#include <map>
+namespace reddy::mac {
+namespace {
+extern std::string home;
+void Embed(CefWindowInfo& window, View view);
+bool Open(CefRefPtr<CefClient> client, const std::string& url);
+}
+}
+#endif
 
 namespace {
 constexpr int kTabMenu = MENU_ID_USER_FIRST + 100;
@@ -88,6 +100,10 @@ class CancelLoad final : public CefResourceRequestHandler {
   IMPLEMENT_REFCOUNTING(CancelLoad);
 };
 
+#if defined(OS_MAC)
+#include "tests/cefsimple/mac_downloads.h"
+#endif
+
 class FilterHandler final : public CefRequestHandler {
  public:
   FilterHandler() : protection(reddy::Rules{
@@ -108,6 +124,14 @@ class FilterHandler final : public CefRequestHandler {
     return new CancelLoad();
   }
 
+#if defined(OS_MAC)
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                        const CefString& url, WindowOpenDisposition, bool user_gesture) override {
+    if (user_gesture && !WebHost(url).empty())
+      reddy::mac::Open(SimpleHandler::GetInstance(), url.ToString());
+    return true;
+  }
+#endif
   reddy::Protection protection;
  private:
   IMPLEMENT_REFCOUNTING(FilterHandler);
@@ -262,9 +286,14 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
 
  private:
   static int Command(CefRefPtr<CefBrowserHost> host, int index) {
+#if defined(OS_MAC)
+    // Chrome command IDs are not valid for an embedded Alloy browser.
+    return -1;
+#else
     return reddy::AvailableCommand(index,
         [](const char* name) { return cef_id_for_command_id_name(name); },
         [host](int id) { return host->CanExecuteChromeCommand(id); });
+#endif
   }
 
   static bool Run(CefRefPtr<CefBrowser> browser, int index) {
@@ -279,10 +308,49 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
   IMPLEMENT_REFCOUNTING(TabControls);
 };
 
-// Leave CEF's lifetime, permission handling, navigation and site identity UI intact.
+#if defined(OS_MAC)
+constexpr bool kEmbedded = true;
+#else
+constexpr bool kEmbedded = false;
+#endif
 class ReddyClient final : public SimpleHandler {
  public:
-  ReddyClient() : SimpleHandler(false), filter_(new FilterHandler()), controls_(new TabControls(filter_)) {}
+  ReddyClient() : SimpleHandler(kEmbedded), filter_(new FilterHandler()), controls_(new TabControls(filter_)) {}
+#if defined(OS_MAC)
+  reddy::Protection& guard() { return filter_->protection; }
+  TabControls* tabs() { return controls_.get(); }
+  Downloads* downloads() { return downloads_.get(); }
+  CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return downloads_; }
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
+                     const CefString& url, const CefString&, WindowOpenDisposition,
+                     bool gesture, const CefPopupFeatures&, CefWindowInfo& window,
+                     CefRefPtr<CefClient>&, CefBrowserSettings&,
+                     CefRefPtr<CefDictionaryValue>&, bool*) override {
+    if (!gesture || (!url.empty() && url != "about:blank" && WebHost(url).empty()))
+      return true;
+    reddy::mac::Embed(window, reddy::mac::Content());
+    return false;
+  }
+  void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
+    reddy::mac::Title(browser->GetIdentifier(), title.ToString());
+  }
+  void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading,
+                            bool back, bool forward) override {
+    reddy::mac::Loading(browser->GetIdentifier(), loading, back, forward);
+  }
+  void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                   ErrorCode error, const CefString&, const CefString&) override {
+    if (frame && frame->IsMain() && error != ERR_ABORTED)
+      reddy::mac::Failure(browser->GetIdentifier(), static_cast<int>(error));
+  }
+  bool DoClose(CefRefPtr<CefBrowser> browser) override {
+    // A default Alloy close targets the entire parent NSWindow. Release only
+    // the approved child after the beforeunload check has completed.
+    SimpleHandler::DoClose(browser);
+    reddy::mac::Detach(browser->GetIdentifier());
+    return true;
+  }
+#endif
   void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, cef_transition_type_t) override {
     if (frame && frame->IsMain())
       ApplyPlayerFilter(frame, filter_->protection.Paused(WebHost(frame->GetURL())));
@@ -295,13 +363,25 @@ class ReddyClient final : public SimpleHandler {
     SimpleHandler::OnAfterCreated(browser);
     controls_->state->ClosePanel();
     controls_->state->order.Add(browser->GetIdentifier());
+#if defined(OS_MAC)
+    reddy::mac::Added(browser->GetIdentifier(), browser->GetHost()->GetWindowHandle());
+#endif
   }
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
     controls_->state->ClosePanel();
     controls_->state->order.Remove(browser->GetIdentifier());
+#if defined(OS_MAC)
+    reddy::mac::Removed(browser->GetIdentifier());
+#endif
     SimpleHandler::OnBeforeClose(browser);
   }
-  void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, const CefString&) override {
+  void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override {
+#if defined(OS_MAC)
+    if (frame->IsMain()) reddy::mac::Address(browser->GetIdentifier(), url.ToString());
+#else
+    (void)browser;
+    (void)url;
+#endif
     if (frame->IsMain()) controls_->state->ClosePanel();
   }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return controls_; }
@@ -316,8 +396,15 @@ class ReddyClient final : public SimpleHandler {
  private:
   CefRefPtr<FilterHandler> filter_;
   CefRefPtr<TabControls> controls_;
+#if defined(OS_MAC)
+  CefRefPtr<Downloads> downloads_{new Downloads()};
+#endif
 };
 }  // namespace
+
+#if defined(OS_MAC)
+#include "tests/cefsimple/mac_host.inc"
+#endif
 
 SimpleApp::SimpleApp() = default;
 
@@ -326,6 +413,7 @@ void SimpleApp::OnContextInitialized() {
   CefWindowInfo window;
 #if defined(OS_WIN)
   window.SetAsPopup(nullptr, "Reddy");
+  window.runtime_style = CEF_RUNTIME_STYLE_CHROME;
   constexpr bool mac = false;
   wchar_t mode[16] = {};
   const DWORD count = GetEnvironmentVariableW(L"REDDY_PROFILE", mode, 16);
@@ -337,7 +425,6 @@ void SimpleApp::OnContextInitialized() {
 #else
 #error This desktop build supports macOS and Windows.
 #endif
-  window.runtime_style = CEF_RUNTIME_STYLE_CHROME;
   const auto context = CefRequestContext::GetGlobalContext();
   if (!context || (requested_private && !context->GetCachePath().empty())) {
     CefQuitMessageLoop();
@@ -347,7 +434,15 @@ void SimpleApp::OnContextInitialized() {
   std::string url = CefGetPath(PK_DIR_EXE, directory)
       ? reddy::StartURL(directory.ToString(), mac) : "about:blank";
   if (requested_private && url != "about:blank") url += "#private";
-  // Use CEF's real address, certificate and tab controls for this first build.
+#if defined(OS_MAC)
+  if (url == "about:blank") {
+    CefQuitMessageLoop();
+    return;
+  }
+  reddy::mac::home = url;
+  reddy::mac::Embed(window, reddy::mac::Start(
+      reddy::ProfileLabel(context->GetCachePath().ToString()), url));
+#endif
   CefRefPtr<SimpleHandler> client(new ReddyClient());
   CefBrowserSettings options;
   if (!CefBrowserHost::CreateBrowser(window, client, url, options, nullptr,

@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - 'browser/desktop/**'
+      - 'docs/bengal.webp'
+      - 'docs/inter.woff2'
+      - 'tests/mac_window.mm'
       - 'design/branding/**'
       - 'design/icons/**'
       - 'android/res/drawable-nodpi/**'
@@ -35,6 +38,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - name: Exercise the native Mac window with twelve local views
+        if: matrix.target == 'macosarm64'
+        run: |
+          clang++ -std=c++20 -fobjc-arc -mmacosx-version-min=13.0 -Wall -Wextra -Werror -Wno-unused-parameter \
+            tests/mac_window.mm browser/desktop/network_status.cc -framework AppKit -framework QuartzCore \
+            -o "$RUNNER_TEMP/mac-window-test"
+          "$RUNNER_TEMP/mac-window-test" --views
       - name: Build with the precompiled CEF standard distribution
         run: python browser/desktop/build.py --target ${{ matrix.target }} --fetch
       - name: Check output and collect build evidence

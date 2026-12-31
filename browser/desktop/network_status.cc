@@ -2,8 +2,11 @@
 #include "network_status.h"
 #if defined(_WIN32)
 #include <winsock2.h>
+// IP Helper exposes the NETIO table APIs only after the socket address types.
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <iphlpapi.h>
+#include <netioapi.h>
 #pragma comment(lib, "iphlpapi.lib")
 #elif defined(__APPLE__)
 #include <ifaddrs.h>

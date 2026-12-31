@@ -26,7 +26,8 @@
     if (!privateStart) saved = JSON.parse(localStorage.getItem(key));
   } catch {}
   if (providers.has(saved?.engine)) engine.value = saved.engine;
-  const wallpaper = walls.find((el) => el.value === saved?.wall);
+  const previous = saved?.wall === "Munnar" ? "Bengal" : saved?.wall;
+  const wallpaper = walls.find((el) => el.value === previous);
   if (wallpaper) wallpaper.checked = true;
   let large = saved?.large === true;
   const layout = one("#layout");
@@ -35,7 +36,7 @@
     : "Center";
   const accent = one("#accent");
   const safeAccent = (name) =>
-    ["Rose", "Ocean", "Forest"].includes(name) ? name : "Rose";
+    ["Amber", "Rose", "Ocean", "Forest"].includes(name) ? name : "Amber";
   accent.value = safeAccent(saved?.accent);
   const visible = one("#timeVisible"),
     format = one("#format"),
@@ -57,6 +58,134 @@
     ["!br", "Brave"],
   ]);
   const buttons = [...document.querySelectorAll("#engines button")];
+  const picker = one("#picker");
+  const options = [...document.querySelectorAll("#picker button")];
+  const settings = [
+    [layout, [...document.querySelectorAll("#layouts button")]],
+    [accent, [...document.querySelectorAll("#accents button")]],
+  ];
+  function position(list) {
+    const bounds = form.getBoundingClientRect();
+    list.classList.toggle("up", innerHeight - bounds.bottom < 240 && bounds.top > innerHeight - bounds.bottom);
+  }
+  function showPicker(open, last = false) {
+    picker.hidden = !open;
+    engine.setAttribute("aria-expanded", String(open));
+    if (open) {
+      one("#engines").hidden = true;
+      position(picker);
+      (last ? options.at(-1) : options.find(b => b.dataset.provider === engine.value) || options[0]).focus();
+    }
+  }
+  engine.onclick = () => showPicker(picker.hidden);
+  engine.onkeydown = (event) => {
+    if (!["ArrowDown","ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    showPicker(true, event.key === "ArrowUp");
+  };
+  picker.onkeydown = (event) => {
+    const index = options.indexOf(event.target);
+    if (event.key === "Escape") {
+      showPicker(false);
+      engine.focus();
+    } else if (["ArrowUp","ArrowDown","Home","End"].includes(event.key)) {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      options[event.key === "Home" ? 0 : event.key === "End" ? options.length - 1 :
+        (index + step + options.length) % options.length].focus();
+    }
+  };
+  for (const button of options) {
+    button.onclick = () => {
+      engine.value = button.dataset.provider;
+      showPicker(false);
+      engine.onchange();
+    };
+  }
+  for (const [input, group] of settings) {
+    for (const button of group) button.onclick = () => {
+      input.value = button.value;
+      input.onchange();
+    };
+  }
+  const outside = (e) => {
+    if (!picker.hidden && !picker.contains(e.target) && !engine.contains(e.target)) showPicker(false);
+  };
+  document.addEventListener("pointerdown", outside);
+  document.addEventListener("focusin", outside);
+  function syncChoices(name) {
+    one("#initial").textContent = name[0];
+    engine.setAttribute("data-provider", name);
+    engine.setAttribute("aria-label", "Choose search engine, " + name);
+    for (const button of options)
+      button.setAttribute("aria-pressed", String(button.dataset.provider === name));
+    for (const [input, group] of settings)
+      for (const button of group)
+        button.setAttribute("aria-pressed", String(input.value === button.value));
+  }
+
+  const add = one("#add"), edit = one("#edit");
+  const linkName = one("#shortcutName"), linkURL = one("#shortcutURL");
+  let editing = -1;
+  function safeLink(link) {
+    if (typeof link?.name !== "string" || !link.name.trim() || link.name.length > 26 ||
+        typeof link.url !== "string" || link.url.length > 2048) return false;
+    try {
+      const parsed = new URL(link.url);
+      return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+    } catch { return false; }
+  }
+  const links = privateStart || !Array.isArray(saved?.links) ? [] :
+    saved.links.slice(0,6).filter(safeLink).map(({name,url}) => ({name,url}));
+  function editLink(index) {
+    editing = index;
+    one("#addTitle").textContent = index < 0 ? "Add shortcut" : "Edit shortcut";
+    one("#deleteLink").hidden = index < 0;
+    one("#linkError").textContent = "";
+    linkName.value = links[index]?.name || "";
+    linkURL.value = links[index]?.url || "";
+    edit.showModal();
+    linkName.focus();
+  }
+  function renderLinks() {
+    add.hidden = privateStart || links.length >= 6;
+    for (const node of document.querySelectorAll(".customLink")) node.remove();
+    links.forEach(({name,url}, i) => {
+      const a = document.createElement("a");
+      a.className = "customLink";
+      a.href = url;
+      a.rel = "noreferrer";
+      a.title = name + " · Right-click or press F2 to edit";
+      const icon = document.createElement("i"), label = document.createElement("span");
+      icon.textContent = name.slice(0,1).toUpperCase();
+      label.textContent = name;
+      a.append(icon, label);
+      a.oncontextmenu = (event) => { event.preventDefault(); editLink(i); };
+      a.onkeydown = (event) => { if (event.key === "F2") { event.preventDefault(); editLink(i); } };
+      add.before(a);
+    });
+  }
+  function commitLinks() {
+    edit.close();
+    renderLinks();
+    update(true);
+  }
+  add.onclick = () => editLink(-1);
+  one("#cancelEdit").onclick = () => edit.close();
+  one("#deleteLink").onclick = () => {
+    if (editing >= 0) { links.splice(editing, 1); commitLinks(); }
+  };
+  one("#saveLink").onclick = () => {
+    if (privateStart || (editing < 0 && links.length >= 6)) return;
+    const link = {name: linkName.value.trim(), url: linkURL.value.trim()};
+    if (!safeLink(link)) {
+      one("#linkError").textContent = "Use a name and an HTTPS address without credentials.";
+      return;
+    }
+    links[editing < 0 ? links.length : editing] = link;
+    commitLinks();
+  };
+  renderLinks();
   function preview() {
     const raw = field.value.trimStart();
     const key = raw.split(/ +/, 1)[0].toLowerCase();
@@ -70,6 +199,7 @@
       !raw.includes(" ") &&
       [...shortcuts.keys()].some((k) => k.startsWith(key));
     one("#engines").hidden = !choosing;
+    if (choosing) position(one("#engines"));
     for (const button of buttons)
       button.hidden = !button.dataset.key.startsWith(key);
     hint.className = once || choosing ? "once" : "";
@@ -99,6 +229,8 @@
     event.formData.set("q", query);
   };
   function paint() {
+    for (const input of [dim, blur])
+      input.style.setProperty("--pct", (100 * input.value / input.max) + "%");
     const root = document.documentElement.style;
     root.setProperty("--light", String(1 - Number(dim.value) / 100));
     root.setProperty("--blur", blur.value + "px");
@@ -114,11 +246,11 @@
     visible.disabled = minimal;
     format.disabled = !showClock;
     clock();
-    const wall = walls.find((el) => el.checked)?.value || "Munnar";
+    const wall = walls.find((el) => el.checked)?.value || "Bengal";
     const name = providers.has(engine.value) ? engine.value : "DuckDuckGo";
     document.documentElement.dataset.wall = wall;
     document.body.classList.toggle("large", large);
-    one("#wall").textContent = wall;
+    syncChoices(name);
     size.setAttribute("aria-pressed", String(large));
     preview();
     one("input[type=search]").placeholder = "Search " + name;
@@ -128,6 +260,7 @@
           key,
           JSON.stringify({
             engine: name,
+            links,
             wall,
             large,
             layout: layout.value,
@@ -151,7 +284,7 @@
     walls[0].checked = true;
     visible.checked = format.checked = true;
     dim.value = blur.value = 0;
-    accent.value = "Rose";
+    accent.value = "Amber";
     layout.value = "Center";
     large = false;
     update(true);
@@ -167,16 +300,16 @@
   };
   one("#custom").onclick = () => panel.showModal();
   one("#close").onclick = () => panel.close();
-  panel.onclick = (e) => {
-    const r = panel.getBoundingClientRect();
+  for (const modal of [panel, connection, edit]) modal.onclick = (e) => {
+    const r = modal.getBoundingClientRect();
     if (
-      e.target === panel &&
+      e.target === modal &&
       (e.clientX < r.left ||
         e.clientX > r.right ||
         e.clientY < r.top ||
         e.clientY > r.bottom)
     )
-      panel.close();
+      modal.close();
   };
   function clock() {
     const now = new Date();

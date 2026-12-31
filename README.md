@@ -12,7 +12,7 @@ Reddy aims to make everyday browsing feel personal without requiring an account.
 
 ## Privacy and connection
 
-On Android, use the shield next to the address bar. On macOS and Windows, right-click a page and choose **Protection**. Filtering is on by default. View actual counts and pause filtering for a host if a site breaks.
+On Android, use the shield next to the address bar. On macOS use the toolbar shield. On either desktop you can also right-click a page and choose **Protection**. Filtering is on by default. View actual counts and pause filtering for a host if a site breaks.
 
 On Android 9+, open the browser menu, tap the profile name and choose **Private**. On desktop use **Reddy Private** from the extracted package. Read the [session boundaries, test steps and network options](docs/PRIVACY.md).
 
@@ -21,10 +21,10 @@ On Android 9+, open the browser menu, tap the profile name and choose **Private*
 | Project | What you can work on | Instructions |
 | --- | --- | --- |
 | Android | HTTPS navigation, four search engines, tabs, bookmarks and site-data controls | [Build a test APK](android/README.md) |
-| Desktop | C++ host, native Chromium controls, a local start page and platform builds | [Build with CEF](browser/README.md) |
+| Desktop | AppKit on Mac, native CEF controls on Windows, a local start page and platform builds | [Build with CEF](browser/README.md) |
 | Design preview | Custom tab layouts, Glass and opaque themes, Spaces and the privacy panel using local sample content | [Run the preview](#run-the-preview) |
 
-The desktop host currently uses CEF's own browser controls. The React preview explores future UI and cannot open real websites. Extension support is outside the first milestone.
+macOS uses an AppKit window with embedded CEF pages. Windows retains the Chrome-style CEF window. The React preview explores future UI and cannot open real websites. Extension support is outside the first milestone.
 
 ## Run the preview
 

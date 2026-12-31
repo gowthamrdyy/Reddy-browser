@@ -1,185 +1,94 @@
 <!doctype html>
-<html lang="en" data-wall="Munnar">
+<html lang="en" data-wall="Bengal">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'sha256-@digest@'; base-uri 'none'; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
-<title>Reddy · Start</title>
-<style>
-@font-face{font-family:Inter;src:url('@inter@') format('woff2');font-weight:100 900;font-display:swap}
-*{box-sizing:border-box}
-:root{--day:url('@wallpaper@');--night:url('@evening@');--wall:var(--day);--line:#ffffff38;--accent:#ffc79e;color-scheme:dark}
-[data-wall=Twilight]{--wall:var(--night)}
-[data-wall=Solid]{--wall:linear-gradient(145deg,#55637f,#222944 65%,#4f364b)}
-body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:#455674;color:white;font:16px/1.45 Inter,system-ui,sans-serif}
-body:before{content:"";position:fixed;inset:-12px;z-index:-1;filter:brightness(var(--light,1)) blur(var(--blur,0px));background:linear-gradient(#14224459,#12173025 22%,#16193477 75%,#12172cc9),var(--wall) center/cover}
-header,footer,form,.brand,.tools,label,.choices{display:flex;align-items:center;gap:10px}
-header,footer{justify-content:space-between;padding:clamp(16px,3vw,42px)}
-.brand{font-size:23px;letter-spacing:-.06em;font-weight:670}
-.brand img{width:34px}
-button,select,input{font:inherit;color:inherit;border:0;background:transparent}
-button,select,label{cursor:pointer}
-button,select{padding:11px 17px;border-radius:30px}
-button:hover,select:hover{background:#ffffff24}
-:focus-visible,label:has(:focus-visible){outline:3px solid var(--accent);outline-offset:3px}
-.glass{background:#1e284b80;border:1px solid var(--line);backdrop-filter:blur(30px) saturate(1.3);box-shadow:inset 0 1px #ffffff16,0 18px 48px #101b351f}
-main{text-align:center;width:min(92vw,710px);margin:auto;padding:3vh 0 10vh}
-.large main{font-size:1.25rem}
-#clock{display:block;font-size:clamp(4.4em,11vw,7.8em);line-height:1;font-weight:330;letter-spacing:-.07em;font-variant-numeric:tabular-nums;text-shadow:0 3px 32px #12173333}
-#date{margin:10px 0 36px;font-size:1.12em;letter-spacing:-.02em}
-form{border-radius:26px;padding:9px;gap:7px}
-form:focus-within{border-color:#ffffffa1;background:#263455bb}
-select{max-width:37%;font-size:.92em;background:#ffffff17;padding-inline:13px}
-option{background:#26304a}
-input[type=search]{min-width:0;flex:1;padding:10px;outline:0}
-input::placeholder{color:#f0f4ffbf}
-button[type=submit]{background:#fff9f4;color:#26304a;width:48px;height:48px;display:grid;place-items:center;padding:0}
-button[type=submit]:hover{background:var(--accent)}
-svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
-#hint{font-size:.86em;color:#ffffffdf;margin-top:16px}
-footer{font-size:13px;gap:16px;flex-wrap:wrap}
-.tools{border-radius:32px;font-size:14px;gap:0}
-.tools button{display:flex;align-items:center;gap:8px}
-.tools button[aria-pressed=true]{color:var(--accent)}
-dialog{width:min(385px,92vw);margin:0;inset:80px 3vw auto auto;padding:22px;border:1px solid #fff3;background:#f8f8fc;color:#202437;border-radius:25px;box-shadow:0 18px 74px #0b132a45}
-dialog::backdrop{background:#1e2b421f}
-h2{font-size:21px;margin:0;letter-spacing:-.04em}
-dialog header{padding:0 0 18px}dialog button{padding:8px;display:flex}dialog button:hover{background:#e6e7ed}
-.choices label{position:relative;flex:1;flex-direction:column;font-size:13px;border-radius:12px}
-.choices input{position:absolute;opacity:0}
-.choices i{width:100%;height:72px;border-radius:12px;background:var(--day) center/cover}
-.choices label:nth-child(2) i{background-image:var(--night)}
-.choices label:last-child i{background:#465575}
-.choices label:has(:checked) i{outline:3px solid #ae3350;outline-offset:2px}
-dialog p{font-size:13px;color:#535d70;margin-bottom:0}
-@media(max-width:560px){.brand{font-size:19px}.brand img{width:26px}.tools button{padding:9px 11px}.tools span{display:none}form{flex-wrap:wrap}input[type=search]{flex-basis:calc(100% - 62px)}select{flex-basis:100%;max-width:none}main{padding:32px 0}footer{justify-content:center}}
-@media(forced-colors:active){button,select,input,label{border:1px solid ButtonText}.choices input{opacity:1;position:static}}
-body{font-family:-apple-system,"Segoe UI Variable",system-ui,sans-serif;letter-spacing:-.018em}
-#clock{font-weight:350;letter-spacing:-.065em}
-#date{font-weight:500;text-shadow:0 1px 14px #10183080}
-form.glass{background:#fafbffed;color:#1a263b;box-shadow:0 15px 50px #101b3533,inset 0 1px 0 white;border:1px solid #fff9}
-form.glass:focus-within{background:white;box-shadow:0 0 0 4px #ffffff40,0 16px 55px #101b3538}
-form.glass select{color-scheme:light;background:#e9edf4;font-weight:550}
-form.glass option{background:white;color:#202437}
-form input::placeholder{color:#656e80}
-[data-accent="Ocean"]{--tone:#18549b;--deep:#103967;--accent:#a8dfff}
-[data-accent="Forest"]{--tone:#126353;--deep:#094539;--accent:#a0f4d4}
-.pref select{max-width:55%;background:#e8ebf2;color:#202437;padding:8px 12px}
-form button[type=submit]{background:var(--tone,#aa304c);color:white}
-form button[type=submit]:hover{background:var(--deep,#842139)}
-dialog{color-scheme:light;max-height:calc(100dvh - 96px);overflow:auto;box-shadow:0 18px 80px #11173155}
-dialog :focus-visible,dialog label:has(:focus-visible){outline-color:var(--tone,#ac2d4d)}
-.pref{display:flex;justify-content:space-between;min-height:50px;border-bottom:1px solid #dfe1e9;gap:14px;font-size:14px;font-weight:550}
-.pref input{accent-color:var(--tone,#a12e48);width:110px}
-.pref input[type=checkbox]{width:20px;height:20px}
-.choices{margin-bottom:18px}
-#reset{margin-top:14px;padding:10px 14px;background:#e8ebf2;font-size:14px}
-#reset:hover{background:#dde1ed}
-@media(prefers-reduced-motion:no-preference){
-  body:before,button,form.glass{transition:filter .18s,background-color .18s,box-shadow .18s}
-  dialog[open]{animation:panel .16s ease-out}
-  @keyframes panel{from{opacity:0;transform:translateY(-7px)}}
-}
-@media(max-height:500px){dialog{top:10px;max-height:95dvh}}
-.brand{font-weight:720;letter-spacing:-.045em}
-.tools{padding:4px;background:#10192e85}
-.tools button{min-height:40px}
-#clock{font-family:"SF Pro Display","Segoe UI Variable Display",system-ui,sans-serif;font-weight:280;letter-spacing:-.06em}
-#date{font-weight:520;letter-spacing:.015em}
-.finder{min-width:0}
-form.glass{border-radius:24px;background:#fffffff5;box-shadow:0 16px 46px #0d162f40}
-form.glass select{border-radius:15px}
-form.glass button[type=submit]{border-radius:17px}
-form.glass:focus-within{box-shadow:0 0 0 3px var(--accent),0 16px 48px #0b123444}
-input[type=search]{font-size:1.05em}
-#hint{text-shadow:0 1px 4px #0c142b}
-[data-layout="Minimal"] main{width:min(90vw,600px);padding:0}
-[data-layout="Minimal"] #hint:not(.warning):not(.once){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-@media(min-width:1050px){
-  [data-layout="Split"]:not([data-clock="off"]) main{display:grid;grid-template-columns:4fr 6fr;align-items:center;gap:4vw;width:min(90vw,1240px);text-align:left}
-  [data-layout="Split"] #clock{font-size:min(7.2vw,96px);line-height:1.05}
-  [data-layout="Split"] #date{margin:10px 0 0}
-  [data-layout="Split"] #hint{margin-left:12px}
-}
-@media(max-width:560px){form.glass select{max-width:100%;flex:1}}
-#engines{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:14px}
-#engines button{display:flex;align-items:center;gap:8px;border:1px solid #ffffff50;background:#141e34e6;padding:9px 12px;font-size:14px}
-#engines button:hover,#engines button:focus-visible{background:#35445f}
-#engines b{color:var(--accent);font-family:ui-monospace,monospace}
-#hint.once{display:inline-block;border-radius:12px;background:#141e34eb;padding:7px 14px;color:white}
-#connect svg{color:#a5efda}
-#connect:hover{background:#a5efda20}
-#connection{width:min(400px,94vw);padding:22px}
-#connection h3{margin:0;font-size:16px;letter-spacing:-.025em}
-#connection section{padding:18px 0;border-top:1px solid #dce1ec}
-#connection p{line-height:1.55;margin-top:6px}
-#connection a{display:flex;align-items:center;justify-content:space-between;padding:14px 17px;background:#173c3e;color:white;border-radius:15px;font-size:14px;font-weight:570;text-decoration:none}
-#connection a:hover{background:#205354}
-#connection .guide{padding:16px;border-radius:16px;background:#e2f2eb;border:none;color:#163e36;margin-bottom:17px}
-#connection .guide p{color:#2d544b}
-#privateLabel{font-size:13px;letter-spacing:.02em;font-weight:560;border:1px solid #ded5ff71;padding:6px 12px;border-radius:99px;background:#46315e}
-#privateNote{margin:24px auto 0;max-width:460px;line-height:1.55;font-size:14px;color:#eee8ff}
-[data-private] body:before{background:radial-gradient(ellipse at 32% 0,#67469050,transparent 70%),linear-gradient(160deg,#16192880,#130c24dd),var(--wall) center/cover}
-[data-private] form.glass:focus-within{box-shadow:0 0 0 3px #d2b8ff,0 14px 48px #140b2844}
-@media(max-width:480px){#privateLabel{font-size:11px;padding:5px 7px}.brand{gap:6px}.tools button{padding:8px}}
-[hidden]{display:none!important}
-</style>
+<title>New tab</title>
+<style>@style@</style>
 </head>
 <body>
 <header>
-<div class="brand"><img alt="" src="@mark@">Reddy<span id="privateLabel" hidden>Private</span></div>
-<div class="glass tools">
-<button id="connect" aria-label="Protection and connection" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6"/></svg><span>Protection</span></button>
-<button id="size" aria-label="Large start page text" aria-pressed="false">Aa</button>
-<button id="custom" aria-label="Customize start page" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 7h9m4 0h5M3 17h4m4 0h10M14 4v6M9 14v6"/></svg><span>Customize</span></button>
-</div>
+  <div class="time"><time id="clock"></time><div id="date"></div></div>
+  <div class="tools glass">
+    <button id="connect" aria-label="Protection and connection" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6"/></svg><span>Protection</span></button>
+    <button id="size" aria-label="Large start page text" aria-pressed="false">Aa</button>
+  </div>
 </header>
 <main>
-<div class="time"><time id="clock"></time><div id="date"></div></div>
-<div class="finder">
-<form class="glass" role="search" method="get" action="https://duckduckgo.com/" autocomplete="off">
-<select id="engine" aria-label="Search engine">
-<option selected>DuckDuckGo</option><option>Google</option><option>Bing</option><option>Brave</option>
-</select>
-<input autofocus type="search" name="q" aria-label="Search terms" aria-describedby="hint" placeholder="Search the web" required maxlength="2048">
-<button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-</form>
-<div id="engines" role="group" aria-label="One-time search engines" hidden>
-<button type="button" data-key="!g"><b>!g</b>Google</button>
-<button type="button" data-key="!d"><b>!d</b>DuckDuckGo</button>
-<button type="button" data-key="!b"><b>!b</b>Bing</button>
-<button type="button" data-key="!br"><b>!br</b>Brave</button>
-</div>
-<div id="hint" role="status"></div>
-<p id="privateNote" hidden>Close every private window to end this session. Downloaded files stay on your device. Sites and network providers can still see activity.</p>
-</div>
+  <h1 class="brand"><img alt="" src="@mark@">Reddy<span id="privateLabel" hidden>Private</span></h1>
+  <div class="finder">
+    <form role="search" method="get" action="https://duckduckgo.com/" autocomplete="off">
+      <button type="button" id="engine" value="DuckDuckGo" aria-label="Choose search engine"
+              aria-expanded="false" aria-controls="picker"><i id="initial" class="letter">D</i><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      <input autofocus type="search" name="q" aria-label="Search terms" aria-describedby="hint"
+             placeholder="Search the web" required maxlength="2048">
+      <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+    </form>
+    <div id="picker" role="group" aria-label="Default start page search" hidden>
+      <button data-provider="DuckDuckGo"><i class="letter">D</i>DuckDuckGo</button>
+      <button data-provider="Google"><i class="letter">G</i>Google</button>
+      <button data-provider="Bing"><i class="letter">B</i>Bing</button>
+      <button data-provider="Brave"><i class="letter">B</i>Brave</button>
+    </div>
+    <div id="engines" role="group" aria-label="One-time search engines" hidden>
+      <button data-key="!g"><b>!g</b>Google</button>
+      <button data-key="!d"><b>!d</b>DuckDuckGo</button>
+      <button data-key="!b"><b>!b</b>Bing</button>
+      <button data-key="!br"><b>!br</b>Brave</button>
+    </div>
+    <div id="hint" role="status"></div>
+  </div>
+  <nav class="shortcuts" aria-label="Shortcuts">
+    <a href="https://www.youtube.com/" rel="noreferrer"><i><svg viewBox="0 0 24 24" style="stroke:none"><rect fill="#f43636" y="4" width="24" height="16" rx="5"/><path fill="white" d="M10 8.5v7l6-3.5z"/></svg></i>YouTube</a>
+    <a href="https://github.com/" rel="noreferrer"><i><svg viewBox="0 0 24 24"><path d="M9 21v-3a3 3 0 0 1 1-2c-4 0-7-2-7-6a5 5 0 0 1 2-4L4 2l5 2q3-1 6 0l5-2-1 4q2 2 2 4c0 4-3 6-7 6a3 3 0 0 1 1 2v3M9 19q-4 1-5-2l-2-1"/></svg></i>GitHub</a>
+    <a href="https://www.wikipedia.org/" rel="noreferrer"><i style="font:26px Georgia">W</i>Wikipedia</a>
+    <button id="add" aria-haspopup="dialog"><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i>Add</button>
+  </nav>
+  <p id="privateNote" hidden>Close every private window to end this session. Downloaded files stay on your device. Sites and network providers can still see activity.</p>
 </main>
-<footer><span>Development build · Use sample data only</span><span id="wall"></span></footer>
+<footer>
+  <span>Alpha 7  ·  Use sample data only</span>
+  <button class="glass" id="custom" aria-haspopup="dialog" aria-label="Customize start page"><svg viewBox="0 0 24 24"><path d="M3 7h9m4 0h5M3 17h4m4 0h10M14 4v6M9 14v6"/></svg><span>Customize</span></button>
+</footer>
 <dialog aria-labelledby="title">
-<header><h2 id="title">Start page</h2><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header>
-<div class="choices">
-<label><input type="radio" name="wallpaper" value="Munnar" checked><i></i>Munnar</label>
-<label><input type="radio" name="wallpaper" value="Twilight"><i></i>Twilight</label>
-<label><input type="radio" name="wallpaper" value="Solid"><i></i>Solid</label>
-</div>
-<label class="pref">Layout<select id="layout"><option>Center</option><option>Split</option><option>Minimal</option></select></label>
-<label class="pref">Accent colour<select id="accent"><option>Rose</option><option>Ocean</option><option>Forest</option></select></label>
-<label class="pref">Show clock and date<input id="timeVisible" type="checkbox" checked></label>
-<label class="pref">24-hour clock<input id="format" type="checkbox" checked></label>
-<label class="pref">Dim wallpaper<input id="dim" type="range" min="0" max="55" value="0"></label>
-<label class="pref">Blur wallpaper<input id="blur" type="range" min="0" max="10" value="0"></label>
-<button id="reset">Reset appearance</button>
-<p>Type ! in search to choose an engine for one search.</p>
-<p>The engine picker changes searches on this page. The browser address bar has its own settings.</p>
+  <header><h2 id="title">Customize</h2><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header>
+  <div class="choices">
+    <label><input type="radio" name="wallpaper" value="Bengal" checked><i></i>Bengal</label>
+    <label><input type="radio" name="wallpaper" value="Twilight"><i></i>Twilight</label>
+    <label><input type="radio" name="wallpaper" value="Solid"><i></i>Slate</label>
+  </div>
+  <input type="hidden" id="layout"><input type="hidden" id="accent">
+  <div class="line">Layout<div id="layouts" role="group" aria-label="Layout">
+    <button value="Center">Classic</button><button value="Split">Lower</button><button value="Minimal">Focus</button>
+  </div></div>
+  <div class="line">Accent<div id="accents" role="group" aria-label="Accent colour">
+    <button value="Amber" aria-label="Amber" style="--color:#ffb17a"></button>
+    <button value="Rose" aria-label="Rose" style="--color:#ffacc2"></button>
+    <button value="Ocean" aria-label="Ocean" style="--color:#97d9ff"></button>
+    <button value="Forest" aria-label="Forest" style="--color:#9de1bb"></button>
+  </div></div>
+  <label class="line">Clock and date<input id="timeVisible" type="checkbox" checked></label>
+  <label class="line">24-hour clock<input id="format" type="checkbox" checked></label>
+  <label class="line">Dim background<input id="dim" type="range" min="0" max="55" value="0"></label>
+  <label class="line">Blur background<input id="blur" type="range" min="0" max="10" value="0"></label>
+  <button id="reset">Reset appearance</button>
+</dialog>
+<dialog id="edit" aria-labelledby="addTitle">
+  <header><h2 id="addTitle">Add shortcut</h2><button id="cancelEdit" aria-label="Close">✕</button></header>
+  <label>Name<input id="shortcutName" maxlength="26" autocomplete="off"></label>
+  <label>Website<input id="shortcutURL" type="url" placeholder="https://example.org" autocomplete="off" maxlength="2048"></label>
+  <div class="line"><button id="deleteLink" class="chip">Remove</button><button id="saveLink" class="chip">Save shortcut</button></div>
+  <p id="linkError" role="status"></p>
 </dialog>
 <dialog id="connection" aria-labelledby="connectTitle">
 <header><h2 id="connectTitle">Protection</h2><button id="closeConnect" aria-label="Close protection"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header>
 <section class="guide"><h3>Ads and trackers</h3><p>Right-click a website and choose Protection to see blocked requests or pause filtering for that host. Exceptions expire when you quit Reddy.</p></section>
-<section><h3>Private windows</h3><p>Start Reddy Private from the app folder. Right-click a page to check your active profile.</p></section>
+<section><h3>Private windows</h3><p>Use the Reddy Private launcher in the desktop ZIP. Right-click a page to check your active profile.</p></section>
 <section><h3>Network status</h3><p>Right-click a page and open Protection for a fresh interface check. A tunnel interface can belong to another service. Check your VPN app for routing and disconnect behavior. Reddy does not change desktop routes.</p></section>
-<section><h3>1.1.1.1 with WARP</h3><p>For device traffic, use Open Cloudflare WARP in the app folder. Check the connection in Cloudflare’s app. DNS alone only changes how names are resolved.</p></section>
+<section><h3>1.1.1.1 with WARP</h3><p>To route device traffic, configure the official Cloudflare app. Check the connection in Cloudflare’s app. DNS alone only changes how names are resolved.</p></section>
 <a href="https://one.one.one.one/" rel="noreferrer">Cloudflare setup <svg viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
 </dialog>
 <script>@controller@</script>
