@@ -58,6 +58,17 @@ jobs:
           java-version: '17'
       - name: Prepare Android SDK
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;33.0.1"'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.16.0
+          package-manager-cache: false
+      - name: Prepare high-resolution wallpapers in the disposable checkout
+        shell: bash
+        run: |
+          npm install --prefix .theme-build --no-audit --no-fund --ignore-scripts --include=optional sharp@0.34.5
+          cp scripts/render_themes.cjs .theme-build/
+          node .theme-build/render_themes.cjs
+          cp build/uhd/*.webp themes/
       - run: bash android/build.sh
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'

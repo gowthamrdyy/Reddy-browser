@@ -11,11 +11,20 @@ with sync_playwright() as playwright:
     page.goto(url)
     expect(page.locator('#hint')).to_have_text('Enter to search with DuckDuckGo')
     expect(page.locator('#gallery button')).to_have_count(19, timeout=15000)
-    expect(page.locator('#gallery [data-id="bundle-alpine"]')).to_have_attribute('aria-pressed', 'true', timeout=15000)
+    expect(page.locator('#gallery [data-id="bundle-lantern"]')).to_have_attribute('aria-pressed', 'true', timeout=15000)
     expect(page.locator('html')).to_have_attribute('data-photo', 'true')
     for width, height in [(1440, 900), (420, 760)]:
         page.set_viewport_size({'width': width, 'height': height})
+        box = page.locator('form[role="search"]').bounding_box()
+        assert box and abs(box["x"] + box["width"]/2 - page.evaluate("document.documentElement.clientWidth")/2) < 2, box
         page.screenshot(path=f'build/start-{width},{height}.png')
+    assert page.evaluate("document.documentElement.style.getPropertyValue('--accent')") == "#64dfd5"
+    page.evaluate("document.querySelector('dialog[open]')?.close()")
+    page.locator('#gallery [data-id="bundle-meadow"]').evaluate("(button) => button.click()")
+    page.wait_for_function("document.documentElement.style.getPropertyValue('--accent') === '#ff88b1'", timeout=15000)
+    page.reload()
+    expect(page.locator('#gallery [data-id="bundle-meadow"]')).to_have_attribute('aria-pressed','true',timeout=15000)
+    page.wait_for_function("document.documentElement.style.getPropertyValue('--accent') === '#ff88b1'", timeout=15000)
     private = context.new_page()
     private.goto(url+'#private')
     expect(private.locator('html')).to_have_attribute('data-private', 'true')

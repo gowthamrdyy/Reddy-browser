@@ -41,6 +41,17 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.16.0
+          package-manager-cache: false
+      - name: Prepare high-resolution wallpapers in the disposable checkout
+        shell: bash
+        run: |
+          npm install --prefix .theme-build --no-audit --no-fund --ignore-scripts --include=optional sharp@0.34.5
+          cp scripts/render_themes.cjs .theme-build/
+          node .theme-build/render_themes.cjs
+          cp build/uhd/*.webp themes/
       - name: Build with the precompiled CEF standard distribution
         run: python browser/desktop/build.py --target ${{ matrix.target }} --fetch
       - name: Check output and collect build evidence

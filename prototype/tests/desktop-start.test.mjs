@@ -338,3 +338,11 @@ test("new tab energy mode is opt-in, resettable and isolated from private window
   first("#reset").onclick();
   assert.equal(launch(store)("#eco").checked,false);
 });
+test("photo palette separates warm and cool accents, ignoring transparent pixels", () => {
+  const from = controller.indexOf("function photoAccent(");
+  const palette = vm.runInNewContext("("+controller.slice(from,controller.indexOf("const faces =",from))+")");
+  assert.equal(palette([255,0,0,255]),"ef6868");
+  assert.equal(palette([0,255,0,255]),"68ef68");
+  assert.equal(palette([255,0,0,0,0,0,255,255]),"6868ef");
+  assert.equal(palette([130,130,130,255]),"bcc7d3");
+});

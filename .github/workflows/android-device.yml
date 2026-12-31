@@ -34,6 +34,17 @@ jobs:
             printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/reddy-test.avd" > "$ANDROID_AVD_HOME/reddy-test.ini"
           fi
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx reddy-test
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.16.0
+          package-manager-cache: false
+      - name: Prepare high-resolution wallpapers in the disposable checkout
+        shell: bash
+        run: |
+          npm install --prefix .theme-build --no-audit --no-fund --ignore-scripts --include=optional sharp@0.34.5
+          cp scripts/render_themes.cjs .theme-build/
+          node .theme-build/render_themes.cjs
+          cp build/uhd/*.webp themes/
       - run: bash android/build.sh
       - name: Launch Reddy and test browser controls
         run: |

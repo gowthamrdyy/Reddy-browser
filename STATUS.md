@@ -1,3 +1,9 @@
+### Alpha 6 appearance update
+
+The desktop search field stays horizontally centered for every wallpaper. New desktop profiles start with Lantern. Existing selections, manual accent overrides and private mode remain separate. Mac tints the native tab strip and toolbar. Windows uses the palette on the start page. Android samples the wallpaper hue for its controls.
+
+The CI jobs render all 19 wallpapers at a minimum of 3840 × 2160 before packaging, preserving aspect ratios. The sources range from 735 to 2048 pixels wide. These are sharpened upscales. Native detail still depends on the original. Android chooses a decode size based on screen and heap. Local builds without the render step keep the original images.
+
 ## 0.7.0-alpha.6 · Combined Alpha 4–6 preview
 
 - Alpha 4 · Mac top tabs have one New Tab button beside the last tab. It stays at the visible edge on overflow. The selection indicator retargets during rapid switching. Native hover, tab entrance and rail transitions respect Reduce Motion. Only the controls animate. Android adds selected-chip motion. Windows and Mac share new tab page transitions.

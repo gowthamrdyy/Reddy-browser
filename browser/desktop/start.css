@@ -10,7 +10,7 @@
 [data-accent=Ocean]{--accent:#97d9ff}
 [data-accent=Forest]{--accent:#9de1bb}
 [data-private]:not([data-accent]){--accent:#d2bbff}
-body{margin:0;min-height:100dvh;display:grid;grid-template-rows:auto 1fr auto;isolation:isolate;
+body{margin:0;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;isolation:isolate;
   padding:clamp(20px,3.5vw,54px);overflow-x:hidden}
 body:before,body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}
 body:before{background:var(--mist) left center/cover no-repeat;left:27%;
@@ -204,18 +204,22 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:15px;height:15px;b
 #studio .line button{color:var(--accent);font-size:12px;padding:6px 8px}
 #galleryStatus{display:block;margin:6px 0;color:#dedede}
 html[data-photo] body:before{background:var(--photo) center/cover;mask-image:none;left:0}
-html[data-photo] body:after{background:linear-gradient(#0007,transparent 26%,transparent 65%,#0008),linear-gradient(var(--shade),var(--shade))}
+html[data-photo] body:after{background:linear-gradient(#0006,transparent 23%,transparent 75%,#0007),linear-gradient(var(--shade),var(--shade))}
 [data-photo] :is(.brand,#clock){font-family:var(--face);font-weight:500;letter-spacing:-.045em;text-shadow:0 2px 18px #0008}
 [data-photo] #clock{color:var(--accent);font-size:1.8em}
 [data-photo] form{background:var(--veil);border-color:color-mix(in srgb,var(--accent) 62%,transparent)}
 [data-photo] main{text-shadow:0 2px 6px #0009}
 [data-photo] .brand img{display:none}
 [data-photo] :is(.shortcuts i,.glass){background:var(--veil)}
-@media(min-width:920px){
-  [data-photo][data-layout=Center] body main{width:min(37vw,530px);margin-inline:2vw auto;text-align:left}
-  [data-photo][data-layout=Center] body main :is(.brand,.shortcuts){justify-content:flex-start}
-  [data-photo][data-layout=Center][data-align=right] body main{margin-inline:auto 2vw}
-}
+/* Layout belongs to the user. Wallpaper metadata never moves the search field. */
+html[data-layout] body main{width:min(668px,100%);margin:0 auto;text-align:center;justify-self:center}
+html[data-layout] main :is(.brand,.shortcuts){justify-content:center}
+html[data-layout=Split] body main{margin-bottom:6vh}
+html[data-layout] form{border-radius:36px;padding-inline:14px 10px}
+html[data-layout] button[type=submit]{border-radius:50%}
+html[data-layout] #picker,html[data-layout] #engines{text-align:left}
+html[data-photo] .brand{color:color-mix(in srgb,var(--accent) 32%,white)}
+html[data-photo] :is(.shortcuts span,#date,footer){text-shadow:0 1px 5px #000,0 1px 14px #0009;color:white}
 
 /* Alpha 11. Keep the controls readable independently of the photograph. */
 #finish,#firstEngine,#sortTools>div{display:flex;gap:4px;align-items:center}
@@ -262,6 +266,16 @@ html[data-photo] body:after{background:linear-gradient(#0007,transparent 26%,tra
 #welcome::backdrop{background:#06060966}
 
 [data-wall=Mist] body:before{left:0;mask-image:none}
+html[data-photo][data-finish]:not([data-finish=AMOLED]) :is(form,.glass,.shortcuts i,#picker,#engines){
+  background:color-mix(in srgb,var(--accent) 21%,#0b111bea);
+  border-color:color-mix(in srgb,var(--accent) 46%,#ffffff30);
+}
+html[data-photo][data-finish=Light]:not([data-private]) :is(form,.glass,.shortcuts i,#picker,#engines){
+  background:color-mix(in srgb,var(--accent) 28%,#fffffff7);
+}
+html[data-photo][data-finish=Glass] :is(.tools,.shortcuts i){color:color-mix(in srgb,var(--accent) 55%,white)}
+html[data-photo] form:focus-within{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent),0 12px 40px #0003}
+html[data-photo] #picker button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 18%,transparent)}
 #gallery button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [data-eco=true] :is(form,.glass,dialog,#picker,.shortcuts i){backdrop-filter:none}
 [data-eco=true] *,[data-eco=true] *:before,[data-eco=true] *:after{animation:none!important;transition:none!important}

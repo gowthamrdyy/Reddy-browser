@@ -529,15 +529,35 @@
   const root = document.documentElement;
   const status = one("#galleryStatus"), gallery = one("#gallery");
   const photoKey = key + ".photo";
+  // Match the most prominent chromatic regions of each offline wallpaper.
   const themes = {
-    Alpine:["a0ebe1","serif"], Summit:["ffe1a6","serif"], Ember:["ffba78","modern","right"],
-    Devotion:["ffd1db","serif"], Lotus:["ffc9d4","serif"], Canopy:["dbf594","modern"],
-    Celestial:["ffdb97","serif"], Fawn:["ffcb83","serif"], Meadow:["ffd8b8","serif"],
-    Moonlight:["ffdf9d","round"], Assemble:["8aeaf3","modern"], Eclipse:["ffdfae","mono"],
-    Guardian:["ffc178","serif"], Lantern:["ffd995","serif"], Rosarium:["ffbfce","serif"],
-    Nebula:["83e8dc","mono"], Thunder:["ffcc85","modern"], Stargaze:["a6d7ff","round"],
-    Tulips:["ffc5d5","round"]
+    Alpine:["ff9956","serif"], Summit:["ff9a92","serif"], Ember:["add984","modern"],
+    Devotion:["c3dc68","serif"], Lotus:["ffc17a","serif"], Canopy:["ffbf54","modern"],
+    Celestial:["ffac84","serif"], Fawn:["95b3ff","serif"], Meadow:["ff88b1","serif"],
+    Moonlight:["f9ce70","round"], Assemble:["f2d27e","modern"], Eclipse:["eab681","mono"],
+    Guardian:["ffa65b","serif"], Lantern:["64dfd5","serif"], Rosarium:["ed9761","serif"],
+    Nebula:["5ac8ec","mono"], Thunder:["ff893c","modern"], Stargaze:["82bfff","round"],
+    Tulips:["ff797f","round"]
   };
+  // Group saturated pixels by hue so a neutral sky or a dark border cannot
+  // wash the whole accent grey. Use a restrained silver for monochrome shots.
+  function photoAccent(pixels) {
+    const bins = new Float64Array(24);
+    for(let i=0;i<pixels.length;i+=4){
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2],v=Math.max(r,g,b);
+      const c=v-Math.min(r,g,b);
+      if(pixels[i+3]<128 || v<40 || c<18) continue;
+      const hue=v===r?(g-b)/c:v===g?2+(b-r)/c:4+(r-g)/c;
+      bins[(Math.round(hue*4)+24)%24]+=Math.sqrt(v)*c;
+    }
+    const peak=Math.max(...bins);
+    if (!peak) return "bcc7d3";
+    const h=bins.indexOf(peak)/4;
+    return [2,0,4].map(k=>{
+      const x=(h+k)%6;
+      return Math.round(104+135*Math.max(0,Math.min(x,4-x,1))).toString(16);
+    }).join("");
+  }
   const faces = {serif:'Georgia,serif',modern:'Inter,system-ui,sans-serif',
     round:'ui-rounded,"Avenir Next",system-ui',mono:'ui-monospace,monospace'};
   const pack = (/*pack*/[]).map(slug=>({id:"bundle-"+slug, bundled:true,
@@ -619,14 +639,23 @@
     url = next;
     active = meta.id;
     root.dataset.photo = "true";
-    const [color,font,align] = Object.hasOwn(themes,meta.name) ? themes[meta.name] : meta.palette;
-    root.dataset.align = align || "left";
+    const [color,font] = meta.bundled && Object.hasOwn(themes,meta.name) ? themes[meta.name] : meta.palette;
     root.style.setProperty("--photo",'url("'+url+'")');
     root.style.setProperty("--face",faces[font]);
     photoColor="#"+color;
+    if (!meta.bundled) {
+      // Also recolour photos imported before hue sampling was introduced.
+      const sample=document.createElement("canvas");
+      sample.width=96; sample.height=54;
+      const ctx=sample.getContext("2d");
+      if(ctx){
+        ctx.drawImage(img,0,0,96,54);
+        photoColor="#"+photoAccent(ctx.getImageData(0,0,96,54).data);
+      }
+    }
     styleChrome();
-    root.style.setProperty("--veil","color-mix(in srgb,#"+color+" 12%,#081019ed)");
-    root.style.setProperty("--shade",meta.bright ? "#05091352" : "#05091321");
+    root.style.setProperty("--veil","color-mix(in srgb,var(--accent) 16%,#081019ed)");
+    root.style.setProperty("--shade",meta.bright ? "#05091322" : "#05091305");
     for (const wall of walls) wall.checked = false;
     root.dataset.wall = "Photo";
     one("#forget").hidden = !!meta.bundled;
@@ -665,7 +694,7 @@
     const pixels = ctx.getImageData(0,0,288,162).data;
     let rgb = [0,0,0];
     for(let i=0;i<pixels.length;i+=4) for(let k=0;k<3;k++) rgb[k]+=pixels[i+k]/46656;
-    const hex = rgb.map(c=>Math.round(136+c*.46).toString(16)).join("");
+    const hex = photoAccent(pixels);
     const name = file.name.replace(/\.[^.]+$/,"").slice(0,45);
     const id = file.name+"-"+file.size;
     const meta = {id,name,thumb:canvas.toDataURL("image/webp",.82),bright:rgb[1]>120,
@@ -707,7 +736,7 @@
   let initialId;
   try { initialId=localStorage.getItem(photoKey); } catch {}
   const bundled = pack.find(m=>m.id===initialId) ||
-    (!initialId && !["Mist","Dusk","Solid"].includes(saved?.wall) && pack[0]);
+    (!initialId && !["Mist","Dusk","Solid"].includes(saved?.wall) && (pack.find(m=>m.id==="bundle-lantern") || pack[0]));
   if (bundled) select(bundled);
   renderGallery().then(items=>{
     const meta = items.find(m=>m.id===initialId);

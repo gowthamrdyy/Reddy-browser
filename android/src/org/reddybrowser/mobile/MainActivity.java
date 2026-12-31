@@ -466,7 +466,7 @@ public class MainActivity extends Activity {
         applyWallpaper();
         frame.addView(scene,MATCH,MATCH);
         LinearLayout center=row(true);
-        center.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        center.setGravity(Gravity.CENTER);
         center.setPadding(dp(18),dp(22),dp(18),dp(20));
         LinearLayout mast=row(false);
         TextView name=label(temporary?"Private":"Reddy",39);
@@ -526,6 +526,7 @@ public class MainActivity extends Activity {
             center.addView(setup,MATCH,WRAP);
         }
         ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
         scroll.addView(center,MATCH,WRAP);frame.addView(scroll,MATCH,MATCH);
         return frame;
     }
@@ -981,7 +982,8 @@ public class MainActivity extends Activity {
     private void applyTint(int color){
         activeTint=color;
         if(addressRow==null || bottomBar==null || temporary)return;
-        int pale=Color.rgb(224+Color.red(color)/9,224+Color.green(color)/9,224+Color.blue(color)/9);
+        int pale=Color.rgb(102+Color.red(color)*3/5,102+Color.green(color)*3/5,102+Color.blue(color)*3/5);
+        if(strip!=null)strip.setBackgroundColor(pale);
         addressRow.setBackgroundColor(pale);
         bottomBar.setBackgroundColor(pale);
         getWindow().setStatusBarColor(pale);
@@ -2598,29 +2600,40 @@ public class MainActivity extends Activity {
                 if(longest<1 || longest>32768) throw new java.io.IOException();
                 options.inJustDecodeBounds=false;
                 options.inSampleSize=1;
-                while(longest/options.inSampleSize>2048) options.inSampleSize*=2;
+                android.util.DisplayMetrics metrics=getResources().getDisplayMetrics();
+                int screen=Math.max(1,Math.max(metrics.widthPixels,metrics.heightPixels));
+                long budget=Math.min(10000000L,Runtime.getRuntime().maxMemory()/32);
+                while((long)(options.outWidth/options.inSampleSize)*(options.outHeight/options.inSampleSize)>budget ||
+                      longest/options.inSampleSize>4096 || longest/(2*options.inSampleSize)>=screen)
+                    options.inSampleSize*=2;
                 android.graphics.Bitmap image;
                 try(java.io.InputStream inputStream=photoStream(uri)){
                     image=android.graphics.BitmapFactory.decodeStream(inputStream,null,options);
                 }
                 if(image==null) throw new java.io.IOException();
-                int red=0,green=0,blue=0;
-                for(int x=0;x<8;x++)for(int y=0;y<8;y++){
-                    int pixel=image.getPixel(image.getWidth()*x/8,image.getHeight()*y/8);
-                    red+=Color.red(pixel);green+=Color.green(pixel);blue+=Color.blue(pixel);
+                float[] bins=new float[24],hsv=new float[3];
+                int best=0;
+                for(int x=0;x<40;x++)for(int y=0;y<28;y++){
+                    int pixel=image.getPixel(image.getWidth()*(x*2+1)/80,image.getHeight()*(y*2+1)/56);
+                    Color.colorToHSV(pixel,hsv);
+                    if(Color.alpha(pixel)<128 || hsv[2]<.16f || hsv[1]*hsv[2]<.07f)continue;
+                    int bin=Math.round(hsv[0]/15f)%24;
+                    bins[bin]+=hsv[1]*hsv[2]*(float)Math.sqrt(hsv[2]);
+                    if(bins[bin]>bins[best])best=bin;
                 }
-                int tint=Color.rgb(185+red/240,185+green/240,185+blue/240);
-                boolean warm=red>blue;
+                int tint=bins[best]==0?0xffd9e1eb:Color.HSVToColor(new float[]{best*15f,.29f,.99f});
+                boolean warm=Color.red(tint)>Color.blue(tint);
                 runOnUiThread(()->{
                     if(isDestroyed() || request!=wallpaperGeneration || temporary || resettingProfile)return;
                     if(save)preferences.edit().putString("homePhoto",uri.toString()).apply();
                     scene.setImageBitmap(image);
-                    scene.setColorFilter(0x56071118);
+                    scene.setColorFilter(0x20071118);
                     wallpaperTitle.setTypeface(warm?android.graphics.Typeface.SERIF:inter,android.graphics.Typeface.BOLD);
                     wallpaperTitle.setTextColor(Color.WHITE);
                     wallpaperTitle.setShadowLayer(dp(5),0,dp(1),0xcc000000);
-                    search.setBackground(surface(tint,34));
-                    if(preferences.getBoolean("followPhoto",true))applyTint(tint);
+                    boolean follow=preferences.getBoolean("followPhoto",true);
+                    search.setBackground(surface(follow?tint:0xffe1e6e8,34));
+                    if(follow)applyTint(tint);
                     if(homeStatus!=null)homeStatus.setTextColor(Color.WHITE);
                     if(homeIdentity!=null)homeIdentity.setTextColor(Color.WHITE);
                 });

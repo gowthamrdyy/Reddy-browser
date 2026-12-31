@@ -451,11 +451,15 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _active = RGB(dark ? 0x393a3d : 0xffffff);
   if (_accent && !_privateMode) {
     _base = [_finish isEqual:@"AMOLED"] ? NSColor.blackColor :
-        [_base blendedColorWithFraction:.075 ofColor:_accent] ?: _base;
-    _active = [_base blendedColorWithFraction:(dark ? .24 : .32) ofColor:_accent] ?: _active;
+        [_base blendedColorWithFraction:(dark ? .21 : .43) ofColor:_accent] ?: _base;
+    _tile = [_tile blendedColorWithFraction:(dark ? .13 : .09) ofColor:_accent] ?: _tile;
+    _active = dark ? ([_base blendedColorWithFraction:.21 ofColor:_accent] ?: _active) : _tile;
+    _quiet = [_ink blendedColorWithFraction:.24 ofColor:_base] ?: _quiet;
     _tint = [_accent blendedColorWithFraction:(dark ? .25 : .48) ofColor:_ink] ?: _tint;
   }
   _window.backgroundColor = _base;
+  _rail.layer.backgroundColor = _base.CGColor;
+  _bar.layer.backgroundColor = _base.CGColor;
   _location.layer.backgroundColor = _tile.CGColor;
   [self cancelOnline];
   _suggestions.hidden = YES;
