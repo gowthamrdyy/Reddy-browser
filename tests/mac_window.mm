@@ -27,6 +27,14 @@ static void WaitFor(const char* phase, bool (^ready)()) {
 }
 
 namespace reddy::mac {
+int OpenStudyPage(const std::string& url) {
+  static int next = 100;
+  NSView* child = [[NSView alloc] initWithFrame:shell.content.bounds];
+  [shell.content addSubview:child];
+  Added(next,(__bridge void*)child);
+  Address(next,url);
+  return next++;
+}
 static int selected = -1;
 static int asked_to_close = -1;
 void Perform(Action action, int number, const std::string&) {
@@ -74,6 +82,19 @@ int main(int argc, char** argv) {
     assert([address.stringValue isEqual:@"https://example.org/ReddyStart.html"]);
     [shell save:nil];
     assert(![[shell valueForKey:@"saved"] count] && ![[shell valueForKey:@"history"] count]);
+    [shell pair:[shell tab:1] with:[shell tab:8]];
+    assert(![shell tab:1].view.hidden && ![shell tab:8].view.hidden);
+    assert(![shell canSavePair]);
+    [shell resizeSplit:0.3];
+    assert([shell tab:1].view.frame.size.width < [shell tab:8].view.frame.size.width);
+    [shell stack:nil];
+    assert([shell tab:1].view.frame.size.height < [shell tab:8].view.frame.size.height);
+    [shell swapPanes:nil];
+    assert([shell tab:1].view.frame.origin.y < [shell tab:8].view.frame.origin.y);
+    Focused(8);
+    assert(shell.current.number == 8);
+    [shell otherPane:nil];
+    assert(shell.current.number == 1);
     NSWindow* original = shell.window;
     NSView* closing = shell.current.view;
     assert(closing && closing.superview == shell.content);
@@ -86,7 +107,7 @@ int main(int argc, char** argv) {
     // In production OnBeforeClose follows destruction of the native view.
     closing = nil;
     Removed(1);
-    assert(shell.tabs.count==11 && shell.current.number==2 && !Select(1));
+    assert(shell.tabs.count==11 && shell.current.number==8 && !Select(1));
     assert(![[shell valueForKey:@"closed"] count]);
     assert(shell.window == original);
     assert(shell.content.subviews.count == 11);
@@ -95,6 +116,25 @@ int main(int argc, char** argv) {
       assert(tab.view.hidden == (tab != shell.current));
     }
     WaitFor("window after close", ^bool { return original.visible; });
+    [original orderOut:nil];
+    auto defaults = NSUserDefaults.standardUserDefaults;
+    NSString* profile = NSUUID.UUID.UUIDString;
+    NSString* key = [@"Reddy." stringByAppendingString:profile];
+    NSDictionary* entry = @{@"name":@"Physics", @"a":@"https://example.org/lesson?t=70",
+        @"b":@"https://example.org/paper.pdf#page=9", @"stack":@YES, @"fraction":@0.35, @"second":@YES};
+    [defaults setObject:@{@"spaces":@[entry]} forKey:key];
+    Start(String(profile),"file:///Example/ReddyStart.html");
+    [defaults removeObjectForKey:key];
+    NSMenuItem* item = [[NSMenuItem alloc] init];
+    item.representedObject = entry;
+    [shell openSpace:item];
+    assert([shell canSavePair] && shell.current.number == 101);
+    assert([[shell tab:100].url isEqual:entry[@"a"]] && [shell.current.url isEqual:entry[@"b"]]);
+    assert([shell tab:100].view.frame.size.height < shell.current.view.frame.size.height);
+    [shell openSpace:item];
+    assert(shell.tabs.count == 2);
+    [defaults removeObjectForKey:key];
+    puts("Saved Space restored and both views reused");
     puts("Mac window fixture passed with 12 tabs and 20 switches");
   }
 }

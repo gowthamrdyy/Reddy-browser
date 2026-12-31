@@ -38,6 +38,9 @@ struct Transfer {
 enum class DownloadAction { Pause, Resume, Cancel };
 
 // Implemented by the CEF host.
+int OpenStudyPage(const std::string& url);
+void Focused(int number);
+void Quote(int number, const std::string& source, const std::string& quote);
 void Perform(Action action, int id, const std::string& value = {});
 Shield Inspect(int id);
 void ChangeDownload(uint32_t id, DownloadAction action);

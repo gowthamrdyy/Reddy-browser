@@ -1,3 +1,21 @@
+## Reddy Browser 0.6.0-alpha.8 · Study Spaces
+
+Development builds only. Use disposable links. Spaces share the current profile's cookies. Explicit saves include full addresses, including query strings. Avoid sensitive or signed links.
+
+### Try a study session
+
+1. On Mac, open a lecture and an HTTPS reference in separate tabs. Choose the books button or Command-Shift-J, then Split with tab. Resize, stack or swap. Command-Shift-Y changes the active pane. Command-Shift-E exits the split.
+2. Save Space, quit and reopen the named Space from the books menu. Compare the addresses, active side, divider and orientation. Close one pane and check that the other stays open. Try Quick note or select text on an HTTPS page and use the context menu. Private sessions should have no save actions.
+3. On Android, choose More → Study → Save tab pair. Hold the tab count to switch. Reopen both tabs from Study after restarting. Try Unpair tabs to release the pair without closing either tab. Test at the 12-tab limit. Check that selected-site routes stay in their separate app.
+4. On the desktop start page, choose Study. Save two links and a note, pin it, reopen, search and export Markdown. Preview displays the address locally. Escape should dismiss it without a request. Keep the tab open during the focus timer.
+5. In Capture & redact, cancel the chooser, then import a synthetic PNG. Drag to cover a coloured square, crop and export. Decode the saved PNG independently and check that every covered pixel is opaque black. Outline is decoration only. Android supports visible-page capture, blackout and outline on eligible pages. Check cancellation, rotation and navigation during capture on device.
+
+### Limits
+
+Mac native layouts and source notes are separate from the desktop start-page notebook. Windows gets the notebook. Native saved splits are Mac-only. Android shows one page at a time. Reopening preserves explicit URL timestamps and PDF fragments. Actual playback and viewer state depend on the site and engine. Screen selection depends on host support. Real CEF downloads, device capture and exported pixels still need verification.
+
+Linked scrolling, automatic position capture, group restoration, command search, full-page capture and external search or translation providers remain open. No optional provider receives notes or images from these tools.
+
 ## Reddy Browser 0.6.0-alpha.7 · Mac window
 
 Use the Apple Silicon test DMG from the matching Desktop CEF build. Quit the old app first. The test build has an ad hoc signature and no notarization. Keep Gatekeeper enabled. Use disposable data only.

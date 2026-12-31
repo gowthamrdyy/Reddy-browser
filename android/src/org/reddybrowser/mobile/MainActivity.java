@@ -138,6 +138,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request,int result,android.content.Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==SAVE_CAPTURE){finishCapture(result,data);return;}
         if (request!=UNLOCK || root!=null) return;
         if (result!=RESULT_OK) { finish(); return; }
         startBrowser();
@@ -253,7 +254,7 @@ public class MainActivity extends Activity {
         count.setTextColor(TEXT);
         count.setBackground(surface(0xffe8edef,18));
         count.setTypeface(inter,android.graphics.Typeface.BOLD);
-        count.setOnLongClickListener(v -> { reopen(); return true; });
+        count.setOnLongClickListener(v -> { if(!switchStudy())reopen(); return true; });
         // A short swipe across the tab counter switches neighbours without a modal.
         count.setOnTouchListener(new View.OnTouchListener() {
             private float startX, startY;
@@ -972,6 +973,7 @@ public class MainActivity extends Activity {
         select(tab);
     }
     private void discard(Tab tab) {
+        if(tab==lecture || tab==reference){lecture=null;reference=null;}
         if(tab==current){playingVideo=false;leaveFullScreen();}
         tab.wakeUrl=null;
         tab.sleeping=false;
@@ -2407,7 +2409,7 @@ public class MainActivity extends Activity {
         if(resumed && sleepMinutes>0 && !restricted() && preferences.getBoolean("idleChecks",true))root.postDelayed(idleCheck,30000);
     }
     private SleepPolicy.State state(Tab tab,Boolean article) {
-        return SleepPolicy.decide(tab==current,restricted() || masked(tab) || !resumed || clearing || !preferences.getBoolean("idleChecks",true),
+        return SleepPolicy.decide(tab==current || tab==lecture || tab==reference,restricted() || masked(tab) || !resumed || clearing || !preferences.getBoolean("idleChecks",true),
             tab.pinned,stayAwake.contains(LibraryData.site(tab.url)),tab.transfer,
             tab.audio||tab.capture,tab.edited,tab.web==null || !tab.committed || tab.percent!=100 ||
             tab.web.canGoBack() || tab.web.canGoForward() || tab.web.getOriginalUrl()==null ||
@@ -2643,6 +2645,243 @@ public class MainActivity extends Activity {
         appendSession(backup);
     }
 
+    private Tab lecture, reference;
+    private long studyEnd;
+
+    private void saveStudy(ArrayList<StudyData> items) {
+        if(!restricted()) preferences.edit().putString("study.v1",StudyData.write(false,items)).apply();
+    }
+    private Tab findStudyTab(String url) {
+        for(Tab tab:tabs) if(tab.url.equals(url))return tab;
+        return null;
+    }
+    private Tab studyTab(String url) {
+        Tab tab=findStudyTab(url);
+        if(tab!=null)return tab;
+        tab=new Tab();
+        tab.url=url;
+        tab.title=Navigation.origin(url);
+        tabs.add(tab);
+        return tab;
+    }
+    private void openStudy(StudyData item) {
+        if(restricted() || !item.valid())return;
+        boolean pair=!item.partner.isEmpty();
+        if(siteRoutes.selected(item.url) || (pair && siteRoutes.selected(item.partner))) {
+            tip("Open selected sites in Reddy Sites instead.");return;
+        }
+        if(!StudyData.fits(tabs.size(),findStudyTab(item.url)!=null,!pair || findStudyTab(item.partner)!=null)){
+            tip("Close a tab first. Your current tabs are unchanged.");return;
+        }
+        Tab target=studyTab(item.url);
+        if(pair){lecture=target;reference=studyTab(item.partner);}
+        select(target);
+        if(pair)tip("Space opened. Hold the tab count to switch pages.");
+    }
+    private boolean switchStudy(){
+        if(restricted() || !tabs.contains(lecture) || !tabs.contains(reference))return false;
+        select(current==lecture ? reference : lecture);
+        return true;
+    }
+    private void studyEditor(ArrayList<StudyData> items,StudyData original,String source,String partner){
+        if(restricted())return;
+        boolean pair=!partner.isEmpty();
+        Sheet sheet=new Sheet(pair?"Save Space":"Quick note");
+        sheet.group(Navigation.origin(source)+(pair?"  +  "+Navigation.origin(partner):""));
+        EditText editor=new EditText(this);
+        editor.setTextColor(TEXT);editor.setHintTextColor(GRAY);
+        editor.setTypeface(inter);editor.setTextSize(17);
+        editor.setSingleLine(pair);editor.setMinLines(pair?1:4);
+        editor.setSaveEnabled(false);
+        editor.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        editor.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        editor.setHint(pair?"Space name":"Write a note or paste a quote");
+        editor.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(pair?60:4000)});
+        if(original!=null)editor.setText(original.text);
+        sheet.list.addView(editor,MATCH,WRAP);
+        sheet.group("Saves full HTTPS links in this profile. Avoid sensitive links.");
+        sheet.button("Cancel",false,()->{});
+        sheet.button("Save",true,()->{
+            StudyData entry=new StudyData(editor.getText().toString(),source,partner,original!=null && original.pinned);
+            if(!entry.valid() || restricted()){tip("Enter a name or note and use distinct HTTPS links.");return;}
+            if(original==null && items.size()>=100){tip("Remove an item before saving another.");return;}
+            items.remove(original);
+            items.add(0,entry);
+            saveStudy(items);
+            if(pair)openStudy(entry);else tip("Source note saved");
+        });
+        sheet.present();
+    }
+    private void studyItem(ArrayList<StudyData> items,StudyData entry){
+        if(restricted())return;
+        Sheet sheet=new Sheet(entry.partner.isEmpty()?"Source note":"Space");
+        sheet.group(entry.text);
+        sheet.group(entry.url+(entry.partner.isEmpty()?"":"\n"+entry.partner));
+        sheet.item(entry.partner.isEmpty()?"Open source":"Open both tabs",R.drawable.tabs,true,()->openStudy(entry));
+        sheet.item("Edit",R.drawable.text,true,()->studyEditor(items,entry,entry.url,entry.partner));
+        sheet.item(entry.pinned?"Unpin":"Pin",R.drawable.pin,true,()->{
+            items.set(items.indexOf(entry),new StudyData(entry.text,entry.url,entry.partner,!entry.pinned));
+            saveStudy(items);study();
+        });
+        sheet.item("Share text and source",R.drawable.share,true,()->shareText(entry.text+"\n"+entry.url+"\n"+entry.partner));
+        sheet.item("Remove",R.drawable.clear,true,()->{
+            items.remove(entry);saveStudy(items);study();
+        });
+        sheet.present();
+    }
+    private void study(){
+        if(restricted())return;
+        ArrayList<StudyData> items=StudyData.read(false,preferences.getString("study.v1",""));
+        Sheet sheet=new Sheet("Study");
+        boolean source=Navigation.allowed(current.url);
+        if(tabs.contains(lecture) && tabs.contains(reference)) {
+            sheet.item("Switch paired tab",R.drawable.tabs,true,()->switchStudy());
+            sheet.item("Unpair tabs",R.drawable.close,true,()->{lecture=reference=null;study();});
+        }
+        sheet.item("Quick note",R.drawable.text,source,()->studyEditor(items,null,current.url,""));
+        sheet.item("Save tab pair",R.drawable.folder,source,()->{
+            Sheet pick=new Sheet("Pair this tab with");
+            for(Tab t:tabs)if(t!=current && Navigation.allowed(t.url) && !t.url.equals(current.url)){
+                String a=current.url,b=t.url;
+                pick.item(Navigation.origin(b)+" · "+t.caption(),R.drawable.tabs,true,()->studyEditor(items,null,a,b));
+            }
+            if(pick.list.getChildCount()==0)pick.group("Open another HTTPS page first.");
+            pick.present();
+        });
+        boolean running=studyEnd>android.os.SystemClock.elapsedRealtime();
+        sheet.item(running?"Stop focus timer":"Focus for 25 minutes",R.drawable.history,true,()->{
+            studyEnd=running?0:android.os.SystemClock.elapsedRealtime()+1500000L;
+            root.removeCallbacks(studyDone);
+            if(!running)root.postDelayed(studyDone,1500000L);
+            study();
+        });
+        if(running) {
+            TextView time=sheetText("",18,RED);
+            sheet.list.addView(time,MATCH,dp(40));
+            time.post(new Runnable(){public void run(){
+                if(!sheet.isShowing())return;
+                long seconds=Math.max(0,(studyEnd-android.os.SystemClock.elapsedRealtime()+999)/1000);
+                time.setText(String.format(java.util.Locale.ROOT,"%02d:%02d",seconds/60,seconds%60));
+                if(seconds>0)time.postDelayed(this,1000);
+            }});
+        }
+        sheet.item("Capture and redact",R.drawable.download,canCapture(),this::studyCapture);
+        sheet.group("Saved in this profile");
+        int start=sheet.list.getChildCount();
+        for(StudyData entry:items)
+            sheet.item((entry.pinned?"★ ":"")+entry.text+"\n"+Navigation.origin(entry.url),
+                entry.partner.isEmpty()?R.drawable.text:R.drawable.folder,true,()->studyItem(items,entry));
+        if(!items.isEmpty())filterLinks(sheet,start,"Search notes and Spaces");
+        sheet.present();
+    }
+    private final Runnable studyDone=()->{if(resumed && !restricted())tip("Focus session complete");};
+    private static final int SAVE_CAPTURE=812;
+    private android.graphics.Bitmap pendingCapture;
+    private boolean canCapture(){
+        return current!=null && current.web!=null && current.committed && !masked(current) &&
+            current.url.equals(current.web.getUrl()) && current.percent==100 &&
+            fullscreen==null && pipWeb==null && !matches.isShown() && pendingCapture==null;
+    }
+    private void studyCapture(){
+        if(!canCapture())return;
+        final Tab tab=current;
+        final WebView web=tab.web;
+        final int generation=tab.generation;
+        web.postDelayed(()->{
+            if(!resumed || current!=tab || tab.web!=web || !canCapture() || generation!=tab.generation ||
+               !web.isShown() || !web.hasWindowFocus())return;
+            int width=web.getWidth(),height=web.getHeight(),y=web.getScrollY();
+            if(width<1 || height<1 || (long)width*height>6000000L){tip("Capture size unavailable");return;}
+            int[] xy=new int[2];
+            web.getLocationInWindow(xy);
+            android.graphics.Rect src=new android.graphics.Rect(xy[0],xy[1],xy[0]+width,xy[1]+height);
+            android.graphics.Bitmap frame=android.graphics.Bitmap.createBitmap(width,height,android.graphics.Bitmap.Config.ARGB_8888);
+            try{
+                android.view.PixelCopy.request(getWindow(),src,frame,status->{
+                    if(status!=android.view.PixelCopy.SUCCESS || !resumed || current!=tab || web!=tab.web ||
+                       generation!=tab.generation || !canCapture() || y!=web.getScrollY() ||
+                       width!=web.getWidth() || height!=web.getHeight() || !web.hasWindowFocus()){
+                        frame.recycle();return;
+                    }
+                    editCapture(frame);
+                },new android.os.Handler(android.os.Looper.getMainLooper()));
+            }catch(IllegalArgumentException unavailable){frame.recycle();tip("Capture unavailable");}
+        },240);
+    }
+    private final class Redactor extends View {
+        final android.graphics.Bitmap bitmap;
+        final android.graphics.RectF bounds=new android.graphics.RectF();
+        final android.graphics.Paint paint=new android.graphics.Paint();
+        int x,y;
+        boolean mark;
+        Redactor(android.graphics.Bitmap source){
+            super(MainActivity.this);
+            bitmap=source;
+            setSaveEnabled(false);
+            setContentDescription("Drag across the image to cover an area permanently");
+        }
+        @Override protected void onDraw(android.graphics.Canvas canvas){
+            float scale=Math.min((float)getWidth()/bitmap.getWidth(),(float)getHeight()/bitmap.getHeight());
+            float w=bitmap.getWidth()*scale,h=bitmap.getHeight()*scale;
+            bounds.set((getWidth()-w)/2,(getHeight()-h)/2,(getWidth()+w)/2,(getHeight()+h)/2);
+            canvas.drawBitmap(bitmap,null,bounds,null);
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent e){
+            if(bounds.isEmpty())return false;
+            int a=Math.max(0,Math.min(bitmap.getWidth(),Math.round((e.getX()-bounds.left)*bitmap.getWidth()/bounds.width())));
+            int b=Math.max(0,Math.min(bitmap.getHeight(),Math.round((e.getY()-bounds.top)*bitmap.getHeight()/bounds.height())));
+            if(e.getActionMasked()==android.view.MotionEvent.ACTION_DOWN){
+                if(!bounds.contains(e.getX(),e.getY()))return false;
+                getParent().requestDisallowInterceptTouchEvent(true);
+                x=a;y=b;return true;
+            }
+            if(e.getActionMasked()==android.view.MotionEvent.ACTION_UP){
+                paint.setColor(mark?0xffffb12d:Color.BLACK);
+                paint.setStyle(mark?android.graphics.Paint.Style.STROKE:android.graphics.Paint.Style.FILL);
+                paint.setStrokeWidth(6);
+                new android.graphics.Canvas(bitmap).drawRect(Math.min(x,a)-1,Math.min(y,b)-1,Math.max(x,a)+1,Math.max(y,b)+1,paint);
+                invalidate();
+            }
+            return true;
+        }
+    }
+    private void editCapture(android.graphics.Bitmap bitmap){
+        Sheet sheet=new Sheet("Edit capture");
+        sheet.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        Redactor editor=new Redactor(bitmap);
+        sheet.list.addView(editor,MATCH,Math.max(dp(160),root.getHeight()/2));
+        CheckBox mode=new CheckBox(this);
+        mode.setText("Outline only · does not hide text");
+        mode.setTextColor(TEXT);
+        mode.setOnCheckedChangeListener((button,on)->editor.mark=on);
+        sheet.list.addView(mode,MATCH,dp(46));
+        sheet.group("Drag to black out an area. Check every block before saving.");
+        sheet.button("Cancel",false,()->{});
+        sheet.button("Save PNG",true,()->{
+            if(restricted() || pendingCapture!=null)return;
+            pendingCapture=bitmap;
+            android.content.Intent intent=new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("image/png")
+                .putExtra(android.content.Intent.EXTRA_TITLE,"Reddy-capture.png");
+            try{startActivityForResult(intent,SAVE_CAPTURE);}
+            catch(android.content.ActivityNotFoundException e){pendingCapture=null;tip("No file picker available");}
+        });
+        sheet.present();
+    }
+    private void finishCapture(int result,android.content.Intent data){
+        android.graphics.Bitmap bitmap=pendingCapture;
+        pendingCapture=null;
+        if(bitmap==null || result!=RESULT_OK || data==null || data.getData()==null ||
+           !"content".equals(data.getData().getScheme()) || restricted())return;
+        new Thread(()->{
+            boolean saved=false;
+            try(java.io.OutputStream stream=getContentResolver().openOutputStream(data.getData(),"wt")){
+                if(stream!=null)saved=bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,stream);
+            }catch(java.io.IOException|RuntimeException e){saved=false;}
+            final boolean success=saved;
+            runOnUiThread(()->{if(!isDestroyed())tip(success?"Capture saved":"Could not save capture");});
+        }).start();
+    }
     private void menu() {
         Sheet sheet = new Sheet("Reddy");
         LinearLayout header = (LinearLayout)sheet.heading.getParent();
@@ -2674,6 +2913,7 @@ public class MainActivity extends Activity {
         });
         if(!temporary){
             sheet.group("More");
+            if(!restricted())sheet.item("Study",R.drawable.folder,true,this::study);
             sheet.item("New private tab",R.drawable.protect,android.os.Build.VERSION.SDK_INT>=28,this::privateTab);
             sheet.item("Add tab to group",R.drawable.folder,true,()->tabTools(current));
             sheet.item("Customize new tab",R.drawable.home,true,this::chooseWallpaper);
@@ -2684,7 +2924,7 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 7")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 8")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
@@ -2716,6 +2956,8 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onDestroy() {
+        if(root!=null)root.removeCallbacks(studyDone);
+        pendingCapture=null;
         if (temporary && root!=null && isFinishing()) {
             CookieManager.getInstance().removeAllCookies(null);
             WebStorage.getInstance().deleteAllData();

@@ -95,6 +95,29 @@ NSString* Destination(NSString* input, NSInteger engine) {
 - (void)mouseExited:(NSEvent*)event { self.layer.backgroundColor = self.fill.CGColor; }
 @end
 
+static BOOL SafeSource(NSString* value) {
+  if (![value hasPrefix:@"https://"] || value.length > 8192) return NO;
+  NSURLComponents* url = [NSURLComponents componentsWithString:value];
+  return url.host.length && !url.user && !url.password;
+}
+
+@interface RDDivider : NSView
+@property(nonatomic) BOOL vertical;
+@property(nonatomic,copy) void (^onMove)(CGFloat);
+@end
+@implementation RDDivider
+@synthesize vertical = _vertical, onMove = _onMove;
+- (void)resetCursorRects {
+  [self addCursorRect:self.bounds cursor:_vertical ? NSCursor.resizeLeftRightCursor : NSCursor.resizeUpDownCursor];
+}
+- (void)mouseDown:(NSEvent*)event {}
+- (void)mouseDragged:(NSEvent*)event {
+  NSPoint point = [self.superview convertPoint:event.locationInWindow fromView:nil];
+  NSSize size = self.superview.bounds.size;
+  if (_onMove) _onMove(_vertical ? point.x / size.width : 1 - point.y / size.height);
+}
+@end
+
 @interface RDTab : NSObject
 @property(nonatomic) int number;
 @property(nonatomic, weak) NSView* view;
@@ -140,6 +163,12 @@ static RDShell* shell;
   BOOL _vertical, _privateMode;
   NSInteger _engine;
   NSString* _prefs;
+  RDTab *_first, *_second;
+  RDButton *_leftLabel, *_rightLabel, *_study;
+  RDDivider* _divider;
+  BOOL _stacked;
+  CGFloat _fraction;
+  NSMutableArray<NSDictionary*> *_spaces, *_notes;
   NSString* _lastQuery;
 }
 @synthesize window = _window, content = _content;
@@ -176,6 +205,9 @@ static RDShell* shell;
   if (_engine < 0 || _engine >= 4) _engine = 0;
   _vertical = ![settings[@"horizontal"] boolValue];
   _saved = [settings[@"saved"] mutableCopy] ?: [NSMutableArray array];
+  _spaces = [settings[@"spaces"] mutableCopy] ?: [NSMutableArray array];
+  _notes = [settings[@"notes"] mutableCopy] ?: [NSMutableArray array];
+  _fraction = .5;
   _closed = [NSMutableArray array];
   _history = [NSMutableArray array];
   _transfers = [NSMutableDictionary dictionary];
@@ -222,6 +254,14 @@ static RDShell* shell;
   _refresh = [self button:@"arrow.clockwise" name:@"Reload or stop" parent:_bar click:@selector(reload:)];
   _homeButton = [self button:@"house" name:@"Start page" parent:_bar click:@selector(home:)];
   _shield = [self button:@"shield.lefthalf.filled" name:@"Protection" parent:_bar click:@selector(shield:)];
+  _study = [self button:@"books.vertical" name:@"Spaces and Split View" parent:_bar click:@selector(study:)];
+  _leftLabel = [self button:@"circle" name:@"First pane" parent:root click:@selector(choose:)];
+  _rightLabel = [self button:@"circle" name:@"Second pane" parent:root click:@selector(choose:)];
+  _divider = [[RDDivider alloc] initWithFrame:NSZeroRect];
+  _divider.wantsLayer = YES;
+  __weak RDShell* weakShell = self;
+  _divider.onMove = ^(CGFloat position) { [weakShell resizeSplit:position]; };
+  [root addSubview:_divider];
   _media = [self button:@"play.rectangle" name:@"Media and reading" parent:_bar click:@selector(media:)];
   _more = [self button:@"ellipsis.circle" name:@"Reddy menu" parent:_bar click:@selector(menu:)];
   _bookmark = [self button:@"bookmark" name:@"Save or remove bookmark" parent:_location click:@selector(save:)];
@@ -256,7 +296,7 @@ static RDShell* shell;
 - (void)persist {
   if (!_privateMode)
     [NSUserDefaults.standardUserDefaults setObject:@{@"saved":_saved, @"engine":@(_engine),
-      @"horizontal":@(!_vertical)} forKey:_prefs];
+      @"spaces":_spaces, @"notes":_notes, @"horizontal":@(!_vertical)} forKey:_prefs];
 }
 - (void)layout {
   const BOOL dark = [[_window.effectiveAppearance bestMatchFromAppearancesWithNames:
@@ -304,10 +344,12 @@ static RDShell* shell;
     b.frame = NSMakeRect(x,11,31,32);
     x += 33;
   }
-  _location.frame = NSMakeRect(x+6,9,width-x-121,36);
+  _location.frame = NSMakeRect(x+6,9,width-x-157,36);
   _identity.frame = NSMakeRect(11,10,16,16);
   _address.frame = NSMakeRect(34,8,_location.bounds.size.width-72,19);
   _bookmark.frame = NSMakeRect(_location.bounds.size.width-33,3,30,30);
+  _study.frame = NSMakeRect(width-143,11,32,32);
+  _study.contentTintColor = _tint;
   _shield.frame = NSMakeRect(width-107,11,32,32);
   _media.frame = NSMakeRect(width-71,11,32,32);
   _more.frame = NSMakeRect(width-35,11,32,32);
@@ -326,8 +368,8 @@ static RDShell* shell;
   if (!tab || tab.closing) return;
   [_popover close];
   [_window makeFirstResponder:nil];
+  if (tab != _first && tab != _second) _first = _second = nil;
   _current = tab;
-  for (RDTab* t in _tabs) t.view.hidden = t != tab;
   _lastQuery = nil;
   [self refresh];
   [_window makeKeyAndOrderFront:nil];
@@ -344,6 +386,7 @@ static RDShell* shell;
   _error.hidden = t.error == 0;
   if (t.error) _error.stringValue = [NSString stringWithFormat:@"Page unavailable  ·  Error %d  ·  ⌘R to retry", t.error];
   _content.hidden = !_error.hidden;
+  [self placePanes];
   _identity.image = Symbol(home ? @"magnifyingglass" : secure ? @"globe" : @"exclamationmark.triangle",13);
   _identity.contentTintColor = home || secure ? _quiet : _tint;
   if (!_address.currentEditor) _address.stringValue = home ? @"" : url;
@@ -699,6 +742,214 @@ static RDShell* shell;
         });
       }];
 }
+// Split two existing child views. Neither page is reloaded or reparented.
+- (void)placePanes {
+  BOOL split = _first && _second && (_current == _first || _current == _second);
+  NSRect bounds = _content.bounds;
+  for (RDTab* t in _tabs) {
+    t.view.hidden = split ? (t != _first && t != _second) || t.error != 0 : t != _current;
+    if (!split && t == _current) t.view.frame = bounds;
+  }
+  _leftLabel.hidden = _rightLabel.hidden = _divider.hidden = !split;
+  if (!split) return;
+  _error.hidden = YES;
+  _content.hidden = NO;
+  CGFloat span = (_stacked ? bounds.size.height : bounds.size.width) - 8;
+  CGFloat firstSize = round(span * _fraction);
+  NSRect first, second;
+  NSDivideRect(bounds,&first,&second,firstSize,_stacked ? NSMaxYEdge : NSMinXEdge);
+  NSRect bar, rest;
+  NSDivideRect(second,&bar,&rest,8,_stacked ? NSMaxYEdge : NSMinXEdge);
+  _divider.frame = [_content convertRect:bar toView:_divider.superview];
+  _divider.vertical = !_stacked;
+  _divider.layer.backgroundColor = _base.CGColor;
+  for (RDTab* tab in @[_first,_second]) {
+    RDButton* label = tab == _first ? _leftLabel : _rightLabel;
+    NSRect header, page;
+    NSDivideRect(tab == _first ? first : rest,&header,&page,30,NSMaxYEdge);
+    tab.view.frame = page;
+    label.frame = [_content convertRect:header toView:label.superview];
+    label.tag = tab.number;
+    NSString* host = [NSURL URLWithString:tab.url ?: @""].host;
+    NSString* name = [tab.url isEqual:_home] ? @"New tab" :
+        host.length ? host : @"Page";
+    if (host.length && ![tab.url hasPrefix:@"https://"]) name = [@"HTTP · " stringByAppendingString:name];
+    if (tab.error) name = [@"Unavailable · " stringByAppendingString:name];
+    label.title = name;
+    label.image = Symbol(tab == _current ? @"checkmark.circle.fill" : @"circle",12);
+    label.imagePosition = NSImageLeading;
+    label.contentTintColor = tab == _current ? _tint : _quiet;
+    label.fill = tab == _current ? _active : _tile;
+    [label setAccessibilityLabel:[@"Focus pane · " stringByAppendingString:name]];
+    label.toolTip = tab.url;
+  }
+}
+- (void)resizeSplit:(CGFloat)fraction {
+  _fraction = MIN(.75, MAX(.25, fraction));
+  [self placePanes];
+}
+- (void)pair:(RDTab*)first with:(RDTab*)second {
+  if (!first || !second || first == second || first.closing || second.closing) return;
+  _first = first;
+  _second = second;
+  [self activate:first];
+}
+- (void)splitWith:(NSMenuItem*)item { [self pair:_current with:[self tab:(int)item.tag]]; }
+- (void)endSplit:(id)sender {
+  _first = _second = nil;
+  [self refresh];
+}
+- (void)swapPanes:(id)sender {
+  RDTab* first = _first;
+  _first = _second;
+  _second = first;
+  [self placePanes];
+}
+- (void)stack:(id)sender { _stacked = !_stacked; [self placePanes]; }
+- (void)balance:(NSMenuItem*)item { [self resizeSplit:_fraction + item.tag / 100.]; }
+- (void)otherPane:(id)sender {
+  if (_first && _second) [self activate:_current == _first ? _second : _first];
+}
+- (void)focusedPane:(RDTab*)tab {
+  if (!tab || tab == _current || tab.view.hidden || (tab != _first && tab != _second)) return;
+  if (_address.currentEditor) [_window makeFirstResponder:nil];
+  _current = tab;
+  [_popover close];
+  [self refresh];
+}
+- (BOOL)canSavePair {
+  return !_privateMode && _first && _second && SafeSource(_first.url) && SafeSource(_second.url);
+}
+- (void)saveSpace:(id)sender {
+  if (![self canSavePair]) return;
+  RDTab* first = _first;
+  RDTab* second = _second;
+  NSString* a = first.url;
+  NSString* b = second.url;
+  NSAlert* box = [[NSAlert alloc] init];
+  box.messageText = @"Save this Space";
+  box.informativeText = @"Both full addresses and the split layout will be saved in this profile. Avoid links containing personal tokens.";
+  NSTextField* title = [[NSTextField alloc] initWithFrame:NSMakeRect(0,0,280,26)];
+  title.stringValue = @"Study";
+  box.accessoryView = title;
+  [box addButtonWithTitle:@"Save"];
+  [box addButtonWithTitle:@"Cancel"];
+  [box.window setInitialFirstResponder:title];
+  if ([box runModal] != NSAlertFirstButtonReturn || ![self canSavePair] ||
+      first != _first || second != _second || ![a isEqual:first.url] || ![b isEqual:second.url]) return;
+  NSString* name = [title.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if (!name.length || name.length > 60 || _spaces.count >= 20) { NSBeep(); return; }
+  [_spaces insertObject:@{@"name":name,@"a":a,@"b":b,@"stack":@(_stacked),
+      @"fraction":@(_fraction),@"second":@(_current == second)} atIndex:0];
+  [self persist];
+}
+- (RDTab*)resolve:(NSString*)url excluding:(RDTab*)exclude {
+  for (RDTab* tab in _tabs) if (tab != exclude && !tab.closing && [tab.url isEqual:url]) return tab;
+  return [self tab:OpenStudyPage(String(url))];
+}
+- (void)openSpace:(NSMenuItem*)item {
+  NSDictionary* entry = item.representedObject;
+  if (_privateMode || ![_spaces containsObject:entry] || !SafeSource(entry[@"a"]) || !SafeSource(entry[@"b"])) return;
+  RDTab* first = [self resolve:entry[@"a"] excluding:nil];
+  RDTab* second = [self resolve:entry[@"b"] excluding:first];
+  if (!first || !second) { NSBeep(); return; }
+  _stacked = [entry[@"stack"] boolValue];
+  [self resizeSplit:[entry[@"fraction"] doubleValue]];
+  [self pair:first with:second];
+  if ([entry[@"second"] boolValue]) [self activate:second];
+}
+- (void)removeSpace:(NSMenuItem*)item {
+  if (_privateMode) return;
+  [_spaces removeObjectIdenticalTo:item.representedObject];
+  [self persist];
+}
+- (void)quickNote:(NSString*)quote {
+  if (_privateMode || !SafeSource(_current.url)) return;
+  NSString* url = _current.url;
+  NSAlert* box = [[NSAlert alloc] init];
+  box.messageText = @"Quick note";
+  box.informativeText = [@"Save locally with the full address of " stringByAppendingString:[NSURL URLWithString:url].host];
+  NSScrollView* scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0,0,350,145)];
+  scroll.hasVerticalScroller = YES;
+  NSTextView* editor = [[NSTextView alloc] initWithFrame:scroll.bounds];
+  editor.richText = NO;
+  editor.font = [NSFont systemFontOfSize:15];
+  editor.textContainerInset = NSMakeSize(8,8);
+  editor.string = quote ?: @"";
+  scroll.documentView = editor;
+  box.accessoryView = scroll;
+  [box addButtonWithTitle:@"Save"];
+  [box addButtonWithTitle:@"Cancel"];
+  [box.window setInitialFirstResponder:editor];
+  if ([box runModal] != NSAlertFirstButtonReturn || !editor.string.length) return;
+  if (editor.string.length > 8000 || _notes.count >= 100) { NSBeep(); return; }
+  [_notes insertObject:@{@"url":url,@"text":editor.string} atIndex:0];
+  [self persist];
+}
+- (void)newNote:(id)sender { [self quickNote:nil]; }
+- (void)readNote:(NSMenuItem*)item {
+  NSDictionary* note = item.representedObject;
+  if (_privateMode || ![_notes containsObject:note]) return;
+  NSAlert* box = [[NSAlert alloc] init];
+  box.messageText = [NSURL URLWithString:note[@"url"]].host ?: @"Note";
+  NSScrollView* scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0,0,350,190)];
+  scroll.hasVerticalScroller = YES;
+  NSTextView* text = [[NSTextView alloc] initWithFrame:scroll.bounds];
+  text.editable = NO;
+  text.font = [NSFont systemFontOfSize:15];
+  text.string = [NSString stringWithFormat:@"%@\n\n%@",note[@"text"],note[@"url"]];
+  scroll.documentView = text;
+  box.accessoryView = scroll;
+  for (NSString* name in @[@"Done",@"Open source",@"Copy",@"Delete"]) [box addButtonWithTitle:name];
+  NSInteger choice = [box runModal] - NSAlertFirstButtonReturn;
+  if (choice == 1 && SafeSource(note[@"url"])) Perform(Action::NewTab,_current.number,String(note[@"url"]));
+  if (choice == 2) {
+    [NSPasteboard.generalPasteboard clearContents];
+    [NSPasteboard.generalPasteboard setString:text.string forType:NSPasteboardTypeString];
+  }
+  if (choice == 3) { [_notes removeObjectIdenticalTo:note]; [self persist]; }
+}
+- (void)study:(id)sender {
+  NSMenu* menu = [[NSMenu alloc] init];
+  NSMenuItem* pair = [self add:menu title:@"Split with tab" icon:@"rectangle.split.2x1" click:nullptr key:@""];
+  pair.submenu = [[NSMenu alloc] init];
+  for (RDTab* tab in _tabs) if (tab != _current && !tab.closing)
+    [self add:pair.submenu title:[self name:tab] icon:@"globe" click:@selector(splitWith:) key:@""].tag = tab.number;
+  if (!pair.submenu.numberOfItems)
+    [self add:pair.submenu title:@"Open another tab first" icon:@"" click:nullptr key:@""];
+  if (_first && _second) {
+    [self add:menu title:_stacked ? @"Side by side" : @"Stack vertically" icon:@"rectangle.split.1x2" click:@selector(stack:) key:@""];
+    [self add:menu title:@"Swap panes" icon:@"arrow.left.arrow.right" click:@selector(swapPanes:) key:@""];
+    [self add:menu title:@"Exit split" icon:@"rectangle" click:@selector(endSplit:) key:@""];
+    if ([self canSavePair]) [self add:menu title:@"Save Space…" icon:@"square.and.arrow.down" click:@selector(saveSpace:) key:@""];
+  }
+  if (!_privateMode) {
+    [menu addItem:NSMenuItem.separatorItem];
+    if (SafeSource(_current.url)) [self add:menu title:@"Quick note…" icon:@"square.and.pencil" click:@selector(newNote:) key:@""];
+    if (_notes.count) {
+      NSMenu* notes = [[NSMenu alloc] init];
+      [self add:menu title:@"Source notes" icon:@"note.text" click:nullptr key:@""].submenu = notes;
+      for (NSDictionary* n in _notes) {
+        NSString* name = [n[@"text"] componentsSeparatedByString:@"\n"].firstObject;
+        if (name.length > 45) name = [[name substringToIndex:45] stringByAppendingString:@"…"];
+        [self add:notes title:name.length ? name : @"Note" icon:@"doc" click:@selector(readNote:) key:@""].representedObject = n;
+      }
+    }
+    for (NSDictionary* entry in _spaces) {
+      NSMenu* sub = [[NSMenu alloc] init];
+      [self add:menu title:entry[@"name"] icon:@"books.vertical" click:nullptr key:@""].submenu = sub;
+      [self add:sub title:@"Open Space" icon:@"arrow.up.right" click:@selector(openSpace:) key:@""].representedObject = entry;
+      [self add:sub title:@"Remove" icon:@"trash" click:@selector(removeSpace:) key:@""].representedObject = entry;
+    }
+  }
+  [self show:menu at:_study];
+}
+- (void)willRemove:(RDTab*)tab {
+  if (_first != tab && _second != tab) return;
+  RDTab* survivor = _first == tab ? _second : _first;
+  _first = _second = nil;
+  if (_current == tab && !survivor.closing) [self activate:survivor];
+}
 - (void)menu:(id)sender {
   NSMenu* menu = [[NSMenu alloc] init];
   [self add:menu title:[@"Reddy  ·  " stringByAppendingString:_profile] icon:@"" click:nullptr key:@""];
@@ -732,7 +983,7 @@ static RDShell* shell;
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.7",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.8",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {
@@ -771,6 +1022,11 @@ static RDShell* shell;
   [self command:view title:@"Actual Size" icon:@"" action:Action::ActualSize key:@"0"];
   [view addItemWithTitle:@"Toggle Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"]
       .keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagControl;
+  [self add:tabs title:@"Spaces and Split View" icon:@"" click:@selector(study:) key:@"J"];
+  [self add:tabs title:@"Focus Other Pane" icon:@"" click:@selector(otherPane:) key:@"Y"];
+  [self add:tabs title:@"Shrink First Pane" icon:@"" click:@selector(balance:) key:@"<"].tag = -5;
+  [self add:tabs title:@"Grow First Pane" icon:@"" click:@selector(balance:) key:@">"].tag = 5;
+  [self add:tabs title:@"Exit Split" icon:@"" click:@selector(endSplit:) key:@"E"];
   [self add:tabs title:@"Switch Tab Layout" icon:@"" click:@selector(toggle:) key:@"S"];
   [self add:tabs title:@"Search Open Tabs" icon:@"" click:@selector(overview:) key:@"A"];
   [self add:tabs title:@"Previous Tab" icon:@"" click:@selector(step:) key:@"{"].tag = -1;
@@ -827,6 +1083,7 @@ void Detach(int number) {
 void Removed(int number) {
   RDTab* tab = [shell tab:number];
   if (!tab) return;
+  [shell willRemove:tab];
   [shell rememberClosed:tab.url];
   NSUInteger old = [shell.tabs indexOfObject:tab];
   [shell.tabs removeObject:tab];
@@ -849,6 +1106,11 @@ void Address(int number, const std::string& url) {
     [shell.window makeFirstResponder:nil];
   [shell record:tab.url];
   [shell refresh];
+}
+void Focused(int number) { [shell focusedPane:[shell tab:number]]; }
+void Quote(int number, const std::string& source, const std::string& quote) {
+  if (number == shell.current.number && [shell.current.url isEqual:Text(source)])
+    [shell quickNote:Text(quote)];
 }
 void Title(int number, const std::string& title) {
   [shell tab:number].title = Text(title);

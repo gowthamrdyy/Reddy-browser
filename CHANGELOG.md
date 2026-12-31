@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.0-alpha.8 · Study Spaces
+
+- Add resizable Mac split panes, named HTTPS layouts and source notes.
+- Add paired Android tabs with capacity checks, a focus timer, notes and visible-page capture.
+- Add desktop start-page notebooks with search, Markdown export, a timer and local screenshot editing.
+
 ## 0.6.0-alpha.7 · Mac window and desktop start
 
 - Embed CEF Alloy tabs in AppKit with native navigation, tab search, layout switching, protection, profile launch, bookmarks, current-page tools and session transfers.

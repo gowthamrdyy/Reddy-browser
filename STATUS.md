@@ -1,3 +1,9 @@
+## 0.6.0-alpha.8 · Study Spaces
+
+The Mac fixture passed 20 selections across 12 native stand-ins, a split closure, private save refusal and a saved layout reload with URL positions and reuse. The desktop controller tests cover conflict detection, private startup, preview dismissal, denied capture and scaled blackout coordinates with a simulated canvas. Android model tests cover paired URLs, capacity, private gates and pinned notes. Local development APKs assembled. Full CEF and phone checks remain open. See [Study checks](RELEASE.md).
+
+The [alpha.7 Mac build](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52917133604) succeeded after the property fix. Older entries below describe earlier revisions.
+
 ## 0.6.0-alpha.7 · Mac window and desktop start
 
 [The Mac tab lifecycle test and Windows build passed](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52916011200). Xcode stopped the Mac build on 16 implicit Objective-C properties. The three AppKit classes now explicitly synthesize those properties. The standalone window test also enforces the Xcode property warning. Verify the new CEF build and DMG on Actions.

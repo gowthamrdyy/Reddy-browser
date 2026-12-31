@@ -148,6 +148,9 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
   std::shared_ptr<reddy::TabState> state = std::make_shared<reddy::TabState>();
   void OnGotFocus(CefRefPtr<CefBrowser> browser) override {
     state->order.Visit(browser->GetIdentifier());
+#if defined(OS_MAC)
+    reddy::mac::Focused(browser->GetIdentifier());
+#endif
   }
   bool Show(CefRefPtr<CefBrowser> browser, int item) {
     int current = browser->GetIdentifier();
@@ -159,6 +162,13 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
   void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                            CefRefPtr<CefContextMenuParams> params,
                            CefRefPtr<CefMenuModel> model) override {
+#if defined(OS_MAC)
+    if (!params->IsEditable() && !params->GetSelectionText().empty() &&
+        !browser->GetHost()->GetRequestContext()->GetCachePath().empty() &&
+        params->GetPageUrl().ToString().rfind("https://",0)==0) {
+      model->AddItem(kTabMenu + 90, "Save selection to source note…");
+    }
+#endif
     if (params->IsEditable() || (params->GetTypeFlags() & CM_TYPEFLAG_SELECTION) != 0)
       return;
     auto host = browser->GetHost();
@@ -229,6 +239,13 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
   bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                             CefRefPtr<CefContextMenuParams> params, int id,
                             cef_event_flags_t) override {
+#if defined(OS_MAC)
+    if (id == kTabMenu + 90) {
+      reddy::mac::Quote(browser->GetIdentifier(),params->GetPageUrl().ToString(),
+                        params->GetSelectionText().ToString());
+      return true;
+    }
+#endif
     if (id >= kGrid && id <= kRecent) return Show(browser,id);
     if (id == kPower) {
       state->saveEnergy = !state->saveEnergy;

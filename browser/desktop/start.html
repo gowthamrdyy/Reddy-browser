@@ -14,6 +14,7 @@
   <div class="time"><time id="clock"></time><div id="date"></div></div>
   <div class="tools glass">
     <button id="connect" aria-label="Protection and connection" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6"/></svg><span>Protection</span></button>
+    <button id="study" aria-haspopup="dialog" hidden>Study</button>
     <button id="size" aria-label="Large start page text" aria-pressed="false">Aa</button>
   </div>
 </header>
@@ -50,7 +51,7 @@
   <p id="privateNote" hidden>Close every private window to end this session. Downloaded files stay on your device. Sites and network providers can still see activity.</p>
 </main>
 <footer>
-  <span>Alpha 7  ·  Use sample data only</span>
+  <span>Alpha 8  ·  Use sample data only</span>
   <button class="glass" id="custom" aria-haspopup="dialog" aria-label="Customize start page"><svg viewBox="0 0 24 24"><path d="M3 7h9m4 0h5M3 17h4m4 0h10M14 4v6M9 14v6"/></svg><span>Customize</span></button>
 </footer>
 <dialog aria-labelledby="title">
@@ -90,6 +91,60 @@
 <section><h3>Network status</h3><p>Right-click a page and open Protection for a fresh interface check. A tunnel interface can belong to another service. Check your VPN app for routing and disconnect behavior. Reddy does not change desktop routes.</p></section>
 <section><h3>1.1.1.1 with WARP</h3><p>To route device traffic, configure the official Cloudflare app. Check the connection in Cloudflare’s app. DNS alone only changes how names are resolved.</p></section>
 <a href="https://one.one.one.one/" rel="noreferrer">Cloudflare setup <svg viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</dialog>
+<dialog id="desk" aria-labelledby="deskTitle">
+  <header>
+    <h2 id="deskTitle">Study</h2>
+    <button id="focusClock" aria-label="Start or stop 25 minute focus timer">Focus · 25:00</button>
+    <button id="deskClose" aria-label="Close Study">✕</button>
+  </header>
+  <div class="deskBody">
+    <aside>
+      <button id="createSpace">＋ New Space</button>
+      <input id="spaceFilter" type="search" placeholder="Find a Space or note" aria-label="Search Spaces and notes">
+      <div id="spaceList"></div>
+      <button id="captureMode">Capture &amp; redact</button>
+    </aside>
+    <section id="notebook">
+      <input id="spaceTitle" placeholder="Name your Space" aria-label="Space name" maxlength="60">
+      <div id="palette" role="group" aria-label="Space icon and colour">
+        <button value="0" aria-label="Amber book">▤</button>
+        <button value="1" aria-label="Blue diamond">◇</button>
+        <button value="2" aria-label="Green leaf">❧</button>
+        <button value="3" aria-label="Rose star">✦</button>
+      </div>
+      <div class="sourceRow"><input id="lecture" type="url" placeholder="Lecture or source · https://" aria-label="Lecture URL" maxlength="4096"><button id="openLecture">Preview</button></div>
+      <div class="sourceRow"><input id="paper" type="url" placeholder="PDF or reference · https://" aria-label="Reference URL" maxlength="4096"><button id="openPaper">Preview</button></div>
+      <div id="linkCard" hidden>
+        <b id="previewHost"></b><p id="previewURL"></p>
+        <a id="openSource" target="_blank" rel="noopener noreferrer">Open in tab ↗</a>
+        <button id="hideLink">Dismiss</button>
+      </div>
+      <div class="noteTools">
+        <button id="heading" title="Markdown heading">H₂</button>
+        <button id="bold" title="Bold Markdown selection"><b>B</b></button>
+        <button id="bullet" title="Add list item">• List</button>
+        <button id="pinNote" aria-pressed="false">Pin</button>
+        <button id="exportNote">Export .md</button>
+      </div>
+      <textarea id="note" maxlength="16000" placeholder="Write a note or paste a quote…" aria-label="Notes" spellcheck="false"></textarea>
+      <div class="noteTools"><button id="saveSpace">Save Space</button><button id="removeSpace">Delete</button></div>
+      <small>Saved locally in this profile, including full links. Spaces share cookies.</small>
+    </section>
+    <section id="redactor" hidden>
+      <h3>Capture &amp; redact</h3>
+      <p>Choose a window or tab when prompted, or open a screenshot. Images stay in this tab until you save or close.</p>
+      <div class="noteTools"><button id="takeShot">Choose screen</button><label>Open PNG or JPEG<input id="localShot" type="file" accept="image/png,image/jpeg"></label></div>
+      <div id="editShot" hidden>
+        <div class="noteTools" id="tools"><button value="cover" aria-pressed="true">Black out</button><button value="crop">Crop</button><button value="mark">Outline</button></div>
+        <canvas id="shot" width="1" height="1" aria-label="Drag over the image to edit"></canvas>
+        <p>Drag a rectangle. Black out replaces pixels permanently. Outline does not hide text.</p>
+        <div class="noteTools"><button id="downloadShot">Save flat PNG</button><button id="discardShot">Discard</button></div>
+      </div>
+      <button id="backNotes">← Back to notes</button>
+    </section>
+  </div>
+  <div id="deskStatus" role="status"></div>
 </dialog>
 <script>@controller@</script>
 </body></html>

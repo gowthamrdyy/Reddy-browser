@@ -54,6 +54,7 @@ def landing():
     font = base64.b64encode((ROOT / 'docs/inter.woff2').read_bytes()).decode('ascii')
     html = html.replace('@inter@', 'data:font/woff2;base64,' + font)
     controller = (HERE / "start.js").read_text(encoding="utf-8")
+    controller += "\n" + (HERE / "study.js").read_text(encoding="utf-8")
     digest = base64.b64encode(hashlib.sha256(controller.encode("utf-8")).digest()).decode("ascii")
     return html.replace("@digest@", digest).replace("@controller@", controller)
 

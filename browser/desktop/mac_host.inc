@@ -17,6 +17,16 @@ bool Open(CefRefPtr<CefClient> client, const std::string& url) {
 
 }  // namespace
 
+int OpenStudyPage(const std::string& url) {
+  auto* client = SimpleHandler::GetInstance();
+  if (!client || client->IsClosing() || url.rfind("https://", 0) != 0 || WebHost(url).empty()) return -1;
+  CefWindowInfo window;
+  Embed(window, Content());
+  auto browser = CefBrowserHost::CreateBrowserSync(window, client, url, CefBrowserSettings(),
+                                                   nullptr, nullptr);
+  return browser ? browser->GetIdentifier() : -1;
+}
+
 Shield Inspect(int id) {
   auto browser = CefBrowserHost::GetBrowserByIdentifier(id);
   if (!browser || !browser->IsValid()) return {};
