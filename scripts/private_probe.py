@@ -33,6 +33,10 @@ try {
 
 def build(directory, package, transform=None):
     import json
+    # Mirror the release tree inside the disposable test directory.
+    shutil.copytree(ANDROID.parent/"themes",directory/"themes")
+    directory = directory/"android"
+    directory.mkdir()
     for name in ("res", "src", "test"):
         shutil.copytree(ANDROID/name,directory/name)
     for name in ("AndroidManifest.xml", "build.sh", "check.sh"):
