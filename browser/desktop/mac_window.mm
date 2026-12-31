@@ -1186,6 +1186,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 - (void)media:(id)sender {
   NSMenu* menu = [[NSMenu alloc] init];
   [self add:menu title:@"Current tab" icon:@"" click:nullptr key:@""];
+  if (!_privateMode) [self command:menu title:@"Save media…" icon:@"arrow.down.circle" action:Action::SaveMedia key:@""];
   for (NSArray* option in @[@[@"Play or pause",@"playpause",@"play"],@[@"Back 10 seconds",@"gobackward.10",@"back"],
         @[@"Forward 10 seconds",@"goforward.10",@"ahead"],@[@"Cycle playback speed",@"speedometer",@"speed"],
         @[@"Picture in Picture",@"pip",@"pip"]]) {
@@ -1316,6 +1317,11 @@ static void HoverTab(RDButton* button, BOOL inside) {
   }
   [doc scrollPoint:NSMakePoint(0,MAX(0.,height-list.contentView.bounds.size.height-distance))];
 }
+- (void)saveCurrentMedia:(id)sender {
+  [_popover close];
+  if (!_privateMode && [_current.url hasPrefix:@"https://"])
+    Perform(Action::SaveMedia,_current.number);
+}
 - (void)downloads:(id)sender {
   [self hideHover];
   [_popover close];
@@ -1327,6 +1333,12 @@ static void HoverTab(RDButton* button, BOOL inside) {
   NSTextField* heading = Label(@"Downloads",18,NSFontWeightSemibold);
   heading.frame = NSMakeRect(18,304,340,26);
   [controller.view addSubview:heading];
+  if (!_privateMode && [_current.url hasPrefix:@"https://"]) {
+    heading.frame = NSMakeRect(18,304,194,26);
+    NSButton* save = [NSButton buttonWithTitle:@"Save media…" target:self action:@selector(saveCurrentMedia:)];
+    save.frame = NSMakeRect(218,300,148,34);
+    [controller.view addSubview:save];
+  }
   NSScrollView* list = [[NSScrollView alloc] initWithFrame:NSMakeRect(12,12,356,284)];
   list.drawsBackground = NO;
   list.hasVerticalScroller = YES;
@@ -1668,7 +1680,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.8.0-alpha.3",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.8.0-alpha.6",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {

@@ -41,19 +41,24 @@ def exercise(page, url):
     # Only the fixture makes its closed panel inspectable.
     page.evaluate("() => { const fn = Element.prototype.attachShadow; "
                   "Element.prototype.attachShadow=function(){return fn.call(this,{mode:'open'})} }")
+    if url.endswith('#direct'):
+        page.locator('a[download]').evaluate_all('(links) => links.forEach(link => link.remove())')
     page.evaluate(script+'(true)')
     icon = page.get_by_role('button', name='Save media', exact=True)
     icon.click()
     panel = page.get_by_role('dialog')
     picker = panel.get_by_role('combobox')
-    expect(picker.locator('option')).to_have_count(2)
-    picker.select_option(label='Video · 1080p · MP4')
+    if url.endswith('#direct'):
+        expect(picker.locator('option')).to_have_count(1)
+        name = 'clip.mp4'
+    else:
+        expect(picker.locator('option')).to_have_count(2)
+        picker.select_option(label='Video · 1080p · MP4')
+        name = 'hd.mp4'
     if url.endswith('audio'):
         panel.get_by_role('button', name='Audio', exact=True).click()
         expect(picker.locator('option')).to_have_count(1)
         name = 'clip.m4a'
-    else:
-        name = 'hd.mp4'
     with page.expect_download(timeout=10000) as event:
         panel.get_by_role('link', name='Download '+name.split('.')[-1].upper()).click()
     download = event.value
@@ -86,7 +91,7 @@ if __name__=='__main__':
         try:
             browser=pw.chromium.launch(channel='chrome',chromium_sandbox=True,
                 args=['--ignore-certificate-errors-spki-list='+pin])
-            for mode,w,h in [('video',1080,760),('audio',390,720)]:
+            for mode,w,h in [('video',1080,760),('audio',390,720),('direct',1100,760)]:
                 page=browser.new_page(viewport={'width':w,'height':h},accept_downloads=True,
                                       screen={'width':1440,'height':900})
                 exercise(page,f'https://127.0.0.1:{server.server_port}/watch#{mode}')

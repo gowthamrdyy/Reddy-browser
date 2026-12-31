@@ -1,31 +1,32 @@
 // Shared by Android WebView and CEF. No native bridge or stream inspection.
-(function mediaSave(enabled) {
+(function mediaSave(enabled,manual,android) {
   'use strict';
   const key = Symbol.for('reddy.save.media.1');
-  if (typeof window[key] === 'function') { window[key](enabled); return; }
+  if (typeof window[key] === 'function') { window[key](enabled,manual); return; }
   if (!enabled || location.protocol !== 'https:' || window !== window.top || !document.body) return;
 
+  const youtube=/(^|\.)youtube\.com$/i.test(location.hostname);
   const encrypted = new WeakSet();
   const types = {mp4:'video',webm:'video',m4v:'video',mov:'video',mp3:'audio',m4a:'audio',ogg:'audio',oga:'audio',wav:'audio',aac:'audio'};
-  function file(value) {
+  function file(value,playerSource=false) {
     if (!value || value.length > 8192) return null;
     try {
       const url = new URL(value, document.baseURI);
       const ext = /[.]([a-z0-9]+)$/i.exec(url.pathname)?.[1]?.toLowerCase();
-      if (url.origin !== location.origin || url.protocol !== 'https:' || url.username || url.password ||
+      if ((!playerSource && url.origin !== location.origin) || url.protocol !== 'https:' || url.username || url.password ||
           !Object.prototype.hasOwnProperty.call(types, ext)) return null;
       url.hash = '';
-      return {href:url.href, ext, kind:types[ext]};
+      return {href:url.href, ext, kind:types[ext],remote:url.origin!==location.origin};
     } catch { return null; }
   }
   function choices(media,links) {
     if (!media || !media.isConnected || media.mediaKeys || media.srcObject || encrypted.has(media) ||
         /\bnodownload\b/i.test(media.getAttribute('controlslist') || '')) return [];
-    const current = file(media.currentSrc || media.src || media.querySelector?.('source[src]')?.src);
+    const current = file(media.currentSrc || media.src || media.querySelector?.('source[src]')?.src,true);
     if (!current) return [];
     const sources = new Map([[current.href,media]]);
     for (const source of media.querySelectorAll('source[src]')) {
-      const link = file(source.src);
+      const link = file(source.src,true);
       if (link) sources.set(link.href, source);
     }
     const rows = new Map();
@@ -40,7 +41,7 @@
       const bytes=Number.isSafeInteger(size) && size>0 ? size : 0;
       rows.set(link.href,{...link,quality,bytes});
     }
-    // Offer only explicit downloads, including publisher-linked audio alternatives.
+    // Publisher labels win over the fallback derived from the visible player.
     if (file(location.href)?.href === current.href && /^(video|audio)\//.test(document.contentType)) add(current,media);
     for (const node of [media,...media.querySelectorAll('source[data-download]')]) {
       if (node.hasAttribute('data-download')) add(file(node.dataset.download || node.src || media.currentSrc),node);
@@ -55,6 +56,8 @@
       if (sources.has(link.href) || linked || (figure && figure.querySelectorAll('video,audio').length===1 &&
             figure.querySelector('video,audio')===media)) add(link,anchor);
     }
+    add(current,media);
+    for (const source of media.querySelectorAll('source[src]')) add(file(source.src,true),source);
     const rank = row=>/^4k$/i.test(row.quality)?2160:parseInt(row.quality,10)||0;
     return [...rows.values()].sort((a,b)=>a.kind===b.kind ? rank(b)-rank(a) : a.kind==='video' ? -1 : 1);
   }
@@ -92,6 +95,8 @@
     #modes [aria-pressed=true]{background:#33433f;color:#baffdb}
     #facts{margin-top:10px;font-size:12px;color:#afc1c9;line-height:1.55}
     #title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:white;font-weight:600;margin:10px 0 2px}
+    small:not([hidden]){display:block;margin:10px 0;overflow-wrap:anywhere}
+    section>button,section>a{width:100%;margin-top:8px}
     a{font-weight:700;min-height:44px;display:grid;place-items:center;background:#a6f5ce}
     select{background:#ffffff0c;border:1px solid #ffffff2a;min-height:44px}
     option{background:#222b34}
@@ -115,6 +120,23 @@
   const save=el('a',panel,'Download');save.download='';
   const hide=el('button',panel,'Hide on this page');
 
+  const site=el('button',panel,'Show YouTube Download');
+  site.hidden=true;
+  const original=el('a',panel,'Open original file');
+  original.hidden=true;original.target='_blank';original.rel='noopener noreferrer';
+  const guidance=el('small',panel);guidance.hidden=true;
+  function youtubeButton(){
+    return [...(document.querySelectorAll('ytd-download-button-renderer button,ytm-download-button-renderer button,button[aria-label="Download"]') || [])]
+      .find(b=>b.getClientRects?.().length && !b.disabled);
+  }
+  site.onclick=()=>{
+    const button=youtubeButton();
+    if(!button){facts.textContent='YouTube has no Download control available for this video. Check the video menu or your account.';return;}
+    dismiss();
+    button.scrollIntoView({block:'center',behavior:'smooth'});
+    button.focus({preventScroll:true});
+    button.animate?.([{outline:'4px solid #16b67b'},{outline:'4px solid transparent'}],{duration:1500,iterations:2});
+  };
   let active, lastPlayed, rows=[], hidden=false, scheduled=false, mode='';
   function choose(kind,previous){
     mode=kind;
@@ -142,10 +164,9 @@
     return info.join(' · ');
   }
   const blocked=()=>!enabled || hidden || document.hidden || document.fullscreenElement ||
-    document.webkitFullscreenElement || document.pictureInPictureElement ||
-    window.matchMedia('(display-mode: fullscreen)').matches ||
-    (innerHeight>=screen.height-1 && innerWidth>=screen.width-1);
+    document.webkitFullscreenElement || document.pictureInPictureElement || active?.webkitDisplayingFullscreen;
   function clear() {
+    original.hidden=true;original.removeAttribute('href');
     const player=preview.firstChild;
     if(player){player.pause();player.removeAttribute('src');player.load();player.remove();}
     save.removeAttribute('href');
@@ -169,15 +190,21 @@
         if(options.length){next=candidate;break;}
       }
     }
+    if(!next && list.length)next=list[0];
+    const stream=next && !next.srcObject && !next.mediaKeys && !encrypted.has(next) &&
+      (youtube || (!/\bnodownload\b/i.test(next.getAttribute('controlslist')||'') &&
+       /^(blob:|https:.*\.(m3u8|mpd)([?#]|$))/i.test(next.currentSrc||next.src||'')));
     if(!next && !active && !host.isConnected)return;
-    if(next!==active || !options.length || rows.some(r=>!options.some(o=>o.href===r.href))) dismiss();
-    if(!panel.hidden && options.some(r=>!rows.some(o=>o.href===r.href && o.quality===r.quality && o.bytes===r.bytes))){
+    if(next!==active || (next && (next.mediaKeys || encrypted.has(next))) || rows.some(r=>!options.some(o=>o.href===r.href))) dismiss();
+    if(!panel.hidden && rows.length && options.some(r=>!rows.some(o=>o.href===r.href && o.quality===r.quality && o.bytes===r.bytes))){
       const previous=selected()?.href;
       rows=options;
       choose(mode,previous);
     }
     active=next;
-    if(!options.length){host.remove();return;}
+    if(!options.length && !stream && panel.hidden){dismiss();host.remove();return;}
+    if(!panel.hidden && !rows.length && options.length)dismiss();
+    open.title=options.length?'Save media':youtube?'YouTube download options':'Stream download options';
     if(!host.isConnected)document.body.append(host);
   }
   function update(){
@@ -188,26 +215,65 @@
     player.controls=true;player.playsInline=true;player.muted=false;player.preload='metadata';
     player.setAttribute('controlslist','nodownload nofullscreen');player.disablePictureInPicture=true;
     player.onloadedmetadata=()=>{if(preview.firstChild===player)facts.textContent=summary(row,player);};
-    player.onerror=()=>{if(preview.firstChild===player)facts.textContent='Preview unavailable. Check the source before saving.';};
+    player.onerror=()=>{
+      if(preview.firstChild===player)facts.textContent=player.error?.code===4 ?
+        'Unsupported preview format. Download the original file or try another quality.' :
+        'Preview unavailable. You can still try saving the original file.';
+    };
     player.onplay=()=>{if(preview.firstChild===player && active && !active.paused)active.pause();};
 
     facts.textContent=summary(row,player);
-    player.src=row.href;save.href=row.href;
+    player.src=row.href;
+    save.href=row.href;
+    if(row.remote){
+      original.href=row.href;
+      original.hidden=android;
+      facts.textContent+=' · '+new URL(row.href).hostname;
+    }
     const filename=new URL(row.href).pathname.split('/').pop();
     save.download=filename.replace(/[^a-zA-Z0-9_.-]/g,'_').slice(-120);
     save.textContent='Download '+row.ext.toUpperCase();
+    if(android){
+      save.removeAttribute('download');
+      save.href='reddy-media:save?url='+encodeURIComponent(row.href);
+    }else if(row.remote)save.removeAttribute('download');
   }
   open.onclick=()=>{
     refresh();rows=choices(active);
-    if(blocked()||!rows.length)return;
-    title.textContent=(active.title || active.getAttribute('aria-label') || document.title || 'Media file').slice(0,120);
+    if(blocked())return;
+    if(!host.isConnected)document.body.append(host);
+    const unavailable=!rows.length;
+    select.hidden=save.hidden=modes.hidden=unavailable;
+    site.hidden=!(unavailable && youtube && active);
+    guidance.hidden=!unavailable;
+    title.textContent=(active?.title || active?.getAttribute('aria-label') || document.title || 'Media file').slice(0,120);
     panel.hidden=false;open.hidden=true;open.setAttribute('aria-expanded','true');
+    if(unavailable){
+      clear();
+      facts.textContent=!active?'No visible media. Start playback and try again.':
+        active.mediaKeys || encrypted.has(active) ? 'Protected video. Use the site’s download options.' :
+        youtube?'YouTube controls offline access. No direct media file is available.':
+        'This player does not expose a downloadable audio or video file.';
+      guidance.textContent=youtube?'Look below the video or in its menu. Offline copies stay in YouTube.':
+        'Try the publisher’s Download link. Streams and protected players cannot be saved here.';
+      close.focus();return;
+    }
     choose(rows[0].kind);select.focus();
   };
   save.onclick=e=>{
     const chosen=selected();
-    if(panel.hidden || !e.isTrusted || save.href!==chosen?.href || blocked() || !chosen || !choices(active).some(r=>r.href===chosen.href)){
+    if(panel.hidden || !e.isTrusted || (android ? save.href!=='reddy-media:save?url='+encodeURIComponent(chosen?.href) : save.href!==chosen?.href) || blocked() || !chosen || !choices(active).some(r=>r.href===chosen.href)){
       e.preventDefault();refresh();return;
+    }
+    if(chosen.remote && !android && typeof window.showSaveFilePicker==='function'){
+      e.preventDefault();
+      saveRemote(chosen,save.download || new URL(chosen.href).pathname.split('/').pop());
+      return;
+    }
+    if(chosen.remote && !android){
+      e.preventDefault();
+      facts.textContent='Open the original file, then use Save As in the player menu.';
+      return;
     }
     // Keep the target intact while Chromium hands the request to the platform.
     preview.firstChild?.pause();
@@ -216,6 +282,21 @@
     setTimeout(()=>{open.title='Save media';},2400);
     setTimeout(()=>{if(panel.hidden)dismiss();},400);
   };
+  async function saveRemote(row,name){
+    if(save.getAttribute('aria-busy')==='true')return;
+    save.setAttribute('aria-busy','true');
+    try{
+      const handle=await window.showSaveFilePicker({suggestedName:name.replace(/[^a-zA-Z0-9_.-]/g,'_').slice(-120)});
+      if(blocked() || panel.hidden || selected()?.href!==row.href)return;
+      facts.textContent='Saving original file…';
+      const response=await fetch(row.href,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+      if(!response.ok || !response.body || !/^(audio|video)\//i.test(response.headers.get('content-type')||''))throw Error();
+      await response.body.pipeTo(await handle.createWritable());
+      if(selected()?.href===row.href)facts.textContent='File saved';
+    }catch(error){
+      if(selected()?.href===row.href)facts.textContent=error.name==='AbortError'?'Save cancelled':'Direct save unavailable. Open the original file and use Save As.';
+    }finally{save.removeAttribute('aria-busy');}
+  }
   select.onchange=update;
   close.onclick=()=>{dismiss();open.focus();};
   hide.onclick=()=>{hidden=true;refresh();};
@@ -239,7 +320,7 @@
     if(e.type==='enterpictureinpicture'||e.type==='encrypted'||blocked()){dismiss();host.remove();}
     queue();
   }
-  for(const name of ['play','pause','loadedmetadata','emptied','encrypted','enterpictureinpicture',
+  for(const name of ['play','pause','loadedmetadata','loadeddata','canplay','emptied','encrypted','enterpictureinpicture',
     'leavepictureinpicture','fullscreenchange','webkitfullscreenchange','visibilitychange'])
     document.addEventListener(name,event,true);
   // Watch only media/link metadata. Avoid a page-wide subtree scan on every mutation.
@@ -250,16 +331,21 @@
         if(r.type==='attributes' && ((r.target.tagName==='A' && r.attributeName==='download') ||
            r.target.matches('video,audio,source,a[download]'))){queue();return;}
         for(const n of [...r.addedNodes,...r.removedNodes]){
-          if(n!==host && n.matches?.('video,audio,source,a[download]')){queue();return;}
+          if(n!==host && (n.matches?.('video,audio,source,a[download]') || n.querySelector?.('video,audio,source,a[download]'))){queue();return;}
         }
       }
     });
     watcher.observe(document.body,{subtree:true,childList:true,attributes:true,
-      attributeFilter:['download','data-download','controlslist','data-media-for','href','data-quality','data-bytes','aria-controls']});
+      attributeFilter:['src','download','data-download','controlslist','data-media-for','href','data-quality','data-bytes','aria-controls']});
   }
   window.addEventListener('resize',queue);
   window.addEventListener('pageshow',queue);
   window.addEventListener('pagehide',()=>{dismiss();host.remove();});
-  window[key]=value=>{enabled=!!value;refresh();};
-  refresh();
+  window[key]=(value,show=false)=>{
+    enabled=!!value;
+    if(show)hidden=false;
+    refresh();
+    if(show && !blocked())open.onclick();
+  };
+  window[key](enabled,manual);
 })

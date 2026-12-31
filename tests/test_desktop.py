@@ -55,7 +55,9 @@ class OverlayTest(unittest.TestCase):
                 self.assertEqual((sample / "mac_window.mm").exists(), mac)
                 for inc, path in [('media_save.inc','android/res/raw/media_save.js'),('page_tools.inc','browser/desktop/page_tools.js')]:
                     script = (ROOT / path).read_text(encoding="utf-8")
-                    self.assertEqual(json.loads((sample / inc).read_text()), '('+script+')' if inc=='page_tools.inc' else script)
+                    literals = (sample / inc).read_text().splitlines()
+                    self.assertTrue(all(len(line) < 16384 for line in literals))
+                    self.assertEqual(''.join(map(json.loads, literals)), '('+script+')' if inc=='page_tools.inc' else script)
                 if mac:
                     self.assertIn("mac_window.mm", config.read_text())
                     host = (sample / "mac_host.inc").read_text()

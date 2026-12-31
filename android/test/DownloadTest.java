@@ -31,6 +31,11 @@ public class DownloadTest {
         assert "audio/mp4".equals(DownloadPolicy.retryMime("Lecture-1-2.m4a"));
         assert "video/webm".equals(DownloadPolicy.retryMime("Film-3.webm"));
         assert DownloadPolicy.retryMime("clip.mp4.exe")==null;
+        assert "video/mp4".equals(DownloadPolicy.mediaMime("https://cdn.example.org/movie.MP4?token=a"));
+        assert "audio/mp4".equals(DownloadPolicy.mediaMime("https://cdn.example.org/a.m4a"));
+        for(String bad:new String[]{null,"blob:movie","http://example.org/a.mp4","https://x:y@site.org/a.mp4",
+             "https://site.org/a.mp4.apk","https://site.org/go?x=a.mp4","https://site.org/file.m3u8"})
+            assert DownloadPolicy.mediaMime(bad)==null;
         System.out.println("Download checks passed");
     }
 }

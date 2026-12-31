@@ -1,3 +1,9 @@
+## 0.8.0-alpha.6 · Media detection, file saving and playback fallback (4–6)
+
+- Detect direct HTTPS audio/video and player source alternatives without requiring a separate download anchor. Observe nested player changes. Keep the control out of video fullscreen, PiP and Private. Manual access is available from Mac Downloads and Media, desktop context menus and the Android browser menu.
+- Right-click a browser-saveable HTTPS player on desktop for a native original download. Same-origin files use the normal download flow. Cross-origin player files use a user-selected destination when available and require server permission for the fetch. Open original is the fallback. Android 10+ asks for confirmation before submitting a validated direct file URL to DownloadManager.
+- Preview errors leave the original file available. YouTube streams offer help locating the site's own offline control. No separate local MP4 is produced from YouTube streams. No HLS/DASH extraction, DRM handling or transcoding. Site WebCodecs failures require a reproducing page. Test actual CEF/WebView transfers, codec support and prompt behavior before release.
+
 ## 0.8.0-alpha.3 · Combined Alpha 1–3
 
 - Standard ships 3,850 local domain rules and blocks listed ad redirects, scripted cross-site windows without a matching click, and transparent full-window ad links. The per-site pause remains available for sign-in and other compatibility issues. Rules are refreshed at build review, with attribution in THIRD_PARTY_NOTICES.md. No remote code runs.

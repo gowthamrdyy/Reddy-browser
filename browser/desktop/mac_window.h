@@ -14,7 +14,7 @@ struct View {
 enum class Action {
   NewTab, Select, Close, Back, Forward, Reload, Stop, Home, Navigate,
   ZoomIn, ZoomOut, ActualSize, Find, FindNext, EndFind, Print, Mute,
-  ToggleHost, Strict, Overview, Recent, Media, Read, ExitFullscreen
+  ToggleHost, Strict, Overview, Recent, Media, Read, ExitFullscreen, SaveMedia
 };
 struct Shield {
   std::string host;

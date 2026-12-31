@@ -6,6 +6,26 @@ import java.util.Locale;
 public final class DownloadPolicy {
     private DownloadPolicy() {}
 
+    /** Accept only direct HTTPS media paths from an explicit user action. */
+    public static String mediaMime(String url) {
+        if(!Navigation.allowed(url))return null;
+        String path=java.net.URI.create(url).getRawPath().toLowerCase(Locale.ROOT);
+        int dot=path.lastIndexOf('.');
+        if(dot<0)return null;
+        switch(path.substring(dot)){
+            case ".mp4": return "video/mp4";
+            case ".m4v": return "video/x-m4v";
+            case ".mov": return "video/quicktime";
+            case ".webm": return "video/webm";
+            case ".ogg": case ".oga": return "audio/ogg";
+            case ".wav": return "audio/wav";
+            case ".m4a": return "audio/mp4";
+            case ".mp3": return "audio/mpeg";
+            case ".aac": return "audio/aac";
+            default: return null;
+        }
+    }
+
     public static String extension(String url, String mime) {
         return Navigation.allowed(url) ? safeExtension(mime) : null;
     }

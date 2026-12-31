@@ -36,8 +36,10 @@ int OpenStudyPage(const std::string& url) {
   return next++;
 }
 static int selected = -1;
+static int requested_media = -1;
 static int asked_to_close = -1;
 void Perform(Action action, int number, const std::string&) {
+  if (action == Action::SaveMedia) requested_media = number;
   if (action == Action::Select) selected = number;
   if (action == Action::Close) asked_to_close = number;
 }
@@ -108,6 +110,8 @@ int main(int argc, char** argv) {
     assert(![[shell valueForKey:@"online"] boolValue]);
     Address(1,"https://example.org/ReddyStart.html");
     assert([address.stringValue isEqual:@"https://example.org/ReddyStart.html"]);
+    [shell saveCurrentMedia:nil];
+    assert(requested_media == -1);
     [shell save:nil];
     assert(![[shell valueForKey:@"saved"] count] && ![[shell valueForKey:@"history"] count]);
     [shell toggle:nil];
@@ -179,6 +183,8 @@ int main(int argc, char** argv) {
     item.representedObject = entry;
     [shell openSpace:item];
     assert([shell canSavePair] && shell.current.number == 101);
+    [shell saveCurrentMedia:nil];
+    assert(requested_media == 101);
     assert([[shell tab:100].url isEqual:entry[@"a"]] && [shell.current.url isEqual:entry[@"b"]]);
     assert([shell tab:100].view.frame.size.height < shell.current.view.frame.size.height);
     [shell openSpace:item];

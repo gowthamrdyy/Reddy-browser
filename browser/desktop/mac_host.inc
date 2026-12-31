@@ -117,6 +117,7 @@ void Perform(Action action, int id, const std::string& value) {
       client->guard().strict = !client->guard().strict.load();
       ApplyGuard(frame, client->guard());
       break;
+    case Action::SaveMedia: client->tabs()->SyncSave(browser,true); break;
     case Action::Read:
     case Action::Media:
       if (frame && !WebHost(frame->GetURL()).empty()) {

@@ -219,7 +219,7 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
   bool save_enabled = true;
   bool save_changed = false;
   std::set<std::string> hidden_sites;
-  void SyncSave(CefRefPtr<CefBrowser> browser) {
+  void SyncSave(CefRefPtr<CefBrowser> browser, bool manual = false) {
     if (!browser || !browser->IsValid()) return;
     auto frame = browser->GetMainFrame();
     auto context = browser->GetHost()->GetRequestContext();
@@ -229,7 +229,8 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
 #include "tests/cefsimple/media_save.inc"
     ;
     const bool show = save_enabled && !hidden_sites.count(WebHost(frame->GetURL()));
-    frame->ExecuteJavaScript(show ? std::string(script) + "(true)" :
+    frame->ExecuteJavaScript(manual ? std::string(script) + "(true,true)" :
+        show ? std::string(script) + "(true)" :
         "window[Symbol.for('reddy.save.media.1')]?.(false)", frame->GetURL(), 0);
   }
   void OnGotFocus(CefRefPtr<CefBrowser> browser) override {
@@ -245,6 +246,18 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
     if (item == kRecent) return state->Activate(state->order.Previous(current));
     CefWindow::CreateTopLevelWindow(new reddy::TabPanel(state,item==kRail,current));
     return true;
+  }
+  static bool CanSaveSource(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params) {
+    const auto type = params->GetMediaType();
+    if ((type != CM_MEDIATYPE_VIDEO && type != CM_MEDIATYPE_AUDIO) ||
+        !(params->GetMediaStateFlags() & CM_MEDIAFLAG_CAN_SAVE)) return false;
+    const auto context = browser->GetHost()->GetRequestContext();
+    const auto url = params->GetSourceUrl();
+    CefURLParts parts;
+    return context && !context->GetCachePath().empty() &&
+           params->GetPageUrl().ToString().rfind("https://",0)==0 &&
+           url.ToString().rfind("https://",0)==0 && CefParseURL(url,parts) &&
+           !parts.username.length && !parts.password.length && parts.host.length;
   }
   void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                            CefRefPtr<CefContextMenuParams> params,
@@ -267,6 +280,9 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       model->AddItem(kProfile, label);
       model->SetEnabled(kProfile, false);
     }
+    if (CanSaveSource(browser,params)) model->AddItem(kTabMenu + 88, "Download original media…");
+    if (context && !context->GetCachePath().empty() && params->GetPageUrl().ToString().rfind("https://",0)==0)
+      model->AddItem(kTabMenu + 89, "Save media…");
 #if defined(OS_WIN)
     if (auto playback = model->AddSubMenu(kTabMenu + 93, "Playback")) {
       playback->AddItem(kTabMenu + 94, "Play or pause");
@@ -369,6 +385,11 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       return true;
     }
 #endif
+    if (id == kTabMenu + 88) {
+      if (CanSaveSource(browser,params)) browser->GetHost()->StartDownload(params->GetSourceUrl());
+      return true;
+    }
+    if (id == kTabMenu + 89) { SyncSave(browser,true); return true; }
 #if defined(OS_WIN)
     if (id >= kTabMenu + 94 && id <= kTabMenu + 99) {
       auto frame = browser->GetMainFrame();

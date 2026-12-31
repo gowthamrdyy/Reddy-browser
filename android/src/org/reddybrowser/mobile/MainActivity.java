@@ -617,6 +617,19 @@ public class MainActivity extends Activity {
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url=request.getUrl().toString();
+                if(url.startsWith("reddy-media:")){
+                    if(request.isForMainFrame() && request.hasGesture() && owner==current &&
+                        owner.web==view && !restricted() && fullscreen==null && !isInPictureInPictureMode()
+                        && Navigation.allowed(view.getUrl()) && url.startsWith("reddy-media:save?url=")
+                        && url.length()<=24600){
+                        String target=android.net.Uri.decode(url.substring("reddy-media:save?url=".length()));
+                        String type=DownloadPolicy.mediaMime(target);
+                        if(type!=null && !rules.adNavigation(Protection.host(owner.url),target))
+                            confirmDownload(owner,view,target,type,-1);
+                        else tip("No supported direct file at this address");
+                    }
+                    return true;
+                }
                 if(request.isForMainFrame() && rules.adNavigation(Protection.host(owner.url),url))
                     return true;
                 if(request.isForMainFrame() && siteRoutes.selected(url)){
@@ -659,6 +672,7 @@ public class MainActivity extends Activity {
                 if (owner.web == v && owner.url.equals(url)) {
                     owner.committed=true;
                     decorate(owner);
+                    syncSaveMedia(owner);
                     recordVisit(url);
                     inspectPage(owner);
                 }
@@ -2449,15 +2463,16 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("("+playerFilter+")("+enabled+","+org.json.JSONObject.quote(host)+")",null);
     }
     private String saveMediaScript;
-    private void syncSaveMedia(Tab tab) {
+    private void syncSaveMedia(Tab tab) {syncSaveMedia(tab,false);}
+    private void syncSaveMedia(Tab tab,boolean manual) {
         if(tab==null || tab.web==null || tab.url==null || !tab.url.startsWith("https://")
             || !tab.url.equals(tab.web.getUrl()) || android.os.Build.VERSION.SDK_INT<29)return;
         String site=Protection.host(tab.url);
         boolean show=!restricted() && !site.isEmpty() && fullscreen==null && !isInPictureInPictureMode()
-                && preferences.getBoolean("mediaSave",true) && preferences.getBoolean("mediaSave."+site,true);
+                && (manual || (preferences.getBoolean("mediaSave",true) && preferences.getBoolean("mediaSave."+site,true)));
         if(show){
             if(saveMediaScript==null)saveMediaScript=readRaw(R.raw.media_save);
-            tab.web.evaluateJavascript(saveMediaScript+"(true)",null);
+            tab.web.evaluateJavascript(saveMediaScript+"(true,"+manual+",true)",null);
         }else tab.web.evaluateJavascript("window[Symbol.for('reddy.save.media.1')]?.(false)",null);
     }
     private void decorate(Tab tab){
@@ -3594,6 +3609,7 @@ public class MainActivity extends Activity {
         sheet.item("Close tab",R.drawable.close,true,this::closeTab);
         if(page && !restricted()){
             sheet.item("Picture in picture",R.drawable.media,true,this::requestMiniPlayer);
+            if(android.os.Build.VERSION.SDK_INT>=29)sheet.item("Save media",R.drawable.download,true,()->syncSaveMedia(current,true));
             sheet.item("Playback",R.drawable.media,true,this::playbackMenu);
         }
         if(!temporary){

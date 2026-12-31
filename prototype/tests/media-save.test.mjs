@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const script=readFileSync('android/res/raw/media_save.js','utf8');
 const base='https://example.org/';
-function page(options={}){
+function page(options={},origin=base){
   const events={};
   class Node {
     constructor(tag){Object.assign(this,{tag,style:{},children:[],dataset:{},selectedIndex:0});}
@@ -32,7 +32,7 @@ function page(options={}){
     addEventListener:(n,f)=>events[n]=f};
   const window={addEventListener:(n,f)=>events[n]=f,matchMedia:()=>({matches:false})};
   window.top=window;
-  const run=vm.runInNewContext(script,{window,location:new URL(base),document,HTMLMediaElement:Media,URL,
+  const run=vm.runInNewContext(script,{window,location:new URL(origin),document,HTMLMediaElement:Media,URL,
     screen:{width:1440,height:900},innerHeight:720,innerWidth:1280,requestAnimationFrame:f=>f(),setTimeout:f=>f()});
   const fire=type=>events[type]({type,target:media});
   return {run,document,window,links,fire,media,root:()=>body.children[1]?.shadow};
@@ -67,13 +67,14 @@ test('fullscreen and PiP dismiss, exit leaves only the icon, session toggle is r
   p.run(false);assert.equal(p.root(),undefined);p.run(true);assert.ok(p.root());
   p.fire('encrypted');assert.equal(p.root(),undefined);
 });
-test('exclude streaming, protected, credential URLs, non-downloadable and private pages',()=>{
-  for(const attrs of [{srcObject:{}},{mediaKeys:{}},{controlslist:'nodownload'},{currentSrc:'blob:1'},
-    {currentSrc:base+'index.m3u8'},{currentSrc:'https://u:p@example.org/a.mp4'}]){
+test('exclude protected media, credential URLs, non-downloadable and private pages',()=>{
+  for(const attrs of [{srcObject:{}},{mediaKeys:{}},{controlslist:'nodownload'},{currentSrc:'https://u:p@example.org/a.mp4'}]){
     const p=page(attrs);p.run(true);assert.equal(p.root(),undefined);
   }
   const p=page();p.run(false);assert.equal(p.root(),undefined);
-  p.links.length=0;p.run(true);assert.equal(p.root(),undefined);
+  p.links.length=0;p.run(true);assert.ok(p.root());
+  p.root().children[1].onclick();
+  assert.equal(p.root().children[2].children[5].children.length,2);
 });
 test('metadata and filename follow current selection, changing source invalidates the panel',()=>{
   const p=page();p.links[0].dataset.bytes='2097152';p.run(true);
@@ -84,7 +85,7 @@ test('metadata and filename follow current selection, changing source invalidate
   Object.assign(player,{videoWidth:1280,videoHeight:720,duration:125});player.onloadedmetadata();
   assert.equal(p.root().children[2].children[6].textContent,'MP4 · 1280 × 720 · 2:05 · 2.0 MiB (site estimate)');
   assert.equal(save.download,'video.mp4');
-  p.media.currentSrc='blob:next';p.fire('emptied');assert.equal(p.root(),undefined);
+  p.media.currentSrc='blob:next';p.fire('emptied');assert.ok(p.root().children[2].hidden);assert.equal(save.href,undefined);
 });
 test('multi-format chooser makes no requests during normal playback',()=>{
   const p=page();p.run(true);
@@ -108,7 +109,9 @@ test('idle streaming players skip the download-link query entirely',()=>{
   p.document.querySelectorAll=q=>{assert.equal(q,'video,audio');return query(q);};
   p.run(true);
   for(let i=0;i<100;i++)p.fire('resize');
-  assert.equal(p.root(),undefined);
+  assert.ok(p.root());
+  p.root().children[1].onclick();
+  assert.equal(p.root().children[2].children[7].hidden,true);
 });
 test('a gallery with twelve idle video players queries the download list once per refresh',()=>{
   const p=page({paused:true});
@@ -120,11 +123,13 @@ test('a gallery with twelve idle video players queries the download list once pe
   };
   p.run(true);
   assert.equal(queries,1);
-  assert.equal(p.root(),undefined);
+  assert.ok(p.root());
 });
 test('adding a quality while the panel is open preserves the current preview',()=>{
   const p=page();
+  p.media.querySelectorAll=()=>[];
   const hd=p.links.splice(1,1)[0];
+  hd.dataset.quality="1080p";
   p.run(true);p.root().children[1].onclick();
   const panel=p.root().children[2],preview=panel.children[4].firstChild;
   p.links.push(hd);p.fire('resize');
@@ -132,4 +137,39 @@ test('adding a quality while the panel is open preserves the current preview',()
   assert.equal(panel.children[5].selectedIndex,1);
   assert.equal(panel.children[4].firstChild,preview);
   assert.equal(panel.children[7].href,base+'video.mp4');
+});
+test('direct MP4 with no anchor is downloadable even if preview decoder fails',()=>{
+  const p=page({querySelectorAll:()=>[]});p.links.length=0;
+  p.run(true,true);
+  const panel=p.root().children[2];
+  const player=panel.children[4].firstChild;
+  player.error={code:4};player.onerror();
+  assert.match(panel.children[6].textContent,/Unsupported preview/);
+  assert.equal(panel.children[7].href,base+'video.mp4');
+  assert.equal(panel.children[7].download,'video.mp4');
+});
+test('Android direct HTTPS CDN source requests confirmation, retaining the complete query',()=>{
+  const src='https://cdn.example.org/video.mp4?a=b&c=d';
+  const p=page({currentSrc:src,querySelectorAll:()=>[]});p.links.length=0;
+  p.run(true,true,true);
+  const save=p.root().children[2].children[7];
+  assert.equal(save.href,'reddy-media:save?url='+encodeURIComponent(src));
+  assert.equal(save.download,undefined);
+});
+test('YouTube stream offers site options without presenting a fake file',()=>{
+  const p=page({currentSrc:'blob:movie',controlslist:'nodownload'},'https://www.youtube.com/watch?v=test');
+  p.run(true);
+  p.root().children[1].onclick();
+  const panel=p.root().children[2];
+  assert.equal(panel.children[7].hidden,true);
+  assert.equal(panel.children[9].hidden,false);
+  assert.match(panel.children[6].textContent,/YouTube/);
+  p.fire('encrypted');assert.equal(p.root(),undefined);
+});
+test('manual panel explains missing media and never invents a download',()=>{
+  const p=page();p.document.querySelectorAll=()=>[];
+  p.run(true,true);
+  const panel=p.root().children[2];
+  assert.match(panel.children[6].textContent,/No visible media/);
+  assert.equal(panel.children[7].hidden,true);
 });
