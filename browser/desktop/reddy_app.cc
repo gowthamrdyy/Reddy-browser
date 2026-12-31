@@ -202,6 +202,16 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       model->AddItem(kProfile, label);
       model->SetEnabled(kProfile, false);
     }
+#if defined(OS_WIN)
+    if (auto playback = model->AddSubMenu(kTabMenu + 93, "Playback")) {
+      playback->AddItem(kTabMenu + 94, "Play or pause");
+      playback->AddItem(kTabMenu + 95, "Back 10 seconds");
+      playback->AddItem(kTabMenu + 96, "Forward 10 seconds");
+      playback->AddItem(kTabMenu + 97, "Cycle playback speed");
+      playback->AddItem(kTabMenu + 98, "Mute or unmute");
+      playback->AddItem(kTabMenu + 99, "Picture in Picture");
+    }
+#endif
     auto panel = model->AddSubMenu(kProtection, "Protection");
     if (panel) {
       const auto& guard = filter_->protection;
@@ -274,6 +284,20 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
     if (id == kTabMenu + 90) {
       reddy::mac::Quote(browser->GetIdentifier(),params->GetPageUrl().ToString(),
                         params->GetSelectionText().ToString());
+      return true;
+    }
+#endif
+#if defined(OS_WIN)
+    if (id >= kTabMenu + 94 && id <= kTabMenu + 99) {
+      auto frame = browser->GetMainFrame();
+      if (frame && !WebHost(frame->GetURL()).empty()) {
+        static constexpr char script[] =
+#include "tests/cefsimple/page_tools.inc"
+        ;
+        static constexpr const char* commands[] = {"play","back","ahead","speed","mute","pip"};
+        frame->ExecuteJavaScript(std::string(script) + "('" + commands[id - kTabMenu - 94] + "')",
+                                 frame->GetURL(), 0);
+      }
       return true;
     }
 #endif

@@ -57,6 +57,13 @@ enter => {
   function control(action){
     if(action===false){exit();return;}
     if(action==='probe')return probe();
+    // A single bridge result: 0 idle, 1 audio, otherwise video aspect ratio in thousandths.
+    if(action==='sample'){
+      const state=probe();
+      if(state!==2)return state;
+      return video.videoWidth && video.videoHeight ?
+        Math.max(420,Math.min(2380,Math.round(video.videoWidth*1000/video.videoHeight))) : 1778;
+    }
     if(action==='play'||action==='pause'||action==='recover'){
       if(!layout || !valid())return;
       if(action==='recover'){

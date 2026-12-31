@@ -21,10 +21,19 @@
     article.scrollIntoView({block:"start"});
     return;
   }
-  const candidates = Array.from(document.querySelectorAll("video,audio"));
-  const media = candidates.find(m => !m.paused && !m.ended) ||
-    candidates.find(m => m.currentTime > 0) || candidates[0];
-  if (!media) return;
+  // Prefer the visible player over muted autoplay thumbnails. Never control a camera stream.
+  let media, best = -1;
+  for (const item of document.querySelectorAll("video,audio")) {
+    if (item.srcObject || item.error) continue;
+    const box = item.getBoundingClientRect?.();
+    const area = box ? Math.max(0, Math.min(innerWidth,box.right)-Math.max(0,box.left)) *
+      Math.max(0, Math.min(innerHeight,box.bottom)-Math.max(0,box.top)) : 0;
+    const score = (item === document.pictureInPictureElement ? 32 : 0) +
+      (!item.paused && !item.ended ? 8 : 0) + (item.currentTime > 0 ? 1 : 0) +
+      (!item.muted ? 2 : 0) + (area ? 4 + area/(innerWidth*innerHeight) : 0);
+    if (score > best) { best=score; media=item; }
+  }
+  if (!media) return false;
   switch (command) {
     case "play": media.paused ? media.play().catch(() => {}) : media.pause(); break;
     case "back":
@@ -33,8 +42,9 @@
         media.currentTime = Math.min(media.duration, Math.max(0,
           media.currentTime + (command === "back" ? -10 : 10)));
       break;
+    case "mute": media.muted=!media.muted; break;
     case "speed": {
-      const values = [1,1.25,1.5,1.75,2];
+      const values = [1,1.25,1.5,1.75,2,0.75];
       media.playbackRate = values[(values.indexOf(media.playbackRate)+1) % values.length];
       break;
     }
@@ -43,5 +53,7 @@
       else if (media.requestPictureInPicture && document.pictureInPictureEnabled)
         media.requestPictureInPicture().catch(() => {});
       break;
+    default: return false;
   }
+  return true;
 }

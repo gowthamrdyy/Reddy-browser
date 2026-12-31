@@ -19,6 +19,7 @@ mkdir -p "$tmp/src" "$tmp/classes" "$tmp/dex"
 bash check.sh
 test "$(find ../themes -maxdepth 1 -name '*.webp' | wc -l)" -eq 19
 cp -R res "$tmp/res"
+cp ../browser/desktop/page_tools.js "$tmp/res/raw/page_tools.js"
 rm -f "$tmp/res/drawable-nodpi/hills.webp" "$tmp/res/drawable-nodpi/evening.webp"
 "$tools/aapt2" compile --dir "$tmp/res" -o "$tmp/resources.zip"
 mkdir -p "$tmp/assets/themes"

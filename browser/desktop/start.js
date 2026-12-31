@@ -715,7 +715,7 @@
       try {
         const meta = await addPhoto(file);
         ids.add(meta.id);
-        if (!first || meta.name==="Alpine") first=meta;
+        if (!first || meta.name==="Lantern") first=meta;
         status.textContent = "Imported "+(++count)+" of "+files.length;
       } catch {}
     }
@@ -736,7 +736,7 @@
   let initialId;
   try { initialId=localStorage.getItem(photoKey); } catch {}
   const bundled = pack.find(m=>m.id===initialId) ||
-    (!initialId && !["Mist","Dusk","Solid"].includes(saved?.wall) && (pack.find(m=>m.id==="bundle-lantern") || pack[0]));
+    (!initialId && !["Mist","Dusk","Solid"].includes(saved?.wall) && (pack.find(m=>m.id==="bundle-lantern") || pack.find(m=>m.id!=="bundle-alpine")));
   if (bundled) select(bundled);
   renderGallery().then(items=>{
     const meta = items.find(m=>m.id===initialId);

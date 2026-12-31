@@ -10,6 +10,30 @@ public final class DownloadPolicy {
         return Navigation.allowed(url) ? safeExtension(mime) : null;
     }
 
+    /** Use a short display stem only. The extension always comes from the allowlist. */
+    public static String filename(String url,String mime,long stamp) {
+        String ext=extension(url,mime);
+        if(ext==null)return null;
+        String stem="Reddy";
+        if(mime.trim().toLowerCase(Locale.ROOT).matches("(audio|video)/.*")){
+            String path=java.net.URI.create(url).getPath();
+            String last=path.substring(path.lastIndexOf('/')+1);
+            int dot=last.lastIndexOf('.');
+            if(dot>0)last=last.substring(0,dot);
+            String safe=last.replaceAll("[^a-zA-Z0-9_-]+","-").replaceAll("^[-_]+|[-_]+$","");
+            if(!safe.isEmpty())stem=safe.substring(0,Math.min(safe.length(),60));
+        }
+        return stem+"-"+stamp+ext;
+    }
+
+    public static String retryMime(String filename) {
+        for(String type:new String[]{"application/pdf","image/jpeg","image/png","image/webp","text/plain",
+                "video/mp4","video/webm","video/quicktime","video/x-m4v","audio/mpeg",
+                "audio/mp4","audio/aac","audio/ogg","audio/wav"})
+            if(canOpen(filename,type))return type;
+        return null;
+    }
+
     public static boolean canOpen(String filename, String mime) {
         String ext = safeExtension(mime);
         return filename != null && ext != null && filename.endsWith(ext);

@@ -32,3 +32,11 @@ test("reading layout can be removed without replacing the article", () => {
   run("read");
   assert.equal(style,null);
 });
+test('controls exclude camera streams and keep rate and mute scoped to the player',()=>{
+  const camera={srcObject:{},paused:false,muted:false};
+  const player={paused:false,muted:false,playbackRate:2};
+  const run=load({querySelectorAll:()=>[camera,player]});
+  assert.equal(run('speed'),true);assert.equal(player.playbackRate,.75);
+  run('mute');assert.equal(player.muted,true);assert.equal(camera.muted,false);
+  assert.equal(load({querySelectorAll:()=>[camera]})('play'),false);
+});

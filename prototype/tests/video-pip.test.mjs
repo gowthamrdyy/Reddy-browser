@@ -107,3 +107,12 @@ test('timing separates load delay from play wait and resets for the next source'
   send('loadstart',21000);
   assert.deepEqual([...read()],[0,-1,0,0]);
 });
+test('single PiP sample distinguishes audio, portrait, landscape and wide video',()=>{
+  const f=fixture();f.other.muted=true;
+  for(const [w,h,ratio] of [[1080,1920,563],[1920,1080,1778],[4000,1000,2380],[90,1000,420]]){
+    f.video.videoWidth=w;f.video.videoHeight=h;
+    assert.equal(f.run('sample'),ratio);
+  }
+  f.video.tagName='AUDIO';assert.equal(f.run('sample'),1);
+  f.video.paused=true;assert.equal(f.run('sample'),0);
+});

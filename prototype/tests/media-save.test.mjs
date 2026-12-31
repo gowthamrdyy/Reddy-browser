@@ -40,11 +40,15 @@ function page(options={}){
 test('only matching same-site download links, actual quality and audio, no automatic save',()=>{
   const p=page();p.run(true);
   const [,open,panel]=p.root().children;
-  const [,,preview,select,save]=panel.children;
+  const [,,,modes,preview,select,,save]=panel.children;
   assert.equal(preview.children.length,0);
   open.onclick();
-  assert.deepEqual(select.children.map(c=>c.textContent),['Video · 720p · MP4','Video · 1080p · MP4','Audio · Original · M4A']);
-  select.selectedIndex=2;select.onchange();
+  assert.deepEqual(select.children.map(c=>c.textContent),['Video · 1080p · MP4','Video · 720p · MP4']);
+  assert.equal(save.href,base+'hd.mp4');
+  select.selectedIndex=1;select.onchange();
+  assert.equal(save.href,base+'video.mp4');
+  modes.children[1].onclick();
+  assert.equal(select.children[0].textContent,'Audio · Original · M4A');
   assert.equal(preview.firstChild.tag,'audio');
   assert.equal(save.href,base+'song.m4a');
   p.links.splice(2);let stopped=false;
@@ -70,4 +74,22 @@ test('exclude streaming, protected, credential URLs, non-downloadable and privat
   }
   const p=page();p.run(false);assert.equal(p.root(),undefined);
   p.links.length=0;p.run(true);assert.equal(p.root(),undefined);
+});
+test('metadata and filename follow current selection, changing source invalidates the panel',()=>{
+  const p=page();p.links[0].dataset.bytes='2097152';p.run(true);
+  p.root().children[1].onclick();
+  const [,,,,preview,,,save]=p.root().children[2].children;
+  const picker=p.root().children[2].children[5];picker.selectedIndex=1;picker.onchange();
+  const player=preview.firstChild;
+  Object.assign(player,{videoWidth:1280,videoHeight:720,duration:125});player.onloadedmetadata();
+  assert.equal(p.root().children[2].children[6].textContent,'MP4 · 1280 × 720 · 2:05 · 2.0 MiB (site estimate)');
+  assert.equal(save.download,'video.mp4');
+  p.media.currentSrc='blob:next';p.fire('emptied');assert.equal(p.root(),undefined);
+});
+test('multi-format chooser makes no requests during normal playback',()=>{
+  const p=page();p.run(true);
+  for(let i=0;i<100;i++){p.fire('play');p.fire('pause');}
+  assert.equal(p.document.body.children.length,2);
+  assert.equal(p.root().children[2].children[4].children.length,0);
+  p.document.hidden=true;p.fire('visibilitychange');assert.equal(p.root(),undefined);
 });

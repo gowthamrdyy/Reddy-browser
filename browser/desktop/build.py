@@ -151,8 +151,8 @@ set_source_files_properties(mac_window.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 """
         for file in ("mac_window.h", "mac_window.mm", "mac_host.inc", "mac_downloads.h"):
             shutil.copyfile(HERE / file, sample / file)
-        tools = (HERE / "page_tools.js").read_text(encoding="utf-8")
-        (sample / "page_tools.inc").write_text(json.dumps("(" + tools + ")") + "\n", encoding="ascii")
+    tools = (HERE / "page_tools.js").read_text(encoding="utf-8")
+    (sample / "page_tools.inc").write_text(json.dumps("(" + tools + ")") + "\n", encoding="ascii")
     cmake.write_text(code, encoding='utf-8')
     (sample/'themes').mkdir(exist_ok=True)
     for asset in (ROOT/'themes').glob('*.webp'):

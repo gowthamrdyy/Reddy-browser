@@ -35,6 +35,8 @@ def build(directory, package, transform=None):
     import json
     # Mirror the release tree inside the disposable test directory.
     shutil.copytree(ANDROID.parent/"themes",directory/"themes")
+    (directory/"browser/desktop").mkdir(parents=True)
+    shutil.copyfile(ANDROID.parent/"browser/desktop/page_tools.js",directory/"browser/desktop/page_tools.js")
     directory = directory/"android"
     directory.mkdir()
     for name in ("res", "src", "test"):

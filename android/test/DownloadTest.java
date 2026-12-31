@@ -25,6 +25,12 @@ public class DownloadTest {
         assert !DownloadPolicy.canOpen("Reddy-9.mp4","text/html");
         assert DownloadPolicy.extension("blob:https://example.org/a","video/mp4")==null;
         assert DownloadPolicy.extension(url,"application/dash+xml")==null;
+        assert DownloadPolicy.filename("https://example.org/a/Lecture%201.mp4?token=x","video/mp4",2).equals("Lecture-1-2.mp4");
+        assert DownloadPolicy.filename("https://example.org/%2F..%2Fclip.exe","video/mp4",3).equals("clip-3.mp4");
+        assert DownloadPolicy.filename(url,"application/octet-stream",3)==null;
+        assert "audio/mp4".equals(DownloadPolicy.retryMime("Lecture-1-2.m4a"));
+        assert "video/webm".equals(DownloadPolicy.retryMime("Film-3.webm"));
+        assert DownloadPolicy.retryMime("clip.mp4.exe")==null;
         System.out.println("Download checks passed");
     }
 }

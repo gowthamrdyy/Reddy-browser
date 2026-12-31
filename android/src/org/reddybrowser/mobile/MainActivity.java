@@ -716,7 +716,7 @@ public class MainActivity extends Activity {
             tip("Choose a supported HTTPS document, image, video or audio file.");
             return;
         }
-        String name = "Reddy-" + System.currentTimeMillis() + extension;
+        String name = DownloadPolicy.filename(url,mime,System.currentTimeMillis());
         String length = size < 0 ? "Unknown size" : android.text.format.Formatter.formatFileSize(this,size);
         new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Save to Downloads?")
             .setMessage(Navigation.origin(url) + "\n" + name + " · " + length +
@@ -1968,8 +1968,8 @@ public class MainActivity extends Activity {
                                     long failure=cursor.getLong(rowId);
                                     failed.put(failure,cursor.getString(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_URI)));
                                     String filename=cursor.getString(title);
-                                    if(filename!=null)for(String type:new String[]{"application/pdf","image/jpeg","image/png","image/webp","text/plain"})
-                                        if(DownloadPolicy.canOpen(filename,type))types.put(failure,type);
+                                    String retryType=DownloadPolicy.retryMime(filename);
+                                    if(retryType!=null)types.put(failure,retryType);
                                     break;
                                 case android.app.DownloadManager.STATUS_PAUSED: state="Paused by Android"; active=true; break;
                                 case android.app.DownloadManager.STATUS_PENDING: state="Queued"; active=true; break;
@@ -2443,14 +2443,14 @@ public class MainActivity extends Activity {
             android.webkit.ValueCallback<String> sample=value->{
                 if(!resumed || current!=tab || tab.web!=web || version!=selectionVersion ||
                    !backgroundPlay || restricted() || !url.equals(tab.url))return;
-                playingVideo="2".equals(value);
+                playingVideo=videoSample(value);
                 tab.audio=playingVideo||"1".equals(value);
             };
-            web.evaluateJavascript("(f=>typeof f==='function'?f('probe'):-1)(window[Symbol.for('reddy.video.pip.v1')])",value->{
+            web.evaluateJavascript("(f=>typeof f==='function'?f('sample'):-1)(window[Symbol.for('reddy.video.pip.v1')])",value->{
                 if(!"-1".equals(value)) { sample.onReceiveValue(value); return; }
                 if(resumed && current==tab && tab.web==web && version==selectionVersion &&
                    backgroundPlay && !restricted() && url.equals(tab.url))
-                    web.evaluateJavascript(pipCommand("probe"),sample);
+                    web.evaluateJavascript(pipCommand("sample"),sample);
             });
             // Keep live media samples fresh for Home, back off on quiet pages.
             root.postDelayed(this,tab.audio ? 1250 : savingEnergy() ? 3000 : 2000);
@@ -2475,6 +2475,7 @@ public class MainActivity extends Activity {
     private String pipScript;
     private WebView pipWeb;
     private int pipGeneration;
+    private int pipRatio=1778;
     private String pipAction;
     private String pipCommand(String action){
         if(pipScript==null)pipScript=readRaw(R.raw.video_pip);
@@ -2509,6 +2510,42 @@ public class MainActivity extends Activity {
         if(web!=null && current!=null && current.web==web)
             web.evaluateJavascript("(f=>typeof f==='function'&&f(false))(window[Symbol.for('reddy.video.pip.v1')])",null);
     }
+    private void playbackMenu(){
+        if(current==null || current.web==null || restricted())return;
+        WebView web=current.web;
+        Sheet panel=new Sheet("Playback");
+        String[] labels={"Play or pause","Back 10 seconds","Forward 10 seconds","Cycle playback speed","Mute or unmute"};
+        String[] commands={"play","back","ahead","speed","mute"};
+        for(int i=0;i<commands.length;i++){
+            String cmd=commands[i];
+            panel.item(labels[i],R.drawable.media,true,()->{
+                if(current==null || current.web!=web || restricted())return;
+                web.evaluateJavascript("("+readRaw(R.raw.page_tools)+")('"+cmd+"')",result->{
+                    if(current==null || current.web!=web)return;
+                    if(!"true".equals(result))tip("No supported player on this page");
+                    scheduleMedia();
+                });
+            });
+        }
+        panel.item("Picture in picture",R.drawable.media,true,this::requestMiniPlayer);
+        panel.present();
+    }
+    private boolean videoSample(String value){
+        try{
+            int ratio=Integer.parseInt(value);
+            if(ratio<420 || ratio>2380)return false;
+            pipRatio=ratio;
+            return true;
+        }catch(NumberFormatException invalid){return false;}
+    }
+    private void requestMiniPlayer(){
+        if(current==null || current.web==null || restricted())return;
+        WebView web=current.web;
+        web.evaluateJavascript(pipCommand("sample"),result->{
+            if(current==null || current.web!=web || restricted() || !resumed)return;
+            if(videoSample(result))miniPlayer();else tip("Start a supported video first");
+        });
+    }
     private void miniPlayer(){
         if(current==null || current.web==null || restricted() || isInPictureInPictureMode() ||
             isFinishing() || pipWeb!=null || !getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE))return;
@@ -2522,7 +2559,7 @@ public class MainActivity extends Activity {
         try{
             boolean entered=enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder()
                 .setActions(java.util.Arrays.asList(pipButton(true),pipButton(false)))
-                .setAspectRatio(new android.util.Rational(16,9)).build());
+                .setAspectRatio(new android.util.Rational(pipRatio,1000)).build());
             if(entered)return;
         }catch(IllegalStateException|IllegalArgumentException unavailable){ /* Restore normal layout. */ }
         endPipLayout();
@@ -2530,7 +2567,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();
-        if(curtain==null && root!=null && backgroundPlay && (playingVideo || fullscreen!=null) && !input.hasFocus()
+        if(curtain==null && root!=null && backgroundPlay && playingVideo && !input.hasFocus()
             && overview==null && resumed)miniPlayer();
     }
     @Override public void onPictureInPictureModeChanged(boolean pip,android.content.res.Configuration config){
@@ -2599,7 +2636,8 @@ public class MainActivity extends Activity {
     }
     private int wallpaper() {
         if(WALLPAPERS==null)WALLPAPERS=backgrounds();
-        int choice = preferences.getInt("wallpaper",!temporary && WALLPAPERS.length>3?3:0);
+        int lantern=java.util.Arrays.asList(WALLPAPERS).indexOf("Lantern");
+        int choice = preferences.getInt("wallpaper",temporary?0:Math.max(0,lantern));
         return choice < 0 || choice >= WALLPAPERS.length ? 0 : choice;
     }
     private void loadPhoto(android.net.Uri uri,boolean save) {
@@ -3476,9 +3514,10 @@ public class MainActivity extends Activity {
         if (!temporary) sheet.item("Restore tabs · " + (preferences.getBoolean("restore",false) ? "On" : "Off"),
             R.drawable.tabs,true,this::startup);
         sheet.item("Close tab",R.drawable.close,true,this::closeTab);
-        if(page && !restricted())sheet.item("Picture in picture",R.drawable.media,true,()->{
-            if(playingVideo || fullscreen!=null)miniPlayer();else tip("Start a supported video first");
-        });
+        if(page && !restricted()){
+            sheet.item("Picture in picture",R.drawable.media,true,this::requestMiniPlayer);
+            sheet.item("Playback",R.drawable.media,true,this::playbackMenu);
+        }
         if(!temporary){
             sheet.group("More");
             if(!restricted())sheet.item("Study",R.drawable.folder,true,this::study);

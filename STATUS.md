@@ -1,3 +1,10 @@
+## 0.7.0-alpha.12 · Playback, downloads and verification (10–12)
+
+- The Save media panel separates video from available audio files and sorts labeled qualities highest first. It shows browser-reported dimensions and duration, publisher-supplied size when available, and a fallback for failed previews. No conversion, manifest capture or streaming-site extraction. Fullscreen, PiP, private sessions and encrypted media stay excluded.
+- macOS Media, Windows right-click Playback and Android menu Playback support play/pause, speed and 10-second seeks on standard HTML media. Camera streams are excluded. PiP support depends on the player and platform. Android samples the active video aspect ratio for the floating window and can retry failed media transfers. File names are sanitized.
+- Lantern is the fresh install default on Android and desktop. Explicit wallpaper choices persist. No artwork changes.
+- CI checks real Chrome downloads via a disposable HTTPS fixture for video and audio, plus desktop packaging and Android tests. Verify actual site support, long playback, slow connections, PiP and power usage on devices before release. Alpha 7 remains separate.
+
 ## 0.7.0-alpha.9 · Alpha 8 and 9 only
 
 - Save media appears at the bottom right for eligible HTTPS media. The control uses same-origin download links matching the player, grouped links in a figure, publisher data-download or data-media-for attributes, and direct media documents. Quality labels come from the source. Audio requires a separate downloadable file. No conversion or extraction.
