@@ -1797,6 +1797,34 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _first = _second = nil;
   if (_current == tab && !survivor.closing) [self activate:survivor];
 }
+- (void)copyCleanLink:(id)sender {
+  NSString* original = _current.url;
+  if (_privateMode || !SafeSource(original)) return;
+  NSString* result = original;
+  NSURLComponents* parts = [NSURLComponents componentsWithString:original];
+  NSString* query = parts.percentEncodedQuery;
+  NSRange mark = [original rangeOfString:@"?"];
+  if (query.length && !parts.fragment && mark.location != NSNotFound &&
+      ![query containsString:@";"] && ![parts.host.lowercaseString hasSuffix:@"googlevideo.com"] &&
+      [parts.path.lowercaseString rangeOfString:@"auth|login|checkout|password|token|account|payment|session"
+          options:NSRegularExpressionSearch].location == NSNotFound) {
+    NSMutableArray<NSString*>* keep = [NSMutableArray array];
+    BOOL safe = YES;
+    for (NSString* pair in [query componentsSeparatedByString:@"&"]) {
+      NSString* k = [pair componentsSeparatedByString:@"="].firstObject.lowercaseString;
+      if ([k rangeOfString:@"%|sig|auth|code|pay|key|secret|token|session|redirect|credential|expires|state|nonce|policy|hash|checkout"
+           options:NSRegularExpressionSearch].location != NSNotFound) { safe = NO; break; }
+      if (![k hasPrefix:@"utm_"] && ![@[@"fbclid",@"gclid",@"msclkid",@"dclid",@"gbraid",@"wbraid",@"ttclid",@"twclid",@"mc_eid",@"mc_cid"] containsObject:k])
+        [keep addObject:pair];
+    }
+    if (safe && [[original substringFromIndex:mark.location+1] isEqual:query]) {
+      result = [original substringToIndex:mark.location];
+      if (keep.count) result = [result stringByAppendingFormat:@"?%@",[keep componentsJoinedByString:@"&"]];
+    }
+  }
+  [NSPasteboard.generalPasteboard clearContents];
+  [NSPasteboard.generalPasteboard setString:result forType:NSPasteboardTypeString];
+}
 - (void)toggleIslands:(id)sender {
   _islands = !_islands;
   [self persist];
@@ -1812,6 +1840,8 @@ static void HoverTab(RDButton* button, BOOL inside) {
   [self add:menu title:@"Site protection" icon:@"shield" click:@selector(shield:) key:@""];
   if (!_privateMode) {
     [menu addItem:NSMenuItem.separatorItem];
+    if (SafeSource(_current.url))
+      [self add:menu title:@"Copy clean link" icon:@"link" click:@selector(copyCleanLink:) key:@""];
     [self add:menu title:@"Tab Islands" icon:@"square.grid.2x2" click:@selector(toggleIslands:) key:@""].state =
         _islands ? NSControlStateValueOn : NSControlStateValueOff;
     [self add:menu title:@"Downloads" icon:@"arrow.down.circle" click:@selector(downloads:) key:@""];

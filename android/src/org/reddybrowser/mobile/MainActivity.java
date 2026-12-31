@@ -56,6 +56,8 @@ public class MainActivity extends Activity {
     private void dropHiddenWallpaper(){
         if(scene==null || current==null || current.web==null || wallpaperEvicted)return;
         ++wallpaperGeneration;
+        scene.animate().cancel();
+        scene.setAlpha(1f);
         scene.setImageDrawable(null);
         wallpaperEvicted=true;
     }
@@ -192,7 +194,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(chrome);
         getWindow().getDecorView().setSystemUiVisibility(0x2010);
         setTitle("Reddy · "+identity());
-        protection = new Protection(getResources().openRawResource(R.raw.protection));
+        protection = Protection.bundled(()->getResources().openRawResource(R.raw.protection));
         if(!temporary)protection.options=preferences.getInt("filters",Protection.STANDARD);
         CookieManager.getInstance().setAcceptCookie(temporary || preferences.getBoolean("allowCookies",true));
         if(!temporary)new Thread(()->SharedImage.prune(this),"ExpireImages").start();
@@ -786,6 +788,7 @@ public class MainActivity extends Activity {
         options.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         options.setJavaScriptEnabled(true);
         if (temporary) options.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        else options.setCacheMode(WebSettings.LOAD_DEFAULT);
         applyPermissions(web,owner.url);
         options.setDomStorageEnabled(true);
         options.setGeolocationEnabled(false);
@@ -968,6 +971,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onShowCustomView(View view,CustomViewCallback callback) {
                 if(current!=owner || fullscreen!=null){callback.onCustomViewHidden();return;}
+                if(floating!=null)unfloat();
                 fullscreen=view; exitVideo=callback; syncSaveMedia(owner);
                 content.setVisibility(View.INVISIBLE);
                 viewport.addView(view,MATCH,MATCH);
@@ -1907,7 +1911,7 @@ public class MainActivity extends Activity {
                 }
                 int columns=getResources().getConfiguration().fontScale>1.5f?1:2;
                 int shown=0;LinearLayout line=null;
-                boolean islands=preferences.getBoolean("islands",false) && !restricted();
+                boolean islands=preferences.getBoolean("islands",false) && !restricted() && !selecting;
                 java.util.function.Function<Tab,String> island=t->
                     t.pinned || !t.group.isEmpty() || masked(t)?"":LibraryData.site(t.url);
                 java.util.List<Tab> arranged=islands?Motion.islands(tabs,island):tabs;
@@ -1916,12 +1920,12 @@ public class MainActivity extends Activity {
                     String title=masked(tab)?(temporary?"Private tab":"Hidden tab"):tab.caption();
                     String origin=masked(tab)?"":Navigation.origin(tab.url);
                     if(!Session.matches(title,origin,q))continue;
-                    if(islands && !selecting){
+                    if(islands){
                         String site=island.apply(tab);
-                        if(!site.isEmpty() && !site.equals(lastSite)){
+                        if(!site.equals(lastSite)){
                             if(shown%columns!=0)line.addView(new View(MainActivity.this),new LinearLayout.LayoutParams(0,1,1));
                             shown=0;
-                            grid.addView(sheetText(site.substring(8),14,muted),MATCH,dp(36));
+                            grid.addView(sheetText(site.isEmpty()?"Other tabs":site.substring(8),14,muted),MATCH,dp(36));
                         }
                         lastSite=site;
                     }
@@ -2291,6 +2295,32 @@ public class MainActivity extends Activity {
                 if(portable() && current!=null && preferences.getStringSet("downloadIds",Collections.emptySet()).contains(key))
                     confirmDownload(current,current.web,retryUrl,retryMime,-1);
             });
+        if(completed && !restricted() && android.os.Build.VERSION.SDK_INT>=29){
+            String name=summary.split("\n",2)[0];
+            String type=DownloadPolicy.retryMime(name);
+            if(type!=null && (type.startsWith("image/") || type.startsWith("video/"))){
+                ImageView preview=new ImageView(this);
+                preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                preview.setAdjustViewBounds(true);
+                preview.setMaxHeight(dp(210));
+                preview.setContentDescription("File preview");
+                details.setView(preview);
+                android.os.CancellationSignal signal=new android.os.CancellationSignal();
+                details.setOnDismissListener(d->signal.cancel());
+                new Thread(()->{
+                    try{
+                        android.app.DownloadManager dm=getSystemService(android.app.DownloadManager.class);
+                        android.net.Uri uri=dm.getUriForDownloadedFile(id);
+                        if(uri==null || !"content".equals(uri.getScheme()) ||
+                            !DownloadPolicy.canOpen(name,dm.getMimeTypeForDownloadedFile(id)))return;
+                        android.graphics.Bitmap thumb=getContentResolver().loadThumbnail(uri,new android.util.Size(640,400),signal);
+                        runOnUiThread(()->{
+                            if(!signal.isCanceled() && portable() && resumed)preview.setImageBitmap(thumb);
+                        });
+                    }catch(java.io.IOException | RuntimeException unavailable){ /* File details remain usable. */ }
+                },"ReddyThumbnail").start();
+            }
+        }
         if (completed) details.setPositiveButton("Open file",(d,i) -> {
             try {
                 android.app.DownloadManager dm = getSystemService(android.app.DownloadManager.class);
@@ -3205,7 +3235,14 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{
                     if(isDestroyed() || request!=wallpaperGeneration || temporary || resettingProfile)return;
                     if(save)preferences.edit().putString("homePhoto",uri.toString()).apply();
+                    scene.animate().cancel();
+                    scene.setAlpha(1f);
                     scene.setImageBitmap(image);
+                    if(animateTabs() && scene.isShown()){
+                        scene.setAlpha(.55f);
+                        scene.animate().alpha(1f).setDuration(motion(240))
+                            .setInterpolator(new android.view.animation.PathInterpolator(.18f,.78f,.2f,1f)).start();
+                    }
                     scene.setColorFilter(0x20071118);
                     wallpaperTitle.setTypeface(warm?android.graphics.Typeface.SERIF:inter,android.graphics.Typeface.BOLD);
                     wallpaperTitle.setTextColor(Color.WHITE);

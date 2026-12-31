@@ -1,4 +1,6 @@
 import org.reddybrowser.mobile.Motion;
+import org.reddybrowser.mobile.Protection;
+import org.reddybrowser.mobile.SiteFilters;
 import java.util.Arrays;
 import java.util.List;
 
@@ -14,5 +16,19 @@ public final class MotionTest {
         assert Motion.islands(tabs,t->t.length()==2?t.substring(0,1):"")
             .equals(Arrays.asList("a1","a2","b1","b2","hidden","private"));
         assert tabs.get(1).equals("b1");
+        Protection first=Protection.bundled(()->new java.io.ByteArrayInputStream("ad ads.example".getBytes()));
+        first.setPaused("a.example",true);
+        Protection second=Protection.bundled(()->{throw new AssertionError("loaded twice");});
+        assert !second.paused("a.example");
+        assert second.block("a.example","https://ads.example/x",false);
+        assert first.ads.get()==0;
+        second.options=Protection.ALL;
+        assert second.block("a.example","https://bat.bing.com/action/0",false);
+        assert !second.block("a.example","https://bat.bing.com/action/0",true);
+        assert !second.block("a.example","https://bat.bing.com.evil.example/action/0",false);
+        String base="https://example.org/page?chapter=2";
+        assert SiteFilters.clean(base+"&ttclid=1&wbraid=2").equals(base);
+        String signed=base+"&ttclid=1&signature=abc";
+        assert SiteFilters.clean(signed).equals(signed);
     }
 }

@@ -25,6 +25,13 @@ public final class SiteFilters {
             if(strict && (below(path,"/api/stats/qoe") || below(path,"/youtubei/v1/log_event")))
                 return Protection.Kind.TRACKER;
         }
+        if(strict && !top.isEmpty() && !top.equals(target) &&
+            ((target.equals("www.google-analytics.com") || target.equals("region1.google-analytics.com"))
+                && (below(path,"/g/collect") || below(path,"/collect"))
+            || target.equals("bat.bing.com") && below(path,"/action")
+            || target.equals("www.clarity.ms") && below(path,"/tag")
+            || target.equals("analytics.tiktok.com") && below(path,"/i18n/pixel")))
+            return Protection.Kind.TRACKER;
         if(strict && !top.equals(target) && (target.equals("connect.facebook.net")
             && path.endsWith("/fbevents.js") || target.equals("www.facebook.com") && below(path,"/tr")
             || target.equals("www.googletagmanager.com") && below(path,"/gtag/js")))
@@ -51,7 +58,7 @@ public final class SiteFilters {
         for(String pair:q.split("&",-1)){
             String key=pair.split("=",2)[0].toLowerCase(Locale.ROOT);
             if(key.contains("%")||key.matches(".*(sig|auth|code|pay|key|secret|token|session|redirect|credential|expires|state|nonce|policy|hash|checkout).*"))return url;
-            if(!key.startsWith("utm_") && !key.matches("fbclid|gclid|msclkid|dclid|mc_eid"))keep.add(pair);
+            if(!key.startsWith("utm_") && !key.matches("fbclid|gclid|msclkid|dclid|mc_eid|gbraid|wbraid|ttclid|twclid|yclid|igshid|mc_cid"))keep.add(pair);
         }
         return url.substring(0,url.indexOf('?'))+(keep.isEmpty()?"":"?"+String.join("&",keep));
     }
