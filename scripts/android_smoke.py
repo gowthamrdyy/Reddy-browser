@@ -254,7 +254,11 @@ if __name__ == "__main__":
             import private_probe
             import sys
             private_probe.run(sys.modules[__name__])
-    except TimeoutError:
+    except (TimeoutError, AssertionError):
+        # Only report process status and numeric exit reasons, never visited URLs.
+        for line in adb("shell","dumpsys","activity","exit-info",PACKAGE).splitlines():
+            for reason in re.findall(r"\b(?:reason|subreason|status|importance)=\d+",line):
+                print("Activity exit",reason,flush=True)
         for line in adb("shell", "dumpsys", "window", "windows").splitlines():
             if "mCurrentFocus=" in line or "mFocusedApp=" in line:
                 print(line.strip(), flush=True)

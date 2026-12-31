@@ -53,7 +53,12 @@ int main(int argc, char** argv) {
     assert(!Destination(@"https://bank.example@other.example",1));
     assert(!Destination(@"file:///tmp/test",0));
     assert(!Destination(@"data:text/html,hello",0));
-    puts("Mac address parser passed");
+    assert([RouteOrigin(@"https://Campus.Example/") isEqual:@"https://campus.example"]);
+    for (NSString* value in @[@"https://a@example.org",@"https://example.org/?code=12",
+          @"https://example.org#token",@"https://example.org/login",@"http://example.org",
+          @"https://example.org:443",@"https://localhost",@"https://127.0.0.1"])
+      assert(!RouteOrigin(value));
+    puts("Mac address and profile route parsers passed");
     if (argc < 2) return 0;
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
@@ -82,6 +87,14 @@ int main(int argc, char** argv) {
     assert([address.stringValue isEqual:@"https://example.org/ReddyStart.html"]);
     [shell save:nil];
     assert(![[shell valueForKey:@"saved"] count] && ![[shell valueForKey:@"history"] count]);
+    [shell toggle:nil];
+    [shell presentPage:shell.current];
+    assert([[shell valueForKey:@"rail"] isHidden] && [shell.window standardWindowButton:NSWindowCloseButton].hidden);
+    assert(NSEqualRects(shell.current.view.frame,shell.window.contentView.bounds));
+    Select(2);
+    assert(![[shell valueForKey:@"rail"] isHidden] && ![shell.window standardWindowButton:NSWindowCloseButton].hidden);
+    Select(1);
+    [shell toggle:nil];
     [shell pair:[shell tab:1] with:[shell tab:8]];
     assert(![shell tab:1].view.hidden && ![shell tab:8].view.hidden);
     assert(![shell canSavePair]);
@@ -91,6 +104,20 @@ int main(int argc, char** argv) {
     assert([shell tab:1].view.frame.size.height < [shell tab:8].view.frame.size.height);
     [shell swapPanes:nil];
     assert([shell tab:1].view.frame.origin.y < [shell tab:8].view.frame.origin.y);
+    // Test the actual layout independently of macOS Space animations.
+    [shell presentPage:[shell tab:1]];
+    [shell refresh];
+    assert(NSEqualRects(shell.content.frame,shell.window.contentView.bounds));
+    assert(NSEqualRects([shell tab:1].view.frame,shell.content.bounds));
+    for (NSString* key in @[@"rail",@"bar",@"leftLabel",@"rightLabel",@"divider"])
+      assert([[shell valueForKey:key] isHidden]);
+    assert([shell tab:8].view.hidden);
+    PageFullscreen(8,false);
+    assert([shell tab:8].view.hidden);
+    PageFullscreen(1,false);
+    assert(![shell tab:8].view.hidden && ![[shell valueForKey:@"bar"] isHidden]);
+    assert([shell tab:1].view.frame.origin.y < [shell tab:8].view.frame.origin.y);
+    puts("Page fullscreen layout, owner and split restoration passed");
     Focused(8);
     assert(shell.current.number == 8);
     [shell otherPane:nil];
@@ -133,6 +160,13 @@ int main(int argc, char** argv) {
     assert([shell tab:100].view.frame.size.height < shell.current.view.frame.size.height);
     [shell openSpace:item];
     assert(shell.tabs.count == 2);
+    item.representedObject = @"https://campus.example";
+    item.tag = 2;
+    [shell route:item];
+    assert([[[defaults dictionaryForKey:key][@"siteProfiles"] objectForKey:item.representedObject] isEqual:@"Study"]);
+    item.tag = -1;
+    [shell route:item];
+    assert(![[defaults dictionaryForKey:key][@"siteProfiles"] count]);
     [defaults removeObjectForKey:key];
     puts("Saved Space restored and both views reused");
     puts("Mac window fixture passed with 12 tabs and 20 switches");

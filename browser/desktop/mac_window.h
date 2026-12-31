@@ -13,7 +13,7 @@ struct View {
 enum class Action {
   NewTab, Select, Close, Back, Forward, Reload, Stop, Home, Navigate,
   ZoomIn, ZoomOut, ActualSize, Find, FindNext, EndFind, Print, Mute,
-  ToggleHost, Strict, Overview, Recent, Media, Read
+  ToggleHost, Strict, Overview, Recent, Media, Read, ExitFullscreen
 };
 struct Shield {
   std::string host;
@@ -48,6 +48,7 @@ void ChangeDownload(uint32_t id, DownloadAction action);
 // Implemented by AppKit.
 View Start(const std::string& profile, const std::string& start_url);
 View Content();
+void PageFullscreen(int id, bool enabled);
 void Added(int id, void* view);
 void Detach(int id);
 void Removed(int id);

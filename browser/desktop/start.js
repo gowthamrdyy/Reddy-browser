@@ -25,6 +25,39 @@
   try {
     if (!privateStart) saved = JSON.parse(localStorage.getItem(key));
   } catch {}
+  const badges = ["✦","◆","❧","♥"];
+  const badge = one("#badge"), identity = one("#identity");
+  let alias = typeof saved?.alias === "string" ? saved.alias.slice(0,18) : "";
+  let avatar = Number.isInteger(saved?.avatar) && badges[saved.avatar] ? saved.avatar : 0;
+  let draft = avatar;
+  function pick(i) {
+    draft = i;
+    badges.forEach((_,j) => one("#badge"+j).setAttribute("aria-pressed",String(i === j)));
+  }
+  function renderBadge() {
+    badge.textContent = badges[avatar] + (alias ? "  " + alias : "");
+    badge.setAttribute("data-avatar",String(avatar));
+    badge.setAttribute("aria-label","Personalize this profile" + (alias ? " · "+alias : ""));
+    badge.hidden = privateStart;
+  }
+  if (!privateStart) {
+    badge.onclick = () => {
+      one("#alias").value = alias;
+      pick(avatar);
+      identity.showModal();
+    };
+    badges.forEach((_,i) => { one("#badge"+i).onclick = () => pick(i); });
+    one("#dismissIdentity").onclick = () => identity.close();
+    one("#clearBadge").onclick = () => { one("#alias").value = ""; pick(0); };
+    one("#saveBadge").onclick = () => {
+      alias = one("#alias").value.trim().slice(0,18);
+      avatar = draft;
+      renderBadge();
+      identity.close();
+      update(true);
+    };
+  }
+  renderBadge();
   if (providers.has(saved?.engine)) engine.value = saved.engine;
   const previous = saved?.wall === "Munnar" ? "Bengal" : saved?.wall;
   const wallpaper = walls.find((el) => el.value === previous);
@@ -260,6 +293,7 @@
           key,
           JSON.stringify({
             engine: name,
+            alias, avatar,
             links,
             wall,
             large,

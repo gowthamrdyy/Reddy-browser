@@ -149,7 +149,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(chrome);
         getWindow().setNavigationBarColor(chrome);
         getWindow().getDecorView().setSystemUiVisibility(0x2010);
-        setTitle("Reddy · "+profile.label);
+        setTitle("Reddy · "+identity());
         protection = new Protection(getResources().openRawResource(R.raw.protection));
         if(!temporary)protection.options=preferences.getInt("filters",Protection.STANDARD);
         if (temporary) CookieManager.getInstance().setAcceptCookie(true);
@@ -197,7 +197,7 @@ public class MainActivity extends Activity {
         input.setOnEditorActionListener((v,action,key) -> {
             if (action == EditorInfo.IME_ACTION_GO || (key != null &&
                     key.getKeyCode() == KeyEvent.KEYCODE_ENTER && key.getAction() == KeyEvent.ACTION_DOWN)) {
-                navigate(Navigation.resolve(v.getText().toString(),engine()));
+                typedAddress(Navigation.resolve(v.getText().toString(),engine()));
                 return true;
             }
             return false;
@@ -304,6 +304,7 @@ public class MainActivity extends Activity {
         Session previous = Session.restore(temporary,preferences.getBoolean("restore",false),preferences.getString("session", ""));
         if (temporary || !preferences.getBoolean("restore",false) || previous.urls.isEmpty()) addTab();
         else appendSession(previous);
+        receiveOrigin();
     }
 
     private void appendSession(Session previous) {
@@ -335,7 +336,7 @@ public class MainActivity extends Activity {
 
     private boolean savingRestore;
     private void remember() {
-        if (temporary || savingRestore || !preferences.getBoolean("restore",false)) return;
+        if (temporary || savingRestore || resettingProfile || !preferences.getBoolean("restore",false)) return;
         String data = snapshot();
         if (!data.equals(preferences.getString("session","")))
             preferences.edit().putString("session",data).apply();
@@ -507,10 +508,8 @@ public class MainActivity extends Activity {
         options.setSafeBrowsingEnabled(true);
         options.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         options.setJavaScriptEnabled(true);
-        if (temporary) {
-            options.setCacheMode(WebSettings.LOAD_NO_CACHE);
-            web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        }
+        if (temporary) options.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        configureFill(web);
         options.setDomStorageEnabled(true);
         options.setGeolocationEnabled(false);
         options.setJavaScriptCanOpenWindowsAutomatically(false);
@@ -629,7 +628,7 @@ public class MainActivity extends Activity {
                 viewport.addView(view,MATCH,MATCH);
             }
             @Override public void onHideCustomView(){if(current==owner)leaveFullScreen();}
-            @Override public void onPermissionRequest(PermissionRequest request) { owner.capture=true; request.deny(); }
+            @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
             @Override public void onProgressChanged(WebView w,int value) {
                 if (owner.web != w) return;
                 owner.percent = value;
@@ -1196,7 +1195,7 @@ public class MainActivity extends Activity {
     // Copy a composited frame asynchronously. Never force WebView to render
     // into a software canvas inside its own JavaScript result callback.
     private void captureFrame(Tab tab,WebView web,int generation){
-        if(!web.hasWindowFocus() || !web.isAttachedToWindow() || input.hasFocus()
+        if(curtain!=null || !web.hasWindowFocus() || !web.isAttachedToWindow() || input.hasFocus()
             || matches.isShown() || overview!=null || android.os.Build.VERSION.SDK_INT<33)return;
         int[] location=new int[2];
         web.getLocationInWindow(location);
@@ -2298,7 +2297,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onUserLeaveHint(){
         super.onUserLeaveHint();
-        if(root!=null && backgroundPlay && (playingVideo || fullscreen!=null) && !input.hasFocus()
+        if(curtain==null && root!=null && backgroundPlay && (playingVideo || fullscreen!=null) && !input.hasFocus()
             && overview==null && resumed)miniPlayer();
     }
     @Override public void onPictureInPictureModeChanged(boolean pip,android.content.res.Configuration config){
@@ -2589,6 +2588,172 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final String ROUTE="org.reddybrowser.mobile.CONFIRM_ORIGIN";
+    private String identity(){
+        String alias=temporary?"":preferences.getString("alias","");
+        return alias.isEmpty()?profile.label:alias+" · "+profile.label;
+    }
+    private void typedAddress(String url){
+        String origin=Profile.routeOrigin(url);
+        Profile next=profile.destination(preferences.getString("route."+origin,""),url,restricted());
+        if(next==null || siteRoutes.selected(url) || android.os.Build.VERSION.SDK_INT<28){navigate(url);return;}
+        new AlertDialog.Builder(this)
+            .setTitle("Switch to "+next.label+"?")
+            .setMessage(origin+" has a profile rule. Confirm the site in the destination before it opens.")
+            .setNegativeButton("Cancel",null).setNeutralButton("Stay here",(d,i)->navigate(url))
+            .setPositiveButton("Switch",(d,i)->{
+                if(restricted())return;
+                remember();
+                startActivity(new android.content.Intent(this,profileActivity(next)).setAction(ROUTE)
+                    .setData(android.net.Uri.parse(origin)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            }).show();
+    }
+    @Override protected void onNewIntent(android.content.Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if(root!=null)receiveOrigin();
+    }
+    private void receiveOrigin(){
+        android.content.Intent intent=getIntent();
+        if(intent==null || !ROUTE.equals(intent.getAction()))return;
+        String origin=Profile.routeOrigin(intent.getDataString());
+        setIntent(new android.content.Intent());
+        if(origin.isEmpty() || restricted() || clearing || siteRoutes.selected(origin) || curtain!=null)return;
+        // Personal is also a launcher activity. Treat every incoming URI as untrusted.
+        new AlertDialog.Builder(this).setTitle("Open in "+profile.label+"?")
+            .setMessage(origin).setNegativeButton("Cancel",null)
+            .setPositiveButton("Open",(d,i)->{
+                if(restricted() || clearing || siteRoutes.selected(origin))return;
+                if(current.web!=null || !current.url.isEmpty()){
+                    if(tabs.size()>=Session.LIMIT){tip("Close a tab first.");return;}
+                    addTab();
+                }
+                navigate(origin);
+            }).show();
+    }
+    private void editRoute(String origin){
+        if(restricted() || origin.isEmpty())return;
+        Sheet sheet=new Sheet("Site profile");
+        sheet.group(origin+" · Ask only when typing this exact HTTPS origin. Links and redirects stay here.");
+        for(Profile p:Profile.values())if(p!=Profile.PRIVATE && p!=profile)
+            sheet.item("Ask to switch to "+p.label,R.drawable.circle,true,()->
+                preferences.edit().putString("route."+origin,p.key).apply());
+        sheet.item("Remove rule",R.drawable.clear,true,()->preferences.edit().remove("route."+origin).apply());
+        sheet.present();
+    }
+    private void profileSettings(){
+        if(temporary)return;
+        Sheet sheet=new Sheet("Profile settings");
+        sheet.group(identity());
+        EditText name=new EditText(this);
+        name.setHint("Nickname");
+        name.setText(preferences.getString("alias",""));
+        name.setSingleLine(true);
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(18)});
+        name.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        sheet.list.addView(name,MATCH,WRAP);
+        int[] colors={profile.color,0xff813045,0xff145c60,0xff354998};
+        String[] choices={"Default","Rose","Jade","Indigo"};
+        final int[] color={preferences.getInt("profileColor",profile.color)};
+        LinearLayout swatches=row(false);
+        for(int j=0;j<colors.length;j++){
+            int c=colors[j];
+            TextView chip=label(choices[j],13);
+            chip.setTextColor(Color.WHITE);
+            chip.setBackground(surface(c,18));
+            chip.setGravity(Gravity.CENTER);
+            chip.setOnClickListener(v->{color[0]=c;name.setTextColor(c);});
+            swatches.addView(chip,new LinearLayout.LayoutParams(0,dp(44),1));
+        }
+        sheet.list.addView(swatches,MATCH,WRAP);
+        sheet.item("Save appearance",R.drawable.check,true,()->{
+            preferences.edit().putString("alias",name.getText().toString().trim())
+                .putInt("profileColor",color[0]).apply();
+            setTitle("Reddy · "+identity());
+        });
+        sheet.item("Privacy Screen",R.drawable.protect,true,this::coverProfile);
+        boolean auto=preferences.getBoolean("curtain",false);
+        sheet.item("Cover after 1 minute · "+(auto?"On":"Off"),R.drawable.protect,true,()->{
+            preferences.edit().putBoolean("curtain",!auto).apply();scheduleCurtain();
+        });
+        boolean fill=preferences.getBoolean("autofill",true);
+        sheet.group("Camera, microphone and location blocked. Reddy does not read the clipboard automatically. Avoid pasting secrets into websites.");
+        sheet.item("Android Autofill · "+(fill?"On":"Off"),R.drawable.check,true,()->{
+            preferences.edit().putBoolean("autofill",!fill).apply();
+            for(Tab t:tabs)if(t.web!=null)configureFill(t.web);
+            profileSettings();
+        });
+        sheet.item("Device Autofill settings",R.drawable.circle,true,()->{
+            try{startActivity(new android.content.Intent("android.settings.AUTOFILL_SETTINGS"));}
+            catch(android.content.ActivityNotFoundException | SecurityException e){tip("Open Autofill in Android Settings.");}
+        });
+        if(!restricted() && android.os.Build.VERSION.SDK_INT>=28){
+            sheet.group("SITE RULES");
+            String origin=Profile.routeOrigin(Navigation.origin(current.url));
+            sheet.item("Set rule for current site",R.drawable.tabs,!origin.isEmpty(),()->editRoute(origin));
+            for(String key:preferences.getAll().keySet())if(key.startsWith("route.")){
+                String site=key.substring(6);
+                sheet.item(site+" → "+preferences.getString(key,""),R.drawable.circle,true,()->editRoute(site));
+            }
+        }
+        sheet.item("Review profile reset",R.drawable.clear,!clearing,this::resetProfile);
+        sheet.present();
+    }
+    private void configureFill(WebView web){
+        web.setImportantForAutofill(!temporary && preferences.getBoolean("autofill",true)?
+            View.IMPORTANT_FOR_AUTOFILL_AUTO:View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+    }
+    private android.app.Dialog curtain;
+    private final Runnable coverIdle=()->{if(resumed && hasWindowFocus() && !isInPictureInPictureMode())coverProfile();};
+    private void scheduleCurtain(){
+        if(root==null || isDestroyed() || isFinishing())return;
+        root.removeCallbacks(coverIdle);
+        if(resumed && !temporary && curtain==null && preferences.getBoolean("curtain",false))
+            root.postDelayed(coverIdle,60000);
+    }
+    @Override public void onUserInteraction(){super.onUserInteraction();scheduleCurtain();}
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused)scheduleCurtain();
+    }
+    private void coverProfile(){
+        if(curtain!=null || isFinishing() || clearing)return;
+        purgePreviews();
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
+        curtain=new android.app.Dialog(this,android.R.style.Theme_Material_NoActionBar_Fullscreen);
+        curtain.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        curtain.setCancelable(false);
+        TextView show=label("Privacy Screen\n\nTap to reveal",21);
+        show.setGravity(Gravity.CENTER);show.setBackgroundColor(0xff151821);show.setTextColor(Color.WHITE);
+        show.setOnClickListener(v->curtain.dismiss());
+        curtain.setContentView(show);
+        curtain.setOnDismissListener(d->{curtain=null;root.setVisibility(View.VISIBLE);scheduleCurtain();});
+        root.setVisibility(View.INVISIBLE);
+        curtain.show();
+    }
+    private boolean resettingProfile;
+    private void resetProfile(){
+        if(temporary || clearing)return;
+        int notes=StudyData.read(false,preferences.getString("study.v1","")).size();
+        new AlertDialog.Builder(this).setTitle("Reset "+profile.label+"?")
+            .setMessage(tabs.size()+" tabs, "+saved.size()+" bookmarks and "+notes+" Study items. Removes local history, backups, rules, settings and profile lock. Requests cookie, cache and web storage cleanup. Downloaded files, OS credentials and other profiles stay. The profile slot remains.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,i)->{
+                clearing=resettingProfile=true;
+                purgePreviews();
+                root.setVisibility(View.INVISIBLE);
+                for(Tab t:tabs)discard(t);
+                tabs.clear();
+                WebView cleaner=new WebView(this);
+                cleaner.clearCache(true);cleaner.clearFormData();cleaner.destroy();
+                WebStorage.getInstance().deleteAllData();
+                CookieManager.getInstance().removeAllCookies(done->{
+                    CookieManager.getInstance().flush();
+                    if(!preferences.edit().clear().commit())tip("Profile preferences may remain");
+                    finishAndRemoveTask();
+                });
+            }).show();
+    }
+
     private void profiles() {
         Sheet sheet = new Sheet("Profiles");
         boolean supported = android.os.Build.VERSION.SDK_INT >= 28;
@@ -2614,6 +2779,7 @@ public class MainActivity extends Activity {
         }
         sheet.button(preferences.getBoolean("locked",false) ? "Lock · On" : "Lock · Off",false,this::profileLock);
         sheet.button("Clear site data",false,this::clearSites);
+        sheet.button("Manage",false,this::profileSettings);
         sheet.group(profile.label.toUpperCase(java.util.Locale.ROOT)+" TAB BACKUP");
         Session backup = Session.read(preferences.getString("backup",""));
         sheet.item("Save open tabs",R.drawable.tabs,!clearing,() ->
@@ -2885,10 +3051,11 @@ public class MainActivity extends Activity {
     private void menu() {
         Sheet sheet = new Sheet("Reddy");
         LinearLayout header = (LinearLayout)sheet.heading.getParent();
-        TextView switcher = label(profile.label+"  ▾",14);
+        TextView switcher = label(identity()+"  ▾",14);
         switcher.setMinWidth(dp(80));
+        switcher.setSingleLine(true);switcher.setEllipsize(android.text.TextUtils.TruncateAt.END);
         switcher.setContentDescription("Switch profile · "+profile.label);
-        switcher.setBackground(surface(profile.color,18));
+        switcher.setBackground(surface(preferences.getInt("profileColor",profile.color),18));
         switcher.setPadding(dp(14),0,dp(14),0);
         switcher.setOnClickListener(v -> { sheet.dismiss(); profiles(); });
         header.addView(switcher,1,new LinearLayout.LayoutParams(WRAP,dp(48)));
@@ -2924,7 +3091,7 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 8")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 9")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
@@ -2938,7 +3105,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if(!isInPictureInPictureMode())endPipLayout();
-        resumed=true;scheduleCheck();scheduleMedia();
+        resumed=true;scheduleCurtain();scheduleCheck();scheduleMedia();
         if (current != null && current.web != null) {
             current.web.onResume();
             current.web.postDelayed(current.settledScroll,300);
@@ -2948,7 +3115,7 @@ public class MainActivity extends Activity {
         super.onStop();
         ++pipGeneration;
         purgePreviews();
-        if (root==null || isChangingConfigurations()) return;
+        if (root==null || isChangingConfigurations() || resettingProfile) return;
         if (temporary && closeOnBackground) finishAndRemoveTask();
         else if (!temporary && preferences.getBoolean("locked",false)) {
             remember();
@@ -2956,7 +3123,8 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onDestroy() {
-        if(root!=null)root.removeCallbacks(studyDone);
+        if(root!=null){root.removeCallbacks(studyDone);root.removeCallbacks(coverIdle);}
+        if(curtain!=null)curtain.dismiss();
         pendingCapture=null;
         if (temporary && root!=null && isFinishing()) {
             CookieManager.getInstance().removeAllCookies(null);

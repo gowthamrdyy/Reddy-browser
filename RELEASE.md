@@ -1,3 +1,17 @@
+## Reddy Browser 0.6.0-alpha.9 · Profiles and Mac video fullscreen
+
+Use sample data only. Test the following before sign-off.
+
+- Mac video. In both tab layouts, start a YouTube video and use the player fullscreen button or F. After the escape hint fades, only the page should remain. Try Esc, the player button, switching tabs and closing the owner. Repeat from an existing macOS fullscreen window and from a split. Check the original window, divider and active page after exit.
+- Profiles. On desktop, choose the star beside Study to set a local nickname and badge. The actual profile remains in the native menus. On Mac, open Site profile rules in the main menu. A typed HTTPS origin can suggest a different profile. Enter the site in that profile manually. Command-Shift-K covers the window until revealed.
+- Android. Choose Browser menu → Switch profile → Manage. Try a nickname, colour, Android Autofill, the one-minute idle cover and the reset preview. The cover is visual only. Use the separate device lock setting for authentication. A reset keeps the fixed profile slot. Downloaded files and OS credentials remain outside the reset.
+- Use three disposable identities and compare cookies, tabs, notes, settings and bookmarks after restart. Reset one Android profile and recheck the others. Try cancellation at both origin prompts. Only a bare HTTPS DNS origin can be offered. Private, redirects, paths, queries, fragments, credentials and explicit ports are excluded.
+- Keep camera, microphone and location blocked on Android. Test Autofill disabled and device lock cancellation. Check for leaks in Recents, notifications and previews.
+
+### Still open
+
+Full device isolation and reset verification, desktop profile deletion, Windows site routing, timed desktop masking, passkey integration, breach alerts and granular site permission grants remain open. Opening Apple Passwords or a supported Windows browser password manager does not verify sign-in integration.
+
 ## Reddy Browser 0.6.0-alpha.8 · Study Spaces
 
 Development builds only. Use disposable links. Spaces share the current profile's cookies. Explicit saves include full addresses, including query strings. Avoid sensitive or signed links.

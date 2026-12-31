@@ -51,7 +51,7 @@ jobs:
           export ANDROID_SERIAL=emulator-5554
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd reddy-test -port 5554 -no-window -no-audio \
-            -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none \
+            -memory 3072 -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none \
             >"$RUNNER_TEMP/emulator.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
@@ -62,7 +62,7 @@ jobs:
           done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          adb install android/build/Reddy-Android-test.apk
+          adb install --no-incremental android/build/Reddy-Android-test.apk
           python3 scripts/android_smoke.py
       - uses: actions/upload-artifact@v7
         with:

@@ -15,6 +15,7 @@
   <div class="tools glass">
     <button id="connect" aria-label="Protection and connection" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6"/></svg><span>Protection</span></button>
     <button id="study" aria-haspopup="dialog" hidden>Study</button>
+    <button id="badge" aria-haspopup="dialog" aria-label="Personalize this profile" hidden>●</button>
     <button id="size" aria-label="Large start page text" aria-pressed="false">Aa</button>
   </div>
 </header>
@@ -51,7 +52,7 @@
   <p id="privateNote" hidden>Close every private window to end this session. Downloaded files stay on your device. Sites and network providers can still see activity.</p>
 </main>
 <footer>
-  <span>Alpha 8  ·  Use sample data only</span>
+  <span>Alpha 9  ·  Use sample data only</span>
   <button class="glass" id="custom" aria-haspopup="dialog" aria-label="Customize start page"><svg viewBox="0 0 24 24"><path d="M3 7h9m4 0h5M3 17h4m4 0h10M14 4v6M9 14v6"/></svg><span>Customize</span></button>
 </footer>
 <dialog aria-labelledby="title">
@@ -91,6 +92,18 @@
 <section><h3>Network status</h3><p>Right-click a page and open Protection for a fresh interface check. A tunnel interface can belong to another service. Check your VPN app for routing and disconnect behavior. Reddy does not change desktop routes.</p></section>
 <section><h3>1.1.1.1 with WARP</h3><p>To route device traffic, configure the official Cloudflare app. Check the connection in Cloudflare’s app. DNS alone only changes how names are resolved.</p></section>
 <a href="https://one.one.one.one/" rel="noreferrer">Cloudflare setup <svg viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</dialog>
+<dialog id="identity" aria-labelledby="identityTitle">
+  <header><h2 id="identityTitle">Profile badge</h2><button id="dismissIdentity" aria-label="Close profile settings">✕</button></header>
+  <p>Personalize this start page. Right-click a page to check which profile is active.</p>
+  <label>Nickname<input id="alias" maxlength="18" placeholder="Add a nickname" autocomplete="off"></label>
+  <div id="avatars" role="group" aria-label="Badge style">
+    <button id="badge0" aria-label="Amber star">✦</button>
+    <button id="badge1" aria-label="Blue diamond">◆</button>
+    <button id="badge2" aria-label="Jade leaf">❧</button>
+    <button id="badge3" aria-label="Rose heart">♥</button>
+  </div>
+  <div class="line"><button id="clearBadge" class="chip">Reset badge</button><button id="saveBadge" class="chip">Save badge</button></div>
 </dialog>
 <dialog id="desk" aria-labelledby="deskTitle">
   <header>

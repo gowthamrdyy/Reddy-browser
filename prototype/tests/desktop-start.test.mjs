@@ -212,3 +212,28 @@ test("custom shortcuts reject unsafe targets and credentials", () => {
   }
   assert.equal(writes,0);
 });
+
+test("profile badges stay local to each start page store and never appear in Private",()=>{
+  const stores = ["Personal","Study","Work"].map(()=> {
+    let data="";
+    return {getItem:()=>data,setItem:(_,v)=>{data=v;}};
+  });
+  const names=["Home","Class","Team"];
+  stores.forEach((store,i)=>{
+    const p=launch(store);
+    p("#identity").close=()=>{};
+    p("#alias").value=names[i];
+    p("#badge"+i).onclick();
+    p("#saveBadge").onclick();
+  });
+  stores.forEach((store,i)=>{
+    assert.equal(launch(store)("#badge").textContent.slice(3),names[i]);
+    assert.equal(launch(store,"#private")("#badge").hidden,true);
+  });
+  const p=launch(stores[1]);
+  p("#identity").close=()=>{};
+  p("#clearBadge").onclick();
+  p("#saveBadge").onclick();
+  assert.equal(launch(stores[1])("#badge").textContent,"✦");
+  assert.equal(launch(stores[0])("#badge").textContent,"✦  Home");
+});

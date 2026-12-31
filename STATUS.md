@@ -1,3 +1,9 @@
+## 0.6.0-alpha.9 · Profiles and Mac video fullscreen
+
+Local AppKit tests passed for both tab layouts, fullscreen content bounds, stale exits, switching away, split restoration and exact-origin profile rules. These fixtures use native stand-in views. Actual YouTube playback, the macOS Space animation and CEF integration require a built DMG. JavaScript, Python, Android model tests, APK assembly and portable desktop checks passed.
+
+The [alpha.8 desktop build](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52918573549) passed. The [Android emulator](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52918573482) exposed the launcher instead of Example Domain after navigation. The cause remains unknown. The next run uses an explicit memory size, non-incremental install and numeric exit diagnostics. All page assertions remain in place.
+
 ## 0.6.0-alpha.8 · Study Spaces
 
 The Mac fixture passed 20 selections across 12 native stand-ins, a split closure, private save refusal and a saved layout reload with URL positions and reuse. The desktop controller tests cover conflict detection, private startup, preview dismissal, denied capture and scaled blackout coordinates with a simulated canvas. Android model tests cover paired URLs, capacity, private gates and pinned notes. Local development APKs assembled. Full CEF and phone checks remain open. See [Study checks](RELEASE.md).

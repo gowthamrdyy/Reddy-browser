@@ -287,6 +287,12 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
                      CefEventHandle, bool*) override {
     if (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYDOWN)
       return false;
+#if defined(OS_MAC)
+    if (event.windows_key_code == 27 && browser->GetHost()->IsFullscreen()) {
+      browser->GetHost()->ExitFullscreen(true);
+      return true;
+    }
+#endif
     constexpr unsigned int modifiers = EVENTFLAG_ALT_DOWN | EVENTFLAG_CONTROL_DOWN |
         EVENTFLAG_SHIFT_DOWN | EVENTFLAG_COMMAND_DOWN | EVENTFLAG_ALTGR_DOWN;
     if (event.type == KEYEVENT_RAWKEYDOWN && !event.focus_on_editable_field &&
@@ -307,6 +313,9 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
     // Chrome command IDs are not valid for an embedded Alloy browser.
     return -1;
 #else
+    const auto* action = reddy::ActionAt(index);
+    if (action && std::string(action->command) == "IDC_SHOW_PASSWORD_MANAGER" &&
+        host->GetRequestContext()->GetCachePath().empty()) return -1;
     return reddy::AvailableCommand(index,
         [](const char* name) { return cef_id_for_command_id_name(name); },
         [host](int id) { return host->CanExecuteChromeCommand(id); });
@@ -347,6 +356,9 @@ class ReddyClient final : public SimpleHandler {
       return true;
     reddy::mac::Embed(window, reddy::mac::Content());
     return false;
+  }
+  void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override {
+    reddy::mac::PageFullscreen(browser->GetIdentifier(), fullscreen);
   }
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
     reddy::mac::Title(browser->GetIdentifier(), title.ToString());

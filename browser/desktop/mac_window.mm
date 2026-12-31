@@ -95,6 +95,17 @@ NSString* Destination(NSString* input, NSInteger engine) {
 - (void)mouseExited:(NSEvent*)event { self.layer.backgroundColor = self.fill.CGColor; }
 @end
 
+// Match only bare, explicitly typed HTTPS origins. No URL from a page
+// callback, redirect, history item or bookmark reaches this dispatcher.
+static NSString* RouteOrigin(NSString* address) {
+  if (!address.length || address.length > 262) return nil;
+  NSString* lower = address.lowercaseString;
+  NSString* pattern = @"^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}/?$";
+  NSRange match = [lower rangeOfString:pattern options:NSRegularExpressionSearch];
+  if (match.length != lower.length) return nil;
+  return [lower hasSuffix:@"/"] ? [lower substringToIndex:lower.length-1] : lower;
+}
+static NSArray<NSString*>* Profiles() { return @[@"Personal",@"Work",@"Study"]; }
 static BOOL SafeSource(NSString* value) {
   if (![value hasPrefix:@"https://"] || value.length > 8192) return NO;
   NSURLComponents* url = [NSURLComponents componentsWithString:value];
@@ -163,10 +174,15 @@ static RDShell* shell;
   BOOL _vertical, _privateMode;
   NSInteger _engine;
   NSString* _prefs;
+  NSMutableDictionary<NSString*,NSString*>* _routes;
   RDTab *_first, *_second;
   RDButton *_leftLabel, *_rightLabel, *_study;
   RDDivider* _divider;
   BOOL _stacked;
+  RDTab* _video;
+  BOOL _ownsSpace, _entering, _leaving;
+  NSTextField* _exitHint;
+  NSUInteger _hintGeneration;
   CGFloat _fraction;
   NSMutableArray<NSDictionary*> *_spaces, *_notes;
   NSString* _lastQuery;
@@ -201,6 +217,7 @@ static RDShell* shell;
   _privateMode = [_profile isEqual:@"Private"];
   _prefs = [@"Reddy." stringByAppendingString:_profile];
   NSDictionary* settings = _privateMode ? nil : [NSUserDefaults.standardUserDefaults dictionaryForKey:_prefs];
+  _routes = [settings[@"siteProfiles"] mutableCopy] ?: [NSMutableDictionary dictionary];
   _engine = [settings[@"engine"] integerValue];
   if (_engine < 0 || _engine >= 4) _engine = 0;
   _vertical = ![settings[@"horizontal"] boolValue];
@@ -288,6 +305,13 @@ static RDShell* shell;
   _error.alignment = NSTextAlignmentCenter;
   _error.hidden = YES;
   [root addSubview:_error];
+  _exitHint = Label(@"",14,NSFontWeightMedium);
+  _exitHint.alignment = NSTextAlignmentCenter;
+  _exitHint.drawsBackground = YES;
+  _exitHint.backgroundColor = [NSColor.blackColor colorWithAlphaComponent:.85];
+  _exitHint.textColor = NSColor.whiteColor;
+  _exitHint.hidden = YES;
+  [root addSubview:_exitHint];
   [self installMenu];
   [self layout];
   [_window makeKeyAndOrderFront:nil];
@@ -296,7 +320,7 @@ static RDShell* shell;
 - (void)persist {
   if (!_privateMode)
     [NSUserDefaults.standardUserDefaults setObject:@{@"saved":_saved, @"engine":@(_engine),
-      @"spaces":_spaces, @"notes":_notes, @"horizontal":@(!_vertical)} forKey:_prefs];
+      @"siteProfiles":_routes, @"spaces":_spaces, @"notes":_notes, @"horizontal":@(!_vertical)} forKey:_prefs];
 }
 - (void)layout {
   const BOOL dark = [[_window.effectiveAppearance bestMatchFromAppearancesWithNames:
@@ -323,6 +347,12 @@ static RDShell* shell;
   _rail.frame = _vertical ? NSMakeRect(0,0,left,h) : NSMakeRect(0,h-44,w,44);
   _bar.frame = NSMakeRect(left,h-top,w-left-8,54);
   _content.frame = NSMakeRect(left,8,w-left-8,h-top-8);
+  _bar.hidden = _rail.hidden = _video != nil;
+  for (NSWindowButton kind : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton})
+    [_window standardWindowButton:kind].hidden = _video != nil;
+  _content.layer.cornerRadius = _video ? 0 : 13;
+  if (_video) _content.frame = _window.contentView.bounds;
+  _exitHint.frame = NSMakeRect(round((w-430)/2),h-82,430,26);
   _error.frame = NSMakeRect(left,round(h/2),w-left-8,26);
   _logo.hidden = _brand.hidden = _section.hidden = !_vertical;
   _logo.frame = NSMakeRect(12,h-84,35,35);
@@ -357,6 +387,73 @@ static RDShell* shell;
   _line.layer.backgroundColor = _tint.CGColor;
   [self refresh];
 }
+// The page owns only transitions it initiated. Preserve a user's existing
+// full-screen Space and never toggle AppKit mid-animation.
+- (void)reconcileSpace {
+  if (_entering || _leaving) return;
+  BOOL full = (_window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+  if (_video && !full) {
+    _ownsSpace = _entering = YES;
+    [_window toggleFullScreen:nil];
+  } else if (!_video && _ownsSpace) {
+    _ownsSpace = NO;
+    if (full) {
+      _leaving = YES;
+      [_window toggleFullScreen:nil];
+    }
+  }
+}
+- (void)presentPage:(RDTab*)tab {
+  _video = tab;
+  [_popover close];
+  NSUInteger generation = ++_hintGeneration;
+  _exitHint.hidden = !tab;
+  if (tab) {
+    NSString* origin = [NSURL URLWithString:tab.url ?: @""].host;
+    _exitHint.stringValue = [NSString stringWithFormat:@"%@  ·  Esc to exit full screen",
+        !_privateMode && origin.length && origin.length < 36 ? origin : @"Reddy"];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3*NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      if (generation == self->_hintGeneration) self->_exitHint.hidden = YES;
+    });
+  }
+  [self layout];
+}
+- (void)page:(RDTab*)tab fullscreen:(BOOL)enabled {
+  if (!tab || (enabled ? (tab != _current || tab.closing) : tab != _video)) return;
+  [self presentPage:enabled ? tab : nil];
+  [self reconcileSpace];
+}
+- (void)leavePage {
+  if (!_video) return;
+  int number = _video.number;
+  [self presentPage:nil];
+  Perform(Action::ExitFullscreen,number);
+  [self reconcileSpace];
+}
+- (void)windowWillEnterFullScreen:(NSNotification*)note { _entering = YES; }
+- (void)windowDidEnterFullScreen:(NSNotification*)note {
+  _entering = NO;
+  [self layout];
+  [self reconcileSpace];
+}
+- (void)windowWillExitFullScreen:(NSNotification*)note {
+  _leaving = YES;
+  _ownsSpace = NO;
+  [self leavePage];
+}
+- (void)windowDidExitFullScreen:(NSNotification*)note {
+  _leaving = NO;
+  [self layout];
+  [self reconcileSpace];
+}
+- (void)windowDidFailToEnterFullScreen:(NSWindow*)window {
+  _ownsSpace = _entering = NO;
+  [self leavePage];
+}
+- (void)windowDidFailToExitFullScreen:(NSWindow*)window {
+  _leaving = NO;
+  [self layout];
+}
 - (void)windowDidResize:(NSNotification*)notification { [self layout]; }
 - (void)windowDidChangeEffectiveAppearance:(NSNotification*)notification { [self layout]; }
 - (void)windowDidBecomeKey:(NSNotification*)notification { [self layout]; }
@@ -366,6 +463,7 @@ static RDShell* shell;
 }
 - (void)activate:(RDTab*)tab {
   if (!tab || tab.closing) return;
+  if (_video && tab != _video) [self leavePage];
   [_popover close];
   [_window makeFirstResponder:nil];
   if (tab != _first && tab != _second) _first = _second = nil;
@@ -444,7 +542,7 @@ static RDShell* shell;
   Perform(Action::NewTab,_current.number,String(_closed.lastObject));
   [_closed removeLastObject];
 }
-- (void)focus:(id)sender { [_window makeKeyAndOrderFront:nil]; [_address selectText:self]; }
+- (void)focus:(id)sender { [self leavePage]; [_window makeKeyAndOrderFront:nil]; [_address selectText:self]; }
 - (void)back:(id)sender { Perform(Action::Back,_current.number); }
 - (void)forward:(id)sender { Perform(Action::Forward,_current.number); }
 - (void)home:(id)sender { Perform(Action::Home,_current.number); }
@@ -520,6 +618,26 @@ static RDShell* shell;
   if (!dest) { NSBeep(); return; }
   [_window makeFirstResponder:nil];
   [self refresh];
+  NSString* origin = RouteOrigin(dest);
+  NSString* target = (!_privateMode && origin) ? _routes[origin] : nil;
+  if (target && [Profiles() containsObject:target] && ![target isEqual:_profile]) {
+    NSAlert* box = [[NSAlert alloc] init];
+    box.messageText = [NSString stringWithFormat:@"Use %@ for %@?",target,origin];
+    box.informativeText = @"Switch profiles and enter the site there. No address, cookies or sign-in details will be sent to the other profile.";
+    [box addButtonWithTitle:@"Switch profile"];
+    [box addButtonWithTitle:@"Cancel"];
+    [box addButtonWithTitle:@"Open here"];
+    RDTab* source = _current;
+    NSModalResponse choice = [box runModal];
+    if (source != _current || source.closing) return;
+    if (choice == NSAlertFirstButtonReturn) {
+      NSMenuItem* option = [[NSMenuItem alloc] init];
+      option.tag = (NSInteger)[Profiles() indexOfObject:target];
+      [self openProfile:option];
+      return;
+    }
+    if (choice != NSAlertThirdButtonReturn) return;
+  }
   Perform(Action::Navigate,_current.number,String(dest));
 }
 - (void)controlTextDidBeginEditing:(NSNotification*)note {
@@ -728,6 +846,62 @@ static RDShell* shell;
   [self show:menu at:_downloads];
 }
 - (void)changeEngine:(NSMenuItem*)item { _engine = item.tag; [self persist]; [self refresh]; }
+- (void)passwords:(NSMenuItem*)item {
+  NSURL* app = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.Passwords"];
+  if (app) [NSWorkspace.sharedWorkspace openApplicationAtURL:app
+      configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
+}
+- (void)cover:(id)sender {
+  [_popover close];
+  [_window makeFirstResponder:nil];
+  _window.contentView.hidden = YES;
+  [_window displayIfNeeded];
+  NSAlert* box = [[NSAlert alloc] init];
+  box.messageText = @"Privacy Screen";
+  box.informativeText = @"Tabs and pages are hidden. Anyone can reveal this window. Lock your Mac to require authentication.";
+  [box addButtonWithTitle:@"Reveal window"];
+  [box runModal];
+  _window.contentView.hidden = NO;
+  [self layout];
+}
+- (void)route:(NSMenuItem*)item {
+  NSString* origin = RouteOrigin(item.representedObject);
+  if (_privateMode || !origin) return;
+  if (item.tag < 0) [_routes removeObjectForKey:origin];
+  else if (item.tag < (NSInteger)Profiles().count && (_routes[origin] || _routes.count < 64))
+    _routes[origin] = Profiles()[(NSUInteger)item.tag];
+  else { NSBeep(); return; }
+  [self persist];
+}
+- (void)profileRules:(NSMenu*)menu {
+  if (_privateMode) return;
+  NSURLComponents* u = [NSURLComponents componentsWithString:_current.url ?: @""];
+  NSString* origin = SafeSource(_current.url) && !u.port
+      ? RouteOrigin([@"https://" stringByAppendingString:u.host]) : nil;
+  NSMenu* rules = [[NSMenu alloc] init];
+  [self add:menu title:@"Site profile rules" icon:@"arrow.triangle.branch" click:nullptr key:@""].submenu = rules;
+  if (origin) {
+    [self add:rules title:origin icon:@"" click:nullptr key:@""];
+    NSInteger i = 0;
+    for (NSString* name in Profiles()) {
+      if (![name isEqual:_profile]) {
+        NSMenuItem* option = [self add:rules title:[@"Suggest " stringByAppendingString:name]
+            icon:@"person.crop.circle" click:@selector(route:) key:@""];
+        option.representedObject = origin;
+        option.tag = i;
+        if ([_routes[origin] isEqual:name]) option.state = NSControlStateValueOn;
+      }
+      ++i;
+    }
+  } else [self add:rules title:@"Open an HTTPS site to add a rule" icon:@"" click:nullptr key:@""];
+  if (_routes.count) [rules addItem:NSMenuItem.separatorItem];
+  for (NSString* site in [_routes.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+    NSString* title = [NSString stringWithFormat:@"Remove %@ → %@",site,_routes[site]];
+    NSMenuItem* option = [self add:rules title:title icon:@"minus.circle" click:@selector(route:) key:@""];
+    option.representedObject = site;
+    option.tag = -1;
+  }
+}
 - (void)openProfile:(NSMenuItem*)item {
   NSArray* modes = @[@"default",@"work",@"study",@"private"];
   if (item.tag < 0 || item.tag >= (NSInteger)modes.count) return;
@@ -744,7 +918,7 @@ static RDShell* shell;
 }
 // Split two existing child views. Neither page is reloaded or reparented.
 - (void)placePanes {
-  BOOL split = _first && _second && (_current == _first || _current == _second);
+  BOOL split = !_video && _first && _second && (_current == _first || _current == _second);
   NSRect bounds = _content.bounds;
   for (RDTab* t in _tabs) {
     t.view.hidden = split ? (t != _first && t != _second) || t.error != 0 : t != _current;
@@ -962,6 +1136,11 @@ static RDShell* shell;
     item.tag = index++;
     if ([name isEqual:_profile]) { item.action = nullptr; item.state = NSControlStateValueOn; }
   }
+  [self profileRules:menu];
+  if (!_privateMode && [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.Passwords"])
+    [self add:menu title:@"Open Apple Passwords" icon:@"key" click:@selector(passwords:) key:@""];
+
+  [self add:menu title:@"Privacy Screen" icon:@"eye.slash" click:@selector(cover:) key:@"K"];
   [self add:menu title:@"Reopen closed tab" icon:@"arrow.uturn.backward" click:@selector(reopen:) key:@"T"];
   [self add:menu title:_vertical ? @"Use horizontal tabs" : @"Use vertical tabs" icon:@"sidebar.left"
          click:@selector(toggle:) key:@""];
@@ -983,7 +1162,7 @@ static RDShell* shell;
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.8",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.9",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {
@@ -1013,6 +1192,7 @@ static RDShell* shell;
   [edit addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
   [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
   [self add:edit title:@"Find…" icon:@"" click:@selector(find:) key:@"f"];
+  [self add:view title:@"Privacy Screen" icon:@"" click:@selector(cover:) key:@"K"];
   [self add:view title:@"Open Location" icon:@"" click:@selector(focus:) key:@"l"];
   [self add:view title:@"Back" icon:@"" click:@selector(back:) key:@"["];
   [self add:view title:@"Forward" icon:@"" click:@selector(forward:) key:@"]"];
@@ -1056,6 +1236,9 @@ View Start(const std::string& profile, const std::string& start_url) {
   [shell start];
   return Content();
 }
+void PageFullscreen(int number, bool enabled) {
+  [shell page:[shell tab:number] fullscreen:enabled];
+}
 void Added(int number, void* view) {
   RDTab* tab = [[RDTab alloc] init];
   tab.number = number;
@@ -1074,6 +1257,7 @@ bool Select(int number) {
 void Detach(int number) {
   RDTab* tab = [shell tab:number];
   if (!tab || tab.closing) return;
+  PageFullscreen(number,false);
   tab.closing = YES;
   dispatch_async(dispatch_get_main_queue(), ^{
     if (shell.current == tab) [shell.window makeFirstResponder:nil];

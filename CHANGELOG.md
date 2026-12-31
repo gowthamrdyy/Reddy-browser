@@ -1,5 +1,11 @@
 # Changes
 
+## 0.6.0-alpha.9 · Profiles and Mac video fullscreen
+
+- Hide Mac tabs, toolbar, window buttons and split controls during page fullscreen and restore the layout on exit.
+- Add profile badges to desktop start pages, Mac origin suggestions and a manual privacy cover. Expose password manager shortcuts when available.
+- Add Android profile appearance, reset preview, exact-origin switch confirmations, Autofill controls and a manual or timed Privacy Screen.
+
 ## 0.6.0-alpha.8 · Study Spaces
 
 - Add resizable Mac split panes, named HTTPS layouts and source notes.

@@ -70,6 +70,7 @@ void Perform(Action action, int id, const std::string& value) {
       client->tabs()->state->order.Visit(id);
       host->SetFocus(true);
       break;
+    case Action::ExitFullscreen: host->ExitFullscreen(true); break;
     case Action::Close: host->CloseBrowser(false); break;
     case Action::Back: browser->GoBack(); break;
     case Action::Forward: browser->GoForward(); break;
