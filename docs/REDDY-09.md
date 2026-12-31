@@ -8,7 +8,7 @@ Integration branch based on build 58. No publication or release signing here.
 - In Android Tabs, Recent reuses up to three eligible in-memory thumbnails. Private, restricted, sensitive, edited and excluded pages are masked. Android 13+ is required for these screenshots. Site controls can override text zoom for one HTTPS origin. Clear overrides with Use browser default.
 - College, Entertainment and Personal are explicitly saved tab sets. They include full URLs and share the current profile's cookies. Switching replaces current pages after confirmation. Use separate profiles for separate sign-ins. Forget each saved set separately.
 - On Mac use Command+K. Enable Tab Islands to group the overview by host. Reading layout, split view, protection, clean copy and recently closed links are in the menu. Command+Shift+K retains Privacy Screen.
-- On Windows the tab panel follows the current monitor's configured frequency and honors the energy setting. This is timer pacing, not a guaranteed refresh rate.
+- On Windows press Ctrl+K in a web page for tab, library, zoom, energy and other available native commands. The tab panel follows the current monitor's configured frequency and honors the energy setting. This is timer pacing, not a guaranteed refresh rate.
 
 ## Verification before release
 
