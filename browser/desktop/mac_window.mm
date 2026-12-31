@@ -251,6 +251,9 @@ static void HoverTab(RDButton* button, BOOL inside) {
   NSView* _selectionMark;
   NSView* _suggestions;
   NSView* _hoverCard;
+  NSTextField* _hoverHint;
+  CGFloat _heldWidth;
+  id _stripMonitor;
   NSImageView* _thumb;
   __weak RDButton* _hoverButton;
   uint64_t _ticket;
@@ -359,6 +362,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _window.tabbingMode = NSWindowTabbingModeDisallowed;
   _window.minSize = NSMakeSize(820,510);
   _window.movableByWindowBackground = NO;
+  _window.acceptsMouseMovedEvents = YES;
   _window.delegate = self;
   [_window center];
   NSView* root = _window.contentView;
@@ -439,6 +443,9 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _thumb = [[NSImageView alloc] initWithFrame:NSMakeRect(8,8,208,122)];
   _thumb.imageScaling = NSImageScaleProportionallyUpOrDown;
   [_hoverCard addSubview:_thumb];
+  _hoverHint = Label(@"",12,NSFontWeightMedium);
+  _hoverHint.frame = NSMakeRect(12,9,200,18);
+  [_hoverCard addSubview:_hoverHint];
   _rows = [NSMutableDictionary dictionary];
   _suggestions = Surface(root,13);
   _suggestions.hidden = YES;
@@ -467,6 +474,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
       [NSAppearance appearanceNamed:[_finish isEqual:@"Light"] ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
   [self layout];
 }
+- (void)cancelHoverForTab:(int)number { if (_hoverButton.tag == number) [self hideHover]; }
 - (void)stripScrolled:(NSNotification*)note { [self hideHover]; }
 - (void)hideHover {
   if (!_hoverButton && _hoverCard.hidden) return;
@@ -476,37 +484,65 @@ static void HoverTab(RDButton* button, BOOL inside) {
   [_hoverCard.layer removeAnimationForKey:@"arrival"];
   _hoverCard.hidden = YES;
   _thumb.image = nil;
+  _hoverHint.stringValue = @"";
   RequestHover(0,0);
 }
 - (void)hover:(RDButton*)button inside:(BOOL)inside {
   if (!inside) { if (_hoverButton == button) [self hideHover]; return; }
   [self hideHover];
   if (@available(macOS 12.0, *)) { if ([NSProcessInfo.processInfo isLowPowerModeEnabled]) return; }
-  if (_privateMode || _video || button.window != _window || _popover.shown ||
+  if (button.superview != _scroll.documentView || _privateMode || _video || button.window != _window || _popover.shown ||
       button.tag == _current.number || !_window.isKeyWindow) return;
   _hoverButton = button;
   uint64_t ticket = ++_ticket;
   // Wait on first entry, shorten the delay when scanning adjacent tabs.
   int64_t delay = NSProcessInfo.processInfo.systemUptime - _lastPreview < .42 ? 60 : 190;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay*NSEC_PER_MSEC),dispatch_get_main_queue(), ^{
-    if (ticket == self->_ticket && self->_hoverButton == button && button.window == self->_window && self->_window.isKeyWindow)
-      RequestHover((int)button.tag,ticket);
+    if (ticket != self->_ticket || self->_hoverButton != button || button.window != self->_window ||
+        !self->_window.isKeyWindow || self->_popover.shown || self->_video) return;
+    RDTab* tab = [self tab:(int)button.tag];
+    if (!tab || tab.closing || tab == self->_current) return;
+    NSPoint local = [button convertPoint:self->_window.mouseLocationOutsideOfEventStream fromView:nil];
+    if (!NSPointInRect(local,button.visibleRect)) return;
+    // A neutral hint works even on pages that must never be captured.
+    NSRect rect = [button convertRect:button.bounds toView:self->_window.contentView];
+    CGFloat x = self->_vertical ? NSMaxX(rect)+12 : MAX(8.,MIN(NSMinX(rect),self->_window.contentView.bounds.size.width-234));
+    CGFloat y = self->_vertical ? MAX(12.,NSMidY(rect)-18) : NSMinY(rect)-45;
+    self->_hoverCard.frame = NSMakeRect(x,y,224,36);
+    self->_hoverCard.layer.backgroundColor = self->_tile.CGColor;
+    self->_hoverHint.textColor = self->_ink;
+    self->_hoverHint.stringValue = [NSString stringWithFormat:@"Tab %lu   ·   Click to switch",
+        (unsigned long)[self->_tabs indexOfObject:tab]+1];
+    self->_hoverHint.hidden = NO;
+    self->_thumb.hidden = YES;
+    self->_hoverCard.hidden = NO;
+    RevealControl(self->_hoverCard,4);
+    RequestHover((int)button.tag,ticket);
   });
 }
 - (void)thumbnail:(NSImage*)image number:(int)number ticket:(uint64_t)ticket {
   RDButton* button = _hoverButton;
   if (!image || _privateMode || !button || button.tag != number || ticket != _ticket ||
       _video || button.window != _window || !_window.isKeyWindow || ![self tab:number]) return;
+  if (_popover.shown || !NSPointInRect([button convertPoint:_window.mouseLocationOutsideOfEventStream fromView:nil],button.visibleRect)) return;
   NSRect rect = [button convertRect:button.bounds toView:_window.contentView];
   CGFloat x = _vertical ? NSMaxX(rect)+12 : MAX(8.,MIN(NSMinX(rect),_window.contentView.bounds.size.width-234));
   CGFloat y = _vertical ? MAX(12.,NSMidY(rect)-69) : NSMinY(rect)-147;
   _hoverCard.frame = NSMakeRect(x,y,224,138);
   _hoverCard.layer.backgroundColor = _tile.CGColor;
+  _hoverHint.hidden = YES;
   _thumb.image = image;
+  _thumb.hidden = NO;
   _hoverCard.hidden = NO;
-  RevealControl(_hoverCard,4);
+  RevealControl(_thumb,3);
 }
-- (void)windowDidResignKey:(NSNotification*)notification { [self hideHover]; [self forgetSuggestions]; [self cancelOnline]; _suggestions.hidden = YES; }
+- (void)releaseTabWidth {
+  if (_stripMonitor) { [NSEvent removeMonitor:_stripMonitor]; _stripMonitor = nil; }
+  if (_heldWidth == 0) return;
+  _heldWidth = 0;
+  [self refresh];
+}
+- (void)windowDidResignKey:(NSNotification*)notification { [self releaseTabWidth]; [self hideHover]; [self forgetSuggestions]; [self cancelOnline]; _suggestions.hidden = YES; }
 - (void)layout {
   [self hideHover];
   const BOOL dark = [[_window.effectiveAppearance bestMatchFromAppearancesWithNames:
@@ -720,6 +756,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
     [_rows removeObjectForKey:key];
   }
   CGFloat unit = _vertical ? 40 : MAX(126,MIN(198,floor(_scroll.bounds.size.width / MAX(_tabs.count,1ul))));
+  if (!_vertical && _heldWidth > 0) unit = MIN(unit,_heldWidth);
   if (!_vertical) {
     CGFloat end = MIN(_scroll.bounds.size.width, unit * _tabs.count);
     _add.frame = NSMakeRect(NSMinX(_scroll.frame) + end + 8,6,32,32);
@@ -785,7 +822,8 @@ static void HoverTab(RDButton* button, BOOL inside) {
       RevealControl(close,-4);
     }
     if (![text.stringValue isEqual:title] || !close.toolTip || [close.toolTip isEqual:@"Close"]) {
-      text.stringValue = row.toolTip = title;
+      text.stringValue = title;
+      row.toolTip = nil;
       [row setAccessibilityLabel:title];
       close.toolTip = [@"Close " stringByAppendingString:title];
       [close setAccessibilityLabel:close.toolTip];
@@ -817,7 +855,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 
 - (void)choose:(NSButton*)button { [self activate:[self tab:(int)button.tag]]; }
-- (void)toggle:(id)sender { _vertical = !_vertical; [self persist]; [self layout];
+- (void)toggle:(id)sender { [self releaseTabWidth]; _vertical = !_vertical; [self persist]; [self layout];
   [_rail.layer removeAnimationForKey:@"slide"];
   [_rail.layer removeAnimationForKey:@"rail"];
   if (!ReducedMotion()) {
@@ -837,9 +875,24 @@ static void HoverTab(RDButton* button, BOOL inside) {
   for (NSView* v in [(NSView*)_scroll.documentView subviews])
     if (v.tag == _current.number) { [v scrollRectToVisible:v.bounds]; break; }
 }
-- (void)newTab:(id)sender { [_popover close]; Perform(Action::NewTab,_current.number); }
+- (void)newTab:(id)sender { [self releaseTabWidth]; [_popover close]; Perform(Action::NewTab,_current.number); }
 - (void)closeTab:(id)sender {
   int number = [sender isKindOfClass:RDButton.class] ? (int)[sender tag] : _current.number;
+  // Hold the slot width during consecutive pointer closes. The next x stays under the cursor.
+  if (!_vertical && [sender isKindOfClass:RDButton.class] && [sender superview] == _scroll.documentView &&
+      _tabs.count > 1 && !_stripMonitor) {
+    NSView* row = [_rows[@(number)] firstObject];
+    _heldWidth = NSWidth(row.frame)+4;
+    __weak RDShell* weakSelf = self;
+    _stripMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskLeftMouseDown
+        handler:^NSEvent* (NSEvent* event) {
+      RDShell* owner = weakSelf;
+      if (owner && (event.window != owner->_window || !NSPointInRect(
+          [owner->_scroll convertPoint:event.locationInWindow fromView:nil],owner->_scroll.bounds)))
+        [owner releaseTabWidth];
+      return event;
+    }];
+  }
   [_popover close];
   [self hideHover];
   Perform(Action::Close,number);
@@ -2083,7 +2136,7 @@ void Removed(int number) {
 void Address(int number, const std::string& url) {
   RDTab* tab = [shell tab:number];
   if (!tab) return;
-  [shell hideHover];
+  [shell cancelHoverForTab:number];
   tab.url = Text(url);
   tab.title = nil;
   tab.error = 0;

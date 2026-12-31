@@ -293,7 +293,7 @@ html[data-photo] #picker button[aria-pressed=true]{background:color-mix(in srgb,
 [data-private] .accountNav{display:none}
 #looks .tools{flex-wrap:wrap;border-radius:16px;background:#ffffff0a;justify-content:space-evenly;margin:0 0 12px}
 #looks .tools button{min-height:42px}
-dialog.launcher{width:min(378px,calc(100vw - 28px));margin:clamp(74px,10vh,112px) clamp(14px,3.5vw,54px) auto auto;
+dialog.launcher{width:min(378px,calc(100vw - 40px));margin:calc(clamp(20px,3.5vw,54px) + 52px) clamp(20px,3.5vw,54px) auto auto;
  padding:20px;max-height:calc(100dvh - 130px);border-radius:24px;background:#1b1d22;color:#f9fafc;transform-origin:top right}
 .launcher header{margin-bottom:12px}
 .launcher p,.launcher small{display:block;color:#bdc4d0;font-size:13px;line-height:1.55}
@@ -310,3 +310,7 @@ dialog.launcher{width:min(378px,calc(100vw - 28px));margin:clamp(74px,10vh,112px
   @keyframes launchCard{from{opacity:0;transform:translateY(-5px) scale(.977)}to{opacity:1;transform:none}}
 }
 @media(max-width:490px){.accountNav>a{display:none}.accountNav{gap:4px}.launcher a{padding-inline:8px}}
+
+dialog.launcher{backdrop-filter:none}
+:root[data-eco=true] dialog.launcher[open]{animation:none}
+@media(prefers-reduced-motion:reduce){.accountNav :active,.launcher :active{transform:none}}

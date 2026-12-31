@@ -17,14 +17,15 @@ with sync_playwright() as w:
  if p.is_visible('#welcome'):p.click('#skipSetup')
  for width in [1280,820,390]:
   p.set_viewport_size({'width':width,'height':720})
-  if width==1280:p.screenshot(path='out/new-tab.png')
+  if width==1280:p.screenshot(animations='disabled',path='out/new-tab.png')
   p.click('#account')
   assert p.is_visible('#accountPanel')
   assert p.locator('#accountPanel a').count()==4
-  if width==1280:p.screenshot(path='out/home.png')
+  if width==1280:p.screenshot(animations='disabled',path='out/home.png')
+  assert p.locator('#accountPanel').bounding_box()['y'] > p.locator('#account').bounding_box()['y']+40
   p.keyboard.press("Escape")
   p.click('#campus')
-  if width==1280:p.screenshot(path='out/apps.png')
+  if width==1280:p.screenshot(animations='disabled',path='out/apps.png')
   p.click('#pinPortal')
   assert p.is_visible('#edit')
   p.click('#cancelEdit')

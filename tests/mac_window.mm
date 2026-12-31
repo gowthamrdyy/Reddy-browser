@@ -197,6 +197,19 @@ int main(int argc, char** argv) {
       assert(tab.view.hidden == (tab != shell.current));
     }
     WaitFor("window after close", ^bool { return original.visible; });
+    [shell toggle:nil];
+    assert(![[shell valueForKey:@"vertical"] boolValue]);
+    NSButton* firstClose = [shell valueForKey:@"rows"][@2][1];
+    NSRect slot = firstClose.frame;
+    [shell closeTab:firstClose];
+    assert(asked_to_close == 2);
+    Detach(2);
+    WaitFor("close target", ^bool { return [shell tab:2].view.superview == nil; });
+    Removed(2);
+    NSButton* nextClose = [shell valueForKey:@"rows"][@3][1];
+    assert(NSEqualRects(slot,nextClose.frame));
+    [shell releaseTabWidth];
+    assert(![shell valueForKey:@"stripMonitor"]);
     [original orderOut:nil];
     auto defaults = NSUserDefaults.standardUserDefaults;
     NSString* profile = NSUUID.UUID.UUIDString;
