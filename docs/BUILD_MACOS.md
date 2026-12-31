@@ -11,7 +11,7 @@ Verify the app's main executable, helper processes, start page, window controls,
 The command line SDK can compile the AppKit fixture without fetching CEF. Run it in a graphical login session.
 
 ```sh
-clang++ -std=c++20 -fobjc-arc -mmacosx-version-min=13.0 -Wall -Wextra -Werror -Wno-unused-parameter \
+clang++ -std=c++20 -fobjc-arc -mmacosx-version-min=13.0 -Wall -Wextra -Werror -Wobjc-missing-property-synthesis -Wshorten-64-to-32 -Wno-unused-parameter \
   tests/mac_window.mm browser/desktop/network_status.cc -framework AppKit -framework QuartzCore \
   -o /tmp/reddy-mac-window-test
 /tmp/reddy-mac-window-test --views

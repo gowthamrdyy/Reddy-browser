@@ -70,6 +70,7 @@ NSString* Destination(NSString* input, NSInteger engine) {
 @implementation RDButton {
   NSTrackingArea* _tracking;
 }
+@synthesize fill = _fill;
 // Treat decorative labels and symbols as part of the button. Close is a
 // sibling with its own hit target, never a subview of the tab button.
 - (NSView*)hitTest:(NSPoint)point {
@@ -102,6 +103,10 @@ NSString* Destination(NSString* input, NSInteger engine) {
 @property(nonatomic) int error;
 @end
 @implementation RDTab
+@synthesize number = _number, view = _view;
+@synthesize url = _url, title = _title;
+@synthesize busy = _busy, back = _back, forward = _forward, closing = _closing;
+@synthesize error = _error;
 @end
 
 @interface RDShell : NSObject <NSWindowDelegate, NSTextFieldDelegate, NSPopoverDelegate>
@@ -137,6 +142,9 @@ static RDShell* shell;
   NSString* _prefs;
   NSString* _lastQuery;
 }
+@synthesize window = _window, content = _content;
+@synthesize tabs = _tabs, current = _current;
+@synthesize profile = _profile, home = _home;
 - (RDTab*)tab:(int)number {
   for (RDTab* tab in _tabs) if (tab.number == number) return tab;
   return nil;

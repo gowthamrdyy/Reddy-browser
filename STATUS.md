@@ -1,6 +1,6 @@
 ## 0.6.0-alpha.7 · Mac window and desktop start
 
-[Alpha 7 desktop run](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52914940562) passed Windows x64. The Mac fixture failed its combined child-count and window-visibility assertion before the CEF build started. The log did not identify which condition failed. The fixture now waits for AppKit launch and child removal before simulating CEF closure. The fixture and binary builds run independently. Both remain required for publication.
+[The Mac tab lifecycle test and Windows build passed](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52916011200). Xcode stopped the Mac build on 16 implicit Objective-C properties. The three AppKit classes now explicitly synthesize those properties. The standalone window test also enforces the Xcode property warning. Verify the new CEF build and DMG on Actions.
 
 Local checks passed for the AppKit test window with twelve stand-in views, twenty selections and one closure, the address parser, desktop policies, JavaScript, Python, Android logic and development APK assembly. A sandboxed local screenshot attempt produced no image. The AppKit test does not run Chromium. Verify the new CEF artifact, website compatibility and rendering on a Mac before sign-off. See [Mac test steps](docs/BUILD_MACOS.md).
 
