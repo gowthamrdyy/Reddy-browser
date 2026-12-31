@@ -4,11 +4,11 @@
 <p align="center"><strong>Simple. Private. Yours.</strong></p>
 <p align="center">An open-source browser project for macOS, Windows and Android.</p>
 
-Reddy aims to make everyday browsing feel personal without requiring an account. The desktop experiment uses prebuilt Chromium Embedded Framework (CEF) binaries. Android uses the device's WebView. Both focus on familiar navigation, local preferences and a small set of controls.
+**1.0.0 Stable · Build 61** by [Gowtham Sree Charan Reddy](https://gowthamrdyy.me/)
 
-**Developer preview.** Use test data only. [macOS and Windows builds](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354261347) and the [Android APK build](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/52354061981) passed. Desktop startup and Android behavior on physical devices still need testing. Version 0.6 adds private sessions and local request filtering. Native privacy verification is ongoing and there are no automatic security updates. Please keep using a maintained browser for sensitive work.
+[Downloads](https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v1.0.0) · [Installation and limitations](RELEASE.md) · [Contribute](https://github.com/gowthamrdyy/Reddy-browser/issues)
 
-[Download test builds](https://github.com/gowthamrdyy/Reddy-browser/releases) · [Read the alpha notes](RELEASE.md)
+Desktop uses CEF and Android uses System WebView. Explore Quick Actions, local profiles and student shortcuts. Feature availability varies by platform. The Mac build lacks notarization and Windows installers are unsigned. Automatic security patching and independent security review remain open. Use sample data only and keep sensitive work in a maintained browser.
 
 ## Privacy and connection
 

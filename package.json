@@ -1,8 +1,8 @@
 {
   "name": "reddy-browser",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Reddy Browser • offline interaction study",
+  "description": "Reddy Browser • desktop, Android and interactive design preview",
   "scripts": {
     "check": "tsc --noEmit",
     "build": "npm run check && node scripts/build.mjs",

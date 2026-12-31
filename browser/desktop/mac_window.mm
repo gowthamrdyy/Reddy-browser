@@ -2009,8 +2009,8 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.9.0",NSAboutPanelOptionVersion:@"60",
-      @"Copyright":@"Developer preview · Use sample data only"}];
+      NSAboutPanelOptionApplicationVersion:@"1.0.0",NSAboutPanelOptionVersion:@"61",
+      @"Copyright":@"Stable · Created by Gowtham Sree Charan Reddy\nUse sample data only. Avoid sensitive browsing."}];
 }
 - (void)installMenu {
   NSMenu* main = [[NSMenu alloc] init];

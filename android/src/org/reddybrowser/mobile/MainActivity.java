@@ -542,7 +542,7 @@ public class MainActivity extends Activity {
         status.setTextColor(0xff225e5c);status.setOnClickListener(v->protectionPanel());
         status.setMinHeight(dp(56));center.addView(status,MATCH,WRAP);
         homeStatus=status;
-        TextView identity=label(temporary?"Private session · How it works":"Reddy  /  "+profile.label+" · Use sample data",13);
+        TextView identity=label(temporary?"Private session · How it works":"Reddy  /  "+profile.label+" · 1.0.0 Stable",13);
         homeIdentity=identity;
         identity.setTextColor(GRAY);
         if(temporary)identity.setOnClickListener(v->privateInfo());
@@ -4570,7 +4570,7 @@ public class MainActivity extends Activity {
                 for(int i=0;i<rows.length();i++){
                     org.json.JSONObject row=rows.getJSONObject(i);
                     String tag=row.optString("tag_name");
-                    if(row.optBoolean("draft") || !tag.startsWith("v") || !ReleaseVersion.newer(tag.substring(1),latest))continue;
+                    if(row.optBoolean("draft") || row.optBoolean("prerelease") || tag.contains("-") || !tag.startsWith("v") || !ReleaseVersion.newer(tag.substring(1),latest))continue;
                     org.json.JSONArray assets=row.getJSONArray("assets");
                     for(int j=0;j<assets.length();j++){
                         org.json.JSONObject asset=assets.getJSONObject(j);
@@ -4601,8 +4601,8 @@ public class MainActivity extends Activity {
     }
 
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 13")
-            .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 1.0.0 · Stable")
+            .setMessage("Created by Gowtham Sree Charan Reddy\n\nUses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
     // Ask Android for the fastest available same-resolution cadence only while

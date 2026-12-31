@@ -54,7 +54,7 @@ def main():
                 shutil.copyfile(item, notes / item.name)
         (stage / "Read me.txt").write_text(
             f"Reddy {version} for Apple Silicon\n\n"
-            "Drag Reddy to Applications. This developer test is not notarized. "
+            "Drag Reddy to Applications. This stable build is ad-hoc signed and is not notarized. "
             "Keep macOS security settings enabled. Use sample data only.\n")
         run("hdiutil", "create", "-volname", "Reddy Browser", "-format", "UDZO",
             "-fs", "HFS+", "-srcfolder", stage, output)

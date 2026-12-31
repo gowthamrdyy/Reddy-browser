@@ -1,21 +1,37 @@
-name: Publish alpha
+name: Publish stable
 on:
+  push:
+    branches: [main]
+    paths: [package.json]
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the verified alpha publicly
+        description: Publish the verified stable build publicly
         type: boolean
         required: true
         default: false
 permissions:
   contents: read
-concurrency: publish-alpha
+concurrency: publish-stable
 jobs:
+  authorize:
+    runs-on: ubuntu-24.04
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.repository == 'gowthamrdyy/Reddy-browser' &&
+       github.event.before == '5846ccab5344f99ee0f53a3f994fd6eebfe837e8' &&
+       github.event.head_commit.message == 'Release Reddy Browser 1.0.0 stable (build 61)'))
+    steps:
+      - run: echo "Stable release checks authorized"
   checks:
+    needs: authorize
     uses: ./.github/workflows/checks.yml
   desktop:
+    needs: authorize
     uses: ./.github/workflows/desktop.yml
   android:
+    needs: authorize
     uses: ./.github/workflows/android-device.yml
   publish:
     if: github.ref == 'refs/heads/main'
@@ -54,17 +70,18 @@ jobs:
             echo "Verified $file"
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$file" | grep 'certificate SHA-256 digest:'
           done
-      - name: Publish verified packages as a prerelease
-        if: inputs.publish
+      - name: Publish verified packages as stable
+        if: inputs.publish || github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./package.json').version")
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           grep -F "versionName=\"$version\"" android/AndroidManifest.xml
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then [[ "$version" == 1.0.0 ]]; fi
           cd packages
           mv "Reddy-$version-arm64.dmg" Reddy-Mac-arm64.dmg
           files=(Reddy-Android.apk Reddy-Sites.apk Reddy-Mac-arm64.dmg Reddy-Windows-x64-Setup.exe Reddy-macosarm64.zip Reddy-windows64.zip Reddy-Preview.html)
           sha256sum "${files[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
-          gh release create "v$version" --target "$GITHUB_SHA" --prerelease --title "Reddy Browser $version" --notes-file ../RELEASE.md "${files[@]}" SHA256SUMS.txt
+          gh release create "v$version" --target "$GITHUB_SHA" --latest --title "Reddy Browser $version" --notes-file ../RELEASE.md "${files[@]}" SHA256SUMS.txt

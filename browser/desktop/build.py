@@ -204,6 +204,12 @@ bool ReddyDragPoint(int& x, int& y) {
             data = re.sub(r'(<key>CFBundleIdentifier</key>\s*<string>)([^<]*)(</string>)',
                           lambda m: m[1] + 'org.reddybrowser.dev.' +
                           m[2].replace('cefsimple','reddy') + m[3], data)
+            for key, value in [('CFBundleShortVersionString', '1.0.0'), ('CFBundleVersion', '61')]:
+                field = f'<key>{key}</key><string>{value}</string>'
+                data, found = re.subn(rf'<key>{key}</key>\s*<string>[^<]*</string>', field, data)
+                if not found:
+                    end = data.rindex('</dict>')
+                    data = data[:end] + field + '\n' + data[end:]
             for key, purpose in [
                 ('NSCameraUsageDescription', 'Use your camera on meeting sites you approve.'),
                 ('NSMicrophoneUsageDescription', 'Use your microphone on meeting sites you approve.'),
