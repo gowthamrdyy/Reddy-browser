@@ -141,6 +141,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request,int result,android.content.Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==EXPORT_PROFILE || request==IMPORT_PROFILE){
+            if(result==RESULT_OK && data!=null)archivePassword(request==EXPORT_PROFILE,data.getData());
+            return;
+        }
         if(request==PICK_WALL){
             if(!temporary && result==RESULT_OK && data!=null && data.getData()!=null) {
                 android.net.Uri uri=data.getData();
@@ -635,7 +639,7 @@ public class MainActivity extends Activity {
                     restoreScroll(owner,v,url);
                     v.postDelayed(()->{if(owner.web==v && owner.url.equals(url))inspectPage(owner);},250);
                 }
-                if (owner.web == v && current == owner) renderControls();
+                if (owner.web == v && current == owner) {renderControls();scheduleMedia();}
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError error) {
                 if (req.isForMainFrame() && owner.web==v) invalidatePage(owner);
@@ -1061,6 +1065,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < content.getChildCount(); i++) {
             View child = content.getChildAt(i);
             boolean selected = child == next;
+            if(!selected && child.getVisibility()==View.INVISIBLE && child.getTranslationX()==0)continue;
             child.animate().cancel();
             child.setTranslationX(0);
             child.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
@@ -1069,8 +1074,8 @@ public class MainActivity extends Activity {
         }
         // Only move the incoming surface after the previous origin is hidden.
         if (switching && !energySaver && preferences.getBoolean("tabMotion",true) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            next.setTranslationX(direction*dp(12));
-            next.animate().translationX(0).setDuration(145)
+            next.setTranslationX(direction*dp(7));
+            next.animate().translationX(0).setDuration(115)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }
         if (tab.web != null) tab.web.onResume();
@@ -1835,7 +1840,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void transferDetails(long id,String summary,boolean completed) {
+    private void transferDetails(long id,String summary,boolean completed,String retryUrl,String retryMime) {
         String key = Long.toString(id);
         if (!preferences.getStringSet("downloadIds",Collections.emptySet()).contains(key)) return;
         AlertDialog.Builder details = new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
@@ -1846,6 +1851,11 @@ public class MainActivity extends Activity {
                 ids.remove(key);
                 preferences.edit().putStringSet("downloadIds",ids).apply();
                 downloads();
+            });
+        if(!restricted() && DownloadPolicy.extension(retryUrl,retryMime)!=null)
+            details.setPositiveButton("Retry download",(d,i)->{
+                if(portable() && current!=null && preferences.getStringSet("downloadIds",Collections.emptySet()).contains(key))
+                    confirmDownload(current,current.web,retryUrl,retryMime,-1);
             });
         if (completed) details.setPositiveButton("Open file",(d,i) -> {
             try {
@@ -1878,6 +1888,7 @@ public class MainActivity extends Activity {
                 new Thread(() -> {
                     java.util.Map<Long,String> rows = new java.util.LinkedHashMap<>();
                     Set<Long> completed = new HashSet<>();
+                    java.util.Map<Long,String> failed=new java.util.HashMap<>(), types=new java.util.HashMap<>();
                     boolean active = false;
                     android.app.DownloadManager dm = getSystemService(android.app.DownloadManager.class);
                     Set<String> ids = preferences.getStringSet("downloadIds",Collections.emptySet());
@@ -1893,7 +1904,14 @@ public class MainActivity extends Activity {
                             String state;
                             switch (cursor.getInt(status)) {
                                 case android.app.DownloadManager.STATUS_SUCCESSFUL: state="Complete"; completed.add(cursor.getLong(rowId)); break;
-                                case android.app.DownloadManager.STATUS_FAILED: state="Failed"; break;
+                                case android.app.DownloadManager.STATUS_FAILED:
+                                    state="Failed";
+                                    long failure=cursor.getLong(rowId);
+                                    failed.put(failure,cursor.getString(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_URI)));
+                                    String filename=cursor.getString(title);
+                                    if(filename!=null)for(String type:new String[]{"application/pdf","image/jpeg","image/png","image/webp","text/plain"})
+                                        if(DownloadPolicy.canOpen(filename,type))types.put(failure,type);
+                                    break;
                                 case android.app.DownloadManager.STATUS_PAUSED: state="Paused by Android"; active=true; break;
                                 case android.app.DownloadManager.STATUS_PENDING: state="Queued"; active=true; break;
                                 default: state="Downloading"; active=true;
@@ -1919,7 +1937,7 @@ public class MainActivity extends Activity {
                             long id = row.getKey();
                             sheet.item(row.getValue(),R.drawable.download,true,() -> {
                                 if (id<0) openDownloads();
-                                else transferDetails(id,row.getValue(),completed.contains(id));
+                                else transferDetails(id,row.getValue(),completed.contains(id),failed.get(id),types.get(id));
                             });
                         }
                         if (again) handler.postDelayed(this,1800);
@@ -2348,7 +2366,8 @@ public class MainActivity extends Activity {
                 playingVideo="2".equals(value);
                 tab.audio=playingVideo||"1".equals(value);
             });
-            root.postDelayed(this,energySaver?3000:1500);
+            // Keep live media samples fresh for Home, back off on quiet pages.
+            root.postDelayed(this,tab.audio ? 1250 : energySaver ? 3000 : 2000);
         }
     };
     private void scheduleMedia(){
@@ -2436,7 +2455,7 @@ public class MainActivity extends Activity {
                 pipWeb.onResume();
                 int session=++pipGeneration;
                 // Android schedules these even when the page's JS timers are throttled.
-                for(int delay:new int[]{100,650,1750,2600})root.postDelayed(()->{
+                for(int delay:new int[]{100,650,1750,2600,3900})root.postDelayed(()->{
                     if(session==pipGeneration && livePip())
                         pipWeb.evaluateJavascript(pipCommand("recover"),null);
                 },delay);
@@ -2758,6 +2777,7 @@ public class MainActivity extends Activity {
         sheet.item("VPN and network",R.drawable.info,true,this::networkPanel);
         sheet.item("Background playback · "+(backgroundPlay?"On":"Off"),R.drawable.media,!restricted(),this::mediaSetting);
         sheet.item("Clear site data",R.drawable.clear,!clearing,this::clearSites);
+        if(!restricted())sheet.item("Browser updates",R.drawable.refresh,true,this::updates);
         sheet.item("About Reddy",R.drawable.info,true,this::about);
         filterLinks(sheet,0,"Search settings");
         sheet.present();
@@ -3003,6 +3023,10 @@ public class MainActivity extends Activity {
                     .setTitle("Delete "+profile.label+" tab backup?")
                     .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,i) ->
                         preferences.edit().remove("backup").apply()).show());
+        }
+        if(!restricted()){
+            sheet.item("Export encrypted backup",R.drawable.download,!archiveBusy && !clearing,()->chooseArchive(true));
+            sheet.item("Import encrypted backup",R.drawable.refresh,!archiveBusy && !clearing,()->chooseArchive(false));
         }
         sheet.present();
     }
@@ -3296,8 +3320,179 @@ public class MainActivity extends Activity {
         sheet.button("New tab",true,this::addTab);
         sheet.present();
     }
+    private static final int EXPORT_PROFILE=920, IMPORT_PROFILE=921;
+    private boolean archiveBusy;
+    private boolean portable(){
+        return root!=null && !restricted() && !clearing && !resettingProfile && !isFinishing() && !isDestroyed();
+    }
+    private void chooseArchive(boolean save){
+        if(!portable() || archiveBusy)return;
+        android.content.Intent intent=new android.content.Intent(save ?
+            android.content.Intent.ACTION_CREATE_DOCUMENT : android.content.Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+        intent.setType(save?"application/octet-stream":"*/*");
+        if(save)intent.putExtra(android.content.Intent.EXTRA_TITLE,"Reddy-"+profile.label+".reddy");
+        try{startActivityForResult(intent,save?EXPORT_PROFILE:IMPORT_PROFILE);}
+        catch(android.content.ActivityNotFoundException e){tip("File picker unavailable");}
+    }
+    private void archivePassword(boolean save,android.net.Uri uri){
+        if(!portable() || archiveBusy || uri==null || !"content".equals(uri.getScheme()))return;
+        EditText pass=new EditText(new android.view.ContextThemeWrapper(this,android.R.style.Theme_Material_Light));
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        pass.setHint("Passphrase · 12+ characters");
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle(save?"Encrypt "+profile.label+" backup":"Unlock backup")
+            .setMessage(save?"Includes full tab URLs, bookmarks, folders, saved history, Study and appearance settings. Keep the password separately. Lost passwords cannot be recovered.":"Review the contents before importing. Only use files you trust.")
+            .setView(pass).setNegativeButton("Cancel",null)
+            .setPositiveButton(save?"Encrypt":"Review",(d,i)->{
+                if(!portable() || archiveBusy)return;
+                if(pass.length()<12){tip("Use at least 12 characters. Choose the file again.");return;}
+                char[] secret=new char[pass.length()];
+                pass.getText().getChars(0,secret.length,secret,0);
+                pass.setText("");
+                ProfileArchive a=new ProfileArchive();
+                if(save){
+                    a.links.addAll(saved);a.folders.putAll(folders);a.tabs=snapshot();
+                    a.study=preferences.getString("study.v1","");
+                    if(preferences.getBoolean("keepHistory",false))a.history=String.join("\n",recent);
+                    a.engine=engine().name();a.energy=energySaver;a.wall=wallpaper();a.zoom=textSize();
+                    a.motion=preferences.getBoolean("tabMotion",true);
+                }
+                archiveBusy=true;
+                new Thread(()->{
+                    try{
+                        if(save){
+                            byte[] bytes=a.seal(secret);
+                            try(java.io.OutputStream stream=getContentResolver().openOutputStream(uri,"wt")){
+                                stream.write(bytes);
+                            }
+                            runOnUiThread(()->{if(portable())offerTransfer(uri);});
+                        }else{
+                            try(java.io.InputStream stream=getContentResolver().openInputStream(uri)){
+                                ProfileArchive incoming=ProfileArchive.open(stream,secret);
+                                runOnUiThread(()->{if(portable())reviewArchive(incoming);});
+                            }
+                        }
+                    }catch(Exception error){
+                        runOnUiThread(()->{if(portable())tip(save?"Backup failed. Check storage and retry.":"Cannot unlock file. Check the file and password.");});
+                    }finally{
+                        java.util.Arrays.fill(secret,'\0');
+                        runOnUiThread(()->archiveBusy=false);
+                    }
+                },"Reddy archive").start();
+            }).show();
+    }
+    private void offerTransfer(android.net.Uri uri){
+        new AlertDialog.Builder(this).setTitle("Encrypted backup saved")
+            .setMessage("To move it to another device, choose Quick Share if available. Import the file from Profiles on the other Android device.")
+            .setNegativeButton("Done",null).setPositiveButton("Share file",(d,i)->{
+                if(!portable())return;
+                android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("application/octet-stream").putExtra(android.content.Intent.EXTRA_STREAM,uri)
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try{startActivity(android.content.Intent.createChooser(send,"Send encrypted backup"));}
+                catch(RuntimeException e){tip("Share the saved file from Files.");}
+            }).show();
+    }
+    private void reviewArchive(ProfileArchive a){
+        boolean keep=preferences.getBoolean("keepHistory",false);
+        int count=Session.read(a.tabs).urls.size();
+        new AlertDialog.Builder(this).setTitle("Import into "+profile.label+"?")
+            .setMessage("Merge "+a.links.size()+" bookmarks. Replace Study ("+StudyData.read(false,a.study).size()+" items), saved tab backup ("+count+" tabs), engine, text size, built-in background, motion and Energy Saver."+
+                (keep?" Replace saved history.":" History import is off.")+" Open tabs stay open. Use Restore backup to open the imported tabs.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,i)->{
+                if(!portable())return;
+                saved.addAll(a.links);
+                for(java.util.Map.Entry<String,String> e:a.folders.entrySet())folders.putIfAbsent(e.getKey(),e.getValue());
+                SharedPreferences.Editor edit=preferences.edit().putStringSet("bookmarks",new HashSet<>(saved))
+                    .putStringSet("folders",LibraryData.encode(folders)).putString("backup",a.tabs)
+                    .putString("study.v1",a.study).putString("engine",a.engine).putInt("textSize",a.zoom)
+                    .putInt("wallpaper",a.wall).putBoolean("tabMotion",a.motion).putBoolean("energySaver",a.energy);
+                if(keep && preferences.getBoolean("keepHistory",false)){
+                    recent.clear();recent.addAll(LibraryData.read(a.history));edit.putString("recent",a.history);
+                }
+                edit.apply();
+                energySaver=a.energy;
+                for(Tab tab:tabs)if(tab.web!=null)tab.web.getSettings().setTextZoom(textSize());
+                if(search!=null)search.setText("Search "+engine().label);
+                scheduleCheck();scheduleMedia();applyWallpaper();renderControls();
+                tip("Profile imported. Open Profiles to restore saved tabs.");
+            }).show();
+    }
+
+    private boolean checkingBuild;
+    private void updates(){
+        if(!portable())return;
+        boolean auto=preferences.getBoolean("releaseCheck",false);
+        new AlertDialog.Builder(this).setTitle("Browser updates")
+            .setMessage("Check GitHub for published releases. GitHub receives your IP address. Installation requires confirmation in Android. Keep your data if Android rejects a signature change. Do not uninstall.")
+            .setNegativeButton("Cancel",null)
+            .setNeutralButton(auto?"Disable daily check":"Enable daily check",(d,i)->{
+                preferences.edit().putBoolean("releaseCheck",!auto).apply();
+                if(!auto)checkRelease(true);
+            }).setPositiveButton("Check now",(d,i)->checkRelease(true)).show();
+    }
+    private void checkRelease(boolean manual){
+        if(!portable() || checkingBuild)return;
+        long now=System.currentTimeMillis();
+        long last=preferences.getLong("releaseTime",0L);
+        if(!manual && (!preferences.getBoolean("releaseCheck",false) || (now>=last && now-last<86400000L)))return;
+        checkingBuild=true;
+        preferences.edit().putLong("releaseTime",now).apply();
+        new Thread(()->{
+            javax.net.ssl.HttpsURLConnection conn=null;
+            try{
+                conn=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://api.github.com/repos/gowthamrdyy/Reddy-browser/releases?per_page=8").openConnection();
+                conn.setConnectTimeout(5000);conn.setReadTimeout(6000);conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("User-Agent","Reddy-Update-Check");
+                if(conn.getResponseCode()!=200)throw new java.io.IOException();
+                java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+                try(java.io.InputStream input=conn.getInputStream()){
+                    byte[] chunk=new byte[8192];
+                    for(int n;(n=input.read(chunk))!=-1;){
+                        if(data.size()+n>1048576)throw new java.io.IOException();
+                        data.write(chunk,0,n);
+                    }
+                }
+                org.json.JSONArray rows=new org.json.JSONArray(data.toString("UTF-8"));
+                String currentVersion=getPackageManager().getPackageInfo(getPackageName(),0).versionName;
+                String latest=currentVersion;
+                for(int i=0;i<rows.length();i++){
+                    org.json.JSONObject row=rows.getJSONObject(i);
+                    String tag=row.optString("tag_name");
+                    if(row.optBoolean("draft") || !tag.startsWith("v") || !ReleaseVersion.newer(tag.substring(1),latest))continue;
+                    org.json.JSONArray assets=row.getJSONArray("assets");
+                    for(int j=0;j<assets.length();j++){
+                        org.json.JSONObject asset=assets.getJSONObject(j);
+                        if("Reddy-Android.apk".equals(asset.optString("name")) && "uploaded".equals(asset.optString("state")) && asset.optLong("size")>0)
+                            latest=tag.substring(1);
+                    }
+                }
+                String result=latest;
+                runOnUiThread(()->{
+                    if(!portable() || !resumed || (!manual && !preferences.getBoolean("releaseCheck",false)))return;
+                    if(result.equals(currentVersion)){if(manual)tip("No newer published APK found");return;}
+                    new AlertDialog.Builder(this).setTitle("Reddy "+result+" available")
+                        .setMessage("Review the release notes and checksums before installing. Back up your profile first.")
+                        .setNegativeButton("Later",null).setPositiveButton("View release",(d,i)->{
+                            if(!portable())return;
+                            android.net.Uri page=android.net.Uri.parse("https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v"+result);
+                            try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,page)); }
+                            catch(android.content.ActivityNotFoundException e){tip("Open the release in a browser that supports APK downloads.");}
+                        }).show();
+                });
+            }catch(Exception error){
+                if(manual)runOnUiThread(()->{if(portable())tip("GitHub update check unavailable");});
+            }finally{
+                if(conn!=null)conn.disconnect();
+                runOnUiThread(()->checkingBuild=false);
+            }
+        },"Reddy release check").start();
+    }
+
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 11")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 13")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
@@ -3313,6 +3508,7 @@ public class MainActivity extends Activity {
         super.onResume();
         if(!isInPictureInPictureMode())endPipLayout();
         resumed=true;scheduleCurtain();scheduleCheck();scheduleMedia();
+        if(portable() && preferences.getBoolean("releaseCheck",false))checkRelease(false);
         if (current != null && current.web != null) {
             current.web.onResume();
             current.web.postDelayed(current.settledScroll,300);

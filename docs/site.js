@@ -34,3 +34,24 @@ range.oninput=()=>slide(range.value);
 one('#morning').onclick=()=>slide(100);
 one('#twilight').onclick=()=>slide(0);
 slide(52);
+
+// Never advertise builds that only exist as short-lived Actions artifacts.
+async function publishedDownloads(){
+ const repo='gowthamrdyy/Reddy-browser';
+ const res=await fetch('https://api.github.com/repos/'+repo+'/releases?per_page=20',
+   {credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+ if(!res.ok)return;
+ const links=[...document.querySelectorAll('[data-files]')];
+ for(const r of await res.json()){
+   if(r.draft || !/^v\d+\.\d+\.\d+(-(?:alpha|beta|rc)\.\d+)?$/.test(r.tag_name))continue;
+   const assets=new Set(r.assets.filter(a=>a.state==='uploaded' && a.size>0).map(a=>a.name));
+   const files=links.map(link=>link.dataset.files.split(' ').find(name=>assets.has(name)));
+   if(!assets.has('SHA256SUMS.txt') || files.some(name=>!name))continue;
+   const base='https://github.com/'+repo+'/releases/';
+   one('#buildTag').textContent=r.tag_name;
+   one('#notes').href=base+'tag/'+r.tag_name;
+   links.forEach((link,i)=>link.href=base+'download/'+r.tag_name+'/'+files[i]);
+   break;
+ }
+}
+publishedDownloads().catch(()=>{}); // Offline and rate-limited visitors retain the releases link.

@@ -19,7 +19,7 @@ public final class SiteFilters {
         String path=url.getRawPath();
         if(path==null)return null;
         if(youtube(top) && youtube(target)) {
-            if(below(path,"/pagead") || below(path,"/api/stats/ads") ||
+            if(below(path,"/api/stats/atr") || below(path,"/api/stats/adrum") || below(path,"/pagead") || below(path,"/api/stats/ads") ||
                below(path,"/get_midroll_info") || below(path,"/youtubei/v1/player/ad_break"))
                 return Protection.Kind.AD;
             if(strict && (below(path,"/api/stats/qoe") || below(path,"/youtubei/v1/log_event")))
@@ -37,7 +37,7 @@ public final class SiteFilters {
         String path=URI.create(url).getRawPath();
         if(below(path,"/youtubei/v1/player/ad_break") || below(path,"/youtubei/v1/log_event") ||
             below(path,"/get_midroll_info"))return 200;
-        if(below(path,"/api/stats/ads") || below(path,"/api/stats/qoe") ||
+        if(below(path,"/api/stats/atr") || below(path,"/api/stats/adrum") || below(path,"/api/stats/ads") || below(path,"/api/stats/qoe") ||
             below(path,"/pagead"))return 204;
         return 0;
     }

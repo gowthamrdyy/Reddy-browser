@@ -13,6 +13,7 @@ on:
       - 'scripts/inspect_desktop.py'
       - 'scripts/package_desktop.py'
       - 'scripts/mac_image.py'
+      - 'scripts/windows.iss'
       - '.github/workflows/desktop.yml'
   workflow_call:
   workflow_dispatch:
@@ -82,5 +83,25 @@ jobs:
           name: Reddy-Mac-Apple-Silicon
           path: Reddy-*.dmg
           compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Package Windows x64 setup
+        if: matrix.target == 'windows64'
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          & $compiler "/DReleaseVersion=$version" scripts/windows.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dest = Join-Path $env:RUNNER_TEMP "setup-test"
+          $setup = Start-Process .\Reddy-Windows-x64-Setup.exe -ArgumentList "/VERYSILENT /NORESTART /DIR=`"$dest`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0 -or !(Test-Path "$dest\Reddy.exe")) { throw "Setup failed" }
+      - uses: actions/upload-artifact@v7
+        if: matrix.target == 'windows64'
+        with:
+          name: package-installer
+          path: Reddy-Windows-x64-Setup.exe
           retention-days: 14
           if-no-files-found: error

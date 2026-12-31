@@ -572,6 +572,7 @@
   }
   async function select(meta) {
     const request = ++serial;
+    if (active === meta.id && url) return;
     const file = await read("photos",meta.id);
     if (!file || request !== serial) return;
     const next = URL.createObjectURL(file);
@@ -602,6 +603,7 @@
     gallery.replaceChildren();
     for (const meta of records) {
       const b = document.createElement("button"), img = new Image(), title = document.createElement("span");
+      img.loading = "lazy"; img.decoding = "async";
       img.src = meta.thumb;
       img.alt = "";
       title.textContent = meta.name;

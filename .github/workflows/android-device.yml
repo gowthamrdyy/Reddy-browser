@@ -63,7 +63,7 @@ jobs:
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb install --no-incremental android/build/Reddy-Android-test.apk
-          python3 scripts/android_smoke.py
+          REDDY_REINSTALL_APK=android/build/Reddy-Android-test.apk python3 scripts/android_smoke.py
       - uses: actions/upload-artifact@v7
         with:
           name: package-android

@@ -644,11 +644,11 @@ static void HoverTab(RDButton* button, BOOL inside) {
     }
     NSColor* color = item == t ? _active : NSColor.clearColor;
     if (![color isEqual:row.fill] || ![close.contentTintColor isEqual:_quiet]) {
-      if (row.fill && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+      if (row.fill && ![row.fill isEqual:color] && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
         CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
-        fade.fromValue = (__bridge id)row.fill.CGColor;
+        fade.fromValue = (__bridge id)(row.layer.presentationLayer ?: row.layer).backgroundColor;
         fade.toValue = (__bridge id)color.CGColor;
-        fade.duration = .14;
+        fade.duration = .11;
         [row.layer addAnimation:fade forKey:@"selection"];
       }
       row.fill = color;
@@ -670,7 +670,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 - (void)toggle:(id)sender { _vertical = !_vertical; [self persist]; [self layout];
   if (!NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
     CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
-    fade.fromValue = @0.68;
+    fade.fromValue = @(_rail.layer.presentationLayer ? _rail.layer.presentationLayer.opacity : 0.84f);
     fade.toValue = @1;
     fade.duration = .16;
     [_rail.layer addAnimation:fade forKey:@"rail"];
@@ -1516,7 +1516,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.11",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.13",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {

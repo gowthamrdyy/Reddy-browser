@@ -58,6 +58,11 @@ def restart_after_save(enabled):
     tap("Browser menu")
     find("Restore tabs · " + ("On" if enabled else "Off"))
     adb("shell", "am", "force-stop", PACKAGE)
+    if enabled and os.getenv("REDDY_REINSTALL_APK"):
+        # Exercise a same-signer package replacement without clearing profile data.
+        result=adb("install","--no-incremental","-r",os.environ["REDDY_REINSTALL_APK"])
+        if "Success" not in result:
+            raise AssertionError("In-place install failed")
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.MainActivity")
     find("Show tabs, 1 open")
     if not enabled:

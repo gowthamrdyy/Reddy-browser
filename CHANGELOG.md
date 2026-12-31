@@ -1,3 +1,12 @@
+## 0.6.0-alpha.13 · Combined Alpha 12 and 13 test build
+
+- Android Settings → Browser updates offers optional daily GitHub checks and a manual check. The system handles installation. No silent updates. Checks stay off in Private and locked profiles.
+- Android Profiles → Export encrypted backup saves bookmarks, folders, tab URLs with groups and pins, Study items, saved history when enabled, search engine and selected display preferences. Use a unique passphrase of at least 12 characters. Quick Share can transfer the encrypted file. Send the password separately. Import merges bookmarks and replaces listed settings, Study and the tab backup after confirmation. Choose Restore backup to open imported tabs. Photos, web data, passwords, downloads, lock state and site rules are excluded.
+- Failed supported downloads can restart from the beginning. Android adjusts foreground media polling and PiP recovery. YouTube ad telemetry rules respect site exceptions. Check real playback, pauses and buffering before relying on it.
+- Desktop changes include lazy photo thumbnails, an opaque first-run dialog and shorter Mac selection transitions. The release workflow collects the Apple Silicon DMG, Windows user installer and portable ZIPs. No Apple notarization or Windows publisher signing.
+- Actions test APKs still have temporary identities. Never remove an old installation with valuable data to resolve a signature error. Published APKs require a persistent signer. See [release setup](docs/RELEASE_SIGNING.md).
+- Still open: direct QR pairing, full cross-platform backup, desktop automatic updates, real-device privacy and media checks, battery benchmarks and wider safe previews. Existing preview restrictions remain.
+
 # Changes
 
 ## 0.6.0-alpha.11 · Personalization

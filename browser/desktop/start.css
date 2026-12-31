@@ -253,3 +253,7 @@ html[data-photo] body:after{background:linear-gradient(#0007,transparent 26%,tra
 [data-finish=Light] #picker button:hover{background:#0001}
 [data-finish=Light] #engine:after{background:#0002}
 #looks .line{flex-wrap:wrap}
+
+/* Keep the first-use form legible from the first composited frame. */
+#welcome[open]{background:#201f22;animation:none}
+#welcome::backdrop{background:#06060966}

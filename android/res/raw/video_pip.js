@@ -15,7 +15,7 @@ enter => {
     if(layout)return video && !video.paused ? 2 : 0;
     let largest=0, selected, audio=0;
     for(const m of document.querySelectorAll('video,audio')){
-      if(m.paused || m.ended || m.muted || m.readyState<2)continue;
+      if(m.paused || m.ended || m.muted || m.error || (m.readyState<2 && !(m===video && m.currentSrc===source)))continue;
       audio=1;
       if(m.tagName!=='VIDEO')continue;
       const r=m.getBoundingClientRect();
@@ -60,7 +60,7 @@ enter => {
     if(action==='play'||action==='pause'||action==='recover'){
       if(!layout || !valid())return;
       if(action==='recover'){
-        if(!auto || now()-entered>3200)return;
+        if(!auto || now()-entered>4300)return;
       }else auto=false;
       if(action==='pause')video.pause();
       else if(video.paused)video.play().catch(()=>{});
