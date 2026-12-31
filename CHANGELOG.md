@@ -1,3 +1,10 @@
+## 0.7.0-alpha.6 · Combined Alpha 4–6 preview
+
+- Alpha 4 · Mac top tabs have one New Tab button beside the last tab. It stays at the visible edge on overflow. The selection indicator retargets during rapid switching. Native hover, tab entrance and rail transitions respect Reduce Motion. Only the controls animate. Android adds selected-chip motion. Windows and Mac share new tab page transitions.
+- Alpha 5 · Mac and Android reuse one matching Google suggestion response for up to 15 seconds within an editing session. Online suggestions still require opt-in. On desktop, dwelling on a bundled theme for 160 ms starts one local image decode. Leaving the control or hiding the page drops the reference. No speculative visits to external sites.
+- Alpha 6 · Desktop appearance settings can reduce new tab effects and disable theme preloading. Android can follow system Battery Saver in addition to manual Energy Saver. Both new options default off.
+- Verification · Check one and twelve tabs, repeated keyboard switches, sidebar changes, media playback, Reduce Motion and private browsing on actual devices. Frame pacing and energy impact remain unmeasured.
+
 ## 0.7.0-alpha.3 · Combined Alpha 1–3 performance preview
 
 - Startup: Android defers page CSS, player filtering, video timing and PiP helpers until needed. The desktop start page begins decoding a selected bundled image before the personal gallery is ready.

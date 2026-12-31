@@ -71,6 +71,13 @@
   const safeAccent = (name) =>
     ["Amber", "Rose", "Ocean", "Forest"].includes(name) ? name : "Amber";
   accent.value = safeAccent(saved?.accent);
+  const eco = one("#eco");
+  eco.checked = saved?.eco === true;
+  let warmed, warmTimer;
+  function dropWarm() {
+    if (warmTimer !== undefined) clearTimeout(warmTimer);
+    warmTimer = warmed = undefined;
+  }
   const visible = one("#timeVisible"),
     format = one("#format"),
     dim = one("#dim"),
@@ -348,6 +355,8 @@
     document.documentElement.dataset.clock = showClock ? "on" : "off";
     one("#clock").hidden = one("#date").hidden = !showClock;
     visible.disabled = minimal;
+    document.documentElement.dataset.eco = String(eco.checked);
+    if (eco.checked) dropWarm();
     format.disabled = !showClock;
     clock();
     const wall = walls.find((el) => el.checked)?.value || "Dusk";
@@ -370,6 +379,7 @@
             large,
             layout: layout.value,
             accent: safeAccent(accent.value),
+            eco: eco.checked,
             visible: visible.checked,
             format: format.checked,
             dim: Number(dim.value),
@@ -383,13 +393,14 @@
     }
   }
   dim.oninput = blur.oninput = paint;
-  for (const control of [dim, blur, visible, format, accent, layout])
+  for (const control of [dim, blur, visible, format, accent, layout, eco])
     control.onchange = () => update(true);
   one("#reset").onclick = () => {
     finish = "Glass"; follow = true; customColor = "";
     toolOrder.splice(0,4,...tools);
     one("#sortTools").hidden = true;
     walls[1].checked = true;
+    eco.checked = false;
     visible.checked = format.checked = true;
     dim.value = blur.value = 0;
     accent.value = "Amber";
@@ -578,14 +589,30 @@
       }
     });
   }
+  // Only local bundled images qualify. Wait for intent and retain one decode.
+  function warm(meta) {
+    dropWarm();
+    if (!meta.bundled || active === meta.id || eco.checked || document.hidden) return;
+    warmTimer = setTimeout(() => {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = meta.path;
+      warmed = {id:meta.id,img};
+      img.decode().catch(()=>{ if (warmed?.img === img) dropWarm(); });
+      warmTimer = setTimeout(dropWarm,4000);
+    },160);
+  }
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden) dropWarm(); });
+  panel.addEventListener?.("close",dropWarm);
   async function select(meta) {
     const request = ++serial;
     if (active === meta.id && url) return;
     const file = meta.bundled ? meta.path : await read("photos",meta.id);
     if (!file || request !== serial) return;
     const next = meta.bundled ? file : URL.createObjectURL(file);
-    const img = new Image();
-    img.src = next;
+    const img = warmed?.id === meta.id ? warmed.img : new Image();
+    dropWarm();
+    if (!img.src) img.src = next;
     try { await img.decode(); } catch { URL.revokeObjectURL(next); return; }
     if (request !== serial) { URL.revokeObjectURL(next); return; }
     if (url.startsWith("blob:")) URL.revokeObjectURL(url);
@@ -620,6 +647,8 @@
       b.dataset.id = meta.id;
       b.setAttribute("aria-pressed",String(active===meta.id));
       b.append(img,title);
+      b.onpointerenter = b.onfocus = () => warm(meta);
+      b.onpointerleave = b.onblur = dropWarm;
       b.onclick = () => select(meta);
       gallery.append(b);
     }

@@ -205,6 +205,7 @@ public class MainActivity extends Activity {
         input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         input.setSaveEnabled(false);
         input.setOnFocusChangeListener((v,focus) -> {
+            forgetPhrases();
             cancelOnline();
             if (current == null) return;
             if (focus) {
@@ -777,10 +778,31 @@ public class MainActivity extends Activity {
             preferences.getBoolean("googleSuggestions",false) &&
             term.equals(input.getText().toString().trim()) && !isFinishing() && !isDestroyed();
     }
+    // One opt-in query per editing session. Never put remote results on disk.
+    private String lastQuery;
+    private String[] lastPhrases;
+    private long phraseExpiry;
+    private void forgetPhrases() {
+        lastQuery=null;
+        lastPhrases=null;
+    }
+    private void showPhrases(String[] items) {
+        for(String phrase:items)
+            suggestion("Google · "+phrase,R.drawable.search,phrase,
+                ()->navigate("https://www.google.com/search?q="+android.net.Uri.encode(phrase)));
+        matches.setVisibility(View.VISIBLE);
+    }
     private void queueOnline(String term) {
         int token=queryEpoch;
         if(term.length()<3 || term.length()>64 ||
             !term.matches("[\\p{L}\\p{M} ]+") || term.equalsIgnoreCase("localhost") || !canSuggest(term,token)) return;
+        if(term.equals(lastQuery) && android.os.SystemClock.elapsedRealtime()<phraseExpiry){
+            input.post(()->{
+                if(canSuggest(term,token) && hasWindowFocus() && term.equals(lastQuery))
+                    showPhrases(lastPhrases);
+            });
+            return;
+        }
         pendingSearch=()->{
             if(!canSuggest(term,token))return;
             suggestWorker.execute(()->{
@@ -815,19 +837,20 @@ public class MainActivity extends Activity {
                     }
                     runOnUiThread(()->{
                         if(!canSuggest(term,token) || phrases.isEmpty() || !hasWindowFocus())return;
-                        for(String phrase:phrases)
-                            suggestion("Google · "+phrase,R.drawable.search,phrase,
-                                ()->navigate("https://www.google.com/search?q="+android.net.Uri.encode(phrase)));
-                        matches.setVisibility(View.VISIBLE);
+                        lastQuery=term;
+                        lastPhrases=phrases.toArray(new String[0]);
+                        phraseExpiry=android.os.SystemClock.elapsedRealtime()+15000;
+                        showPhrases(lastPhrases);
                     });
                 } catch(Exception ignored) {
                     // Keep local matches if the provider is unavailable.
                 } finally { if(connection!=null)connection.disconnect(); }
             });
         };
-        input.postDelayed(pendingSearch,350);
+        input.postDelayed(pendingSearch,savingEnergy()?550:350);
     }
     private void onlineSetting(){
+        forgetPhrases();
         cancelOnline();
         if(restricted())return;
         if(preferences.getBoolean("googleSuggestions",false)){
@@ -1011,6 +1034,13 @@ public class MainActivity extends Activity {
                 title.setContentDescription("Open tab " + (i+1) + ", " + tab.caption());
             }
             if (changed || chip.isSelected()!=active) {
+                chip.animate().cancel();
+                chip.setTranslationY(0);
+                if(active && stripSelection!=current && animateTabs()){
+                    chip.setTranslationY(dp(3));
+                    chip.animate().translationY(0).setDuration(190)
+                        .setInterpolator(new android.view.animation.PathInterpolator(.2f,.8f,.2f,1f)).start();
+                }
                 chip.setSelected(active);
                 chip.setBackground(surface(active ? activeTint : 0xffedf0f3,14));
                 title.setTypeface(inter,active?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL);
@@ -1021,9 +1051,10 @@ public class MainActivity extends Activity {
                 chip.post(() -> {
                     if (current != tab || chip.getParent()!=chips) return;
                     int start=strip.getScrollX();
-                    if (chip.getLeft()<start) strip.smoothScrollTo(chip.getLeft(),0);
-                    else if (chip.getRight()>start+strip.getWidth())
-                        strip.smoothScrollTo(chip.getRight()-strip.getWidth(),0);
+                    int target=Math.min(chip.getLeft(),Math.max(start,chip.getRight()-strip.getWidth()));
+                    if(target==start)return;
+                    if(animateTabs())strip.smoothScrollTo(target,0);
+                    else strip.scrollTo(target,0);
                 });
             }
         }
@@ -1060,6 +1091,7 @@ public class MainActivity extends Activity {
         int direction=tabs.indexOf(tab)<tabs.indexOf(current)?-1:1;
         long start=android.os.SystemClock.uptimeMillis();
         if(switching) {
+            forgetPhrases();
             cancelOnline();
             current.idleAt=android.os.SystemClock.elapsedRealtime();
             ++current.generation;
@@ -1095,7 +1127,7 @@ public class MainActivity extends Activity {
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
         // Only move the incoming surface after the previous origin is hidden.
-        if (switching && tab.web==null && !energySaver && preferences.getBoolean("tabMotion",true) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        if (switching && tab.web==null && animateTabs()) {
             next.setTranslationX(direction*dp(7));
             next.animate().translationX(0).setDuration(115)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
@@ -1335,7 +1367,7 @@ public class MainActivity extends Activity {
             t.audio="3".equals(result)||"4".equals(result);
             t.sensitive=!("1".equals(result)||"4".equals(result)||"2".equals(result)||"3".equals(result));
             if(masked(t) || "2".equals(result) || "3".equals(result))previews.remove(t);
-            if ((!energySaver || openingGrid || overview!=null) && !masked(t) && ("1".equals(result)||"4".equals(result)) && current==t &&
+            if ((!savingEnergy() || openingGrid || overview!=null) && !masked(t) && ("1".equals(result)||"4".equals(result)) && current==t &&
                 web.isShown() && web.getWidth()>0 && web.getHeight()>0 && web.getProgress()==100) {
                 web.postOnAnimation(()->{
                     if(t==current && web==t.web && generation==t.generation && !masked(t))
@@ -2406,7 +2438,7 @@ public class MainActivity extends Activity {
                     web.evaluateJavascript(pipCommand("probe"),sample);
             });
             // Keep live media samples fresh for Home, back off on quiet pages.
-            root.postDelayed(this,tab.audio ? 1250 : energySaver ? 3000 : 2000);
+            root.postDelayed(this,tab.audio ? 1250 : savingEnergy() ? 3000 : 2000);
         }
     };
     private void scheduleMedia(){
@@ -2668,13 +2700,23 @@ public class MainActivity extends Activity {
     private int selectionVersion;
     private final Set<String> stayAwake=new HashSet<>();
     private boolean energySaver;
+    private boolean savingEnergy() {
+        if(energySaver)return true;
+        if(!preferences.getBoolean("followBatterySaver",false))return false;
+        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+        return power!=null && power.isPowerSaveMode();
+    }
+    private boolean animateTabs() {
+        return preferences.getBoolean("tabMotion",true) &&
+            android.animation.ValueAnimator.areAnimatorsEnabled() && !savingEnergy();
+    }
     private int sleepMinutes;
     private boolean resumed;
     private final Runnable idleCheck=new Runnable() {
         public void run() {
             if(!resumed || root==null || sleepMinutes==0 || restricted())return;
             scanIdle();
-            root.postDelayed(this,energySaver?60000:30000);
+            root.postDelayed(this,savingEnergy()?60000:30000);
         }
     };
     private void scheduleCheck(){
@@ -2774,7 +2816,13 @@ public class MainActivity extends Activity {
         sheet.item("Energy Saver · "+(energySaver?"On":"Off"),R.drawable.settings,true,()->{
             energySaver=!energySaver;
             if(!temporary)preferences.edit().putBoolean("energySaver",energySaver).apply();
-            if(energySaver)purgePreviews();
+            if(savingEnergy())purgePreviews();
+            scheduleCheck();performance();
+        });
+        boolean followBattery=preferences.getBoolean("followBatterySaver",false);
+        sheet.item("Follow system Battery Saver · "+(followBattery?"On":"Off"),R.drawable.settings,!restricted(),()->{
+            preferences.edit().putBoolean("followBatterySaver",!followBattery).apply();
+            if(savingEnergy())purgePreviews();
             scheduleCheck();performance();
         });
         sheet.list.addView(sheetText("Energy Saver reduces motion, skips automatic thumbnails and checks idle tabs less often.",14,GRAY),MATCH,WRAP);
@@ -3587,6 +3635,7 @@ public class MainActivity extends Activity {
             .setPositiveButton("OK",null).show();
     }
     @Override protected void onPause() {
+        forgetPhrases();
         cancelOnline();
         if (current != null && current.web != null && !isInPictureInPictureMode() &&
             (!backgroundPlay || restricted()) && !current.capture) current.web.onPause();

@@ -325,3 +325,16 @@ test("focus timer is idle until started and catches up on visibility",()=>{
   assert.equal(nodes.message,"Focus session complete.");
   assert.equal(next,null);
 });
+test("new tab energy mode is opt-in, resettable and isolated from private windows", () => {
+  let data = "";
+  const store = {getItem:()=>data,setItem:(_,value)=>{data=value;}};
+  const first = launch(store);
+  assert.equal(first("#eco").checked,false);
+  first("#eco").checked=true;
+  first("#eco").onchange();
+  assert.equal(launch(store)("#eco").checked,true);
+  assert.equal(launch(store,"#private")("#eco").checked,false);
+  assert.equal(launch(store)("#eco").checked,true);
+  first("#reset").onclick();
+  assert.equal(launch(store)("#eco").checked,false);
+});

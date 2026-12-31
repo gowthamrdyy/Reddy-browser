@@ -74,6 +74,12 @@ int main(int argc, char** argv) {
       Added(n,(__bridge void*)child);
       Address(n,n==1 ? start : "https://example.org/"+std::to_string(n));
       Title(n,"Example "+std::to_string(n));
+      NSButton* plus = [shell valueForKey:@"add"];
+      NSScrollView* strip = [shell valueForKey:@"scroll"];
+      if (n == 1) assert(NSMinX(plus.frame) == NSMinX(strip.frame) + 198 + 8);
+      assert(NSMinX(plus.frame) <= NSMaxX(strip.frame) + 8);
+      assert(NSMaxX(plus.frame) <= plus.superview.bounds.size.width);
+      if (n == 12) assert(NSMinX(plus.frame) == NSMaxX(strip.frame) + 8);
     }
     NSDictionary* stableRows = [[shell valueForKey:@"rows"] copy];
     assert(stableRows.count == 12);
@@ -87,6 +93,11 @@ int main(int argc, char** argv) {
         assert(NSMinX(shell.content.frame) == 56);
       }
       NSDictionary* currentRows = [shell valueForKey:@"rows"];
+      NSView* indicator = [shell valueForKey:@"selectionMark"];
+      NSView* selectedRow = [currentRows[@(number)] firstObject];
+      assert(!indicator.hidden);
+      if (i < 9) assert(NSMidX(indicator.frame) == NSMidX(selectedRow.frame));
+      else assert(NSMidY(indicator.frame) == NSMidY(selectedRow.frame));
       for (NSNumber* key in stableRows) assert(currentRows[key] == stableRows[key]);
     }
     Select(1);
