@@ -285,7 +285,17 @@ class TabButton final : public CefButtonDelegate {
 class PanelArrival final : public CefTask {
  public:
   explicit PanelArrival(CefRefPtr<CefWindow> window)
-      : window_(window), target_(window->GetBounds()), start_(GetTickCount64()) {}
+      : window_(window), target_(window->GetBounds()), start_(GetTickCount64()) {
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
+    DEVMODEW mode{};
+    mode.dmSize = sizeof(mode);
+    HMONITOR monitor = MonitorFromWindow(window->GetWindowHandle(), MONITOR_DEFAULTTONEAREST);
+    if (GetMonitorInfoW(monitor, &info) &&
+        EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode) &&
+        mode.dmDisplayFrequency >= 24 && mode.dmDisplayFrequency <= 500)
+      hz_ = mode.dmDisplayFrequency;
+  }
   void Execute() override {
     if (!window_->IsValid() || window_->IsClosed() || (GetKeyState(VK_LBUTTON)&0x8000)) return;
     const auto now = window_->GetBounds();
@@ -294,12 +304,18 @@ class PanelArrival final : public CefTask {
     const double remaining = 1.0 - static_cast<double>(GetTickCount64()-start_)/195.0;
     offset_ = remaining <= 0 ? 0 : static_cast<int>(18*remaining*remaining*remaining + .5);
     window_->SetPosition(CefPoint(target_.x,target_.y+offset_));
-    if (offset_) CefPostDelayedTask(TID_UI,this,8);
+    if (offset_) {
+      const auto elapsed = GetTickCount64() - start_;
+      const auto frame = elapsed * hz_ / 1000 + 1;
+      const auto deadline = (frame * 1000 + hz_ - 1) / hz_;
+      CefPostDelayedTask(TID_UI, this, static_cast<int64_t>(deadline - elapsed));
+    }
   }
  private:
   CefRefPtr<CefWindow> window_;
   CefRect target_;
   ULONGLONG start_;
+  DWORD hz_ = 60;
   int offset_ = 0;
   IMPLEMENT_REFCOUNTING(PanelArrival);
 };
@@ -360,7 +376,7 @@ class TabPanel final : public CefWindowDelegate {
     window->CenterWindow(rail_ ? CefSize(292,610) : CefSize(800,500));
 #if defined(OS_WIN)
     BOOL motion = FALSE;
-    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&motion,0) && motion) {
+    if (!state_->saveEnergy && SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&motion,0) && motion) {
       CefRefPtr<PanelArrival> arrival(new PanelArrival(window));
       arrival->Execute();
     }

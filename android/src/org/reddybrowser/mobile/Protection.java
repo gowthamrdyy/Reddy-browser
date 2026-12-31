@@ -10,7 +10,14 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Immutable packaged rules. Request callbacks run off the UI thread. */
 public final class Protection {
     public enum Kind { AD, TRACKER }
-    private final Map<String,Kind> rules = new HashMap<>();
+    private final Map<String,Kind> rules;
+    private static Map<String,Kind> packaged;
+    // Only the validated packaged list is reusable. Decisions and counters belong to a window.
+    public static synchronized Protection bundled(java.util.function.Supplier<InputStream> open) {
+        if(packaged==null) packaged=Collections.unmodifiableMap(new Protection(open.get()).rules);
+        return new Protection(packaged);
+    }
+    private Protection(Map<String,Kind> packaged){rules=packaged;}
     private final Set<String> paused = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final Map<String,Boolean> adChoices = new ConcurrentHashMap<>();
     public final AtomicLong ads = new AtomicLong();
@@ -18,10 +25,12 @@ public final class Protection {
 
     private static final java.util.regex.Pattern RULE = java.util.regex.Pattern.compile("(ad|tracker) [a-z0-9-]+(\\.[a-z0-9-]+)+");
     public Protection(InputStream source) {
+        rules=new HashMap<>(6144);
+        java.util.regex.Matcher matcher=RULE.matcher("");
         try (BufferedReader input = new BufferedReader(new InputStreamReader(source,StandardCharsets.US_ASCII))) {
             String row;
             while ((row=input.readLine())!=null) {
-                if (!RULE.matcher(row).matches())
+                if (!matcher.reset(row).matches())
                     throw new IllegalArgumentException("Malformed protection rule");
                 int split = row.indexOf(' ');
                 if (rules.put(row.substring(split+1),split==2 ? Kind.AD : Kind.TRACKER)!=null)

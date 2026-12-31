@@ -101,17 +101,29 @@ int main(int argc, char** argv) {
     NSDictionary* stableRows = [[shell valueForKey:@"rows"] copy];
     assert(stableRows.count == 12);
     assert(NSMinX(shell.content.frame) == 8);
+    NSView* toggle = [shell valueForKey:@"side"];
+    NSView* accounts = [shell valueForKey:@"accounts"];
+    NSRect toggleBox = [toggle convertRect:toggle.bounds toView:nil];
+    NSRect accountBox = [accounts convertRect:accounts.bounds toView:nil];
     for (int i=0; i<20; ++i) {
       int number = 1+(i*7)%12;
       assert(Select(number) && selected==number);
       for (RDTab* tab in shell.tabs) assert(tab.view.hidden == (tab.number!=number));
       if (i==9) {
         [shell toggle:nil];
-        assert(NSMinX(shell.content.frame) == 56);
+        assert(NSMinX(shell.content.frame) == 212);
       }
       NSDictionary* currentRows = [shell valueForKey:@"rows"];
       NSView* indicator = [shell valueForKey:@"selectionMark"];
       NSView* selectedRow = [currentRows[@(number)] firstObject];
+      NSButton* closeButton = currentRows[@(number)][1];
+      assert(!closeButton.hidden && closeButton.tag == number);
+      assert(NSWidth(closeButton.frame)>=32 && NSHeight(closeButton.frame)>=32);
+      assert(NSContainsRect(selectedRow.frame,closeButton.frame));
+      assert(NSEqualRects(toggleBox,[toggle convertRect:toggle.bounds toView:nil]));
+      assert(NSEqualRects(accountBox,[accounts convertRect:accounts.bounds toView:nil]));
+      NSView* addTab = [shell valueForKey:@"add"];
+      assert(!NSIntersectsRect(toggleBox,[addTab convertRect:addTab.bounds toView:nil]));
       assert(!indicator.hidden);
       if (i < 9) assert(NSMidX(indicator.frame) == NSMidX(selectedRow.frame));
       else assert(NSMidY(indicator.frame) == NSMidY(selectedRow.frame));
@@ -185,6 +197,19 @@ int main(int argc, char** argv) {
       assert(tab.view.hidden == (tab != shell.current));
     }
     WaitFor("window after close", ^bool { return original.visible; });
+    [shell toggle:nil];
+    assert(![[shell valueForKey:@"vertical"] boolValue]);
+    NSButton* firstClose = [shell valueForKey:@"rows"][@2][1];
+    NSRect slot = firstClose.frame;
+    [shell closeTab:firstClose];
+    assert(asked_to_close == 2);
+    Detach(2);
+    WaitFor("close target", ^bool { return [shell tab:2].view.superview == nil; });
+    Removed(2);
+    NSButton* nextClose = [shell valueForKey:@"rows"][@3][1];
+    assert(NSEqualRects(slot,nextClose.frame));
+    [shell releaseTabWidth];
+    assert(![shell valueForKey:@"stripMonitor"]);
     [original orderOut:nil];
     auto defaults = NSUserDefaults.standardUserDefaults;
     NSString* profile = NSUUID.UUID.UUIDString;

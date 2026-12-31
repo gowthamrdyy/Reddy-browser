@@ -1,0 +1,43 @@
+name: Reddy 0.9 integration
+on:
+  push:
+    branches: [integration/reddy-0.9]
+    paths-ignore:
+      - 'scripts/performance_probe.py'
+      - '.github/workflows/performance.yml'
+      - '.github/workflows/reddy-09.yml'
+      - 'docs/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policies:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: bash android/check.sh
+  android:
+    uses: ./.github/workflows/android-device.yml
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+  home:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install playwright==1.55.0
+      - run: python3 tests/start_accounts.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: start-page-review
+          path: out/*.png
+          retention-days: 7

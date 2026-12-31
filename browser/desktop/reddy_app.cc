@@ -572,6 +572,13 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
 #endif
     constexpr unsigned int modifiers = EVENTFLAG_ALT_DOWN | EVENTFLAG_CONTROL_DOWN |
         EVENTFLAG_SHIFT_DOWN | EVENTFLAG_COMMAND_DOWN | EVENTFLAG_ALTGR_DOWN;
+#if defined(OS_WIN)
+    if (event.type == KEYEVENT_RAWKEYDOWN && event.windows_key_code == 'K' &&
+        (event.modifiers & modifiers) == EVENTFLAG_CONTROL_DOWN) {
+      if ((event.modifiers & EVENTFLAG_IS_REPEAT) != 0) return true;
+      return QuickActions(browser);
+    }
+#endif
     if (event.type == KEYEVENT_RAWKEYDOWN && !event.focus_on_editable_field &&
         (event.modifiers & modifiers) == EVENTFLAG_ALT_DOWN) {
       if (event.windows_key_code == 'G') return Show(browser,kGrid);
@@ -585,6 +592,74 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
   }
 
  private:
+#if defined(OS_WIN)
+  static constexpr int kGoogle = kTabMenu + 170;
+  static constexpr const char* google_urls[] = {
+    "https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmail.google.com%2F",
+    "https://accounts.google.com/AddSession?continue=https%3A%2F%2Fmail.google.com%2F",
+    "https://mail.google.com/", "https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fdrive.google.com%2F",
+    "https://classroom.google.com/", "https://meet.google.com/"};
+  bool QuickActions(CefRefPtr<CefBrowser> browser) {
+    auto host = browser->GetHost();
+    HWND owner = GetAncestor(host->GetWindowHandle(), GA_ROOT);
+    if (!owner || owner != GetForegroundWindow()) return false;
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return false;
+    AppendMenuW(menu, MF_STRING, kGrid, L"&All tabs");
+    AppendMenuW(menu, MF_STRING, kRail, L"&Vertical tabs");
+    if (state->order.Previous(browser->GetIdentifier()) >= 0)
+      AppendMenuW(menu, MF_STRING, kRecent, L"&Last active tab");
+    AppendMenuW(menu, MF_STRING, kAudio, host->IsAudioMuted() ? L"&Unmute tab" : L"&Mute tab");
+    AppendMenuW(menu, MF_STRING | (state->saveEnergy ? MF_CHECKED : MF_UNCHECKED),
+                kPower, L"&Energy Saver");
+    if (!host->GetRequestContext()->GetCachePath().empty()) {
+      HMENU accounts = CreatePopupMenu();
+      if (accounts) {
+        int id = kGoogle;
+        for (auto title : {L"Choose Gmail account", L"Sign in or add account", L"Gmail",
+                           L"Choose Drive account", L"Classroom", L"Meet"})
+          AppendMenuW(accounts, MF_STRING, static_cast<UINT_PTR>(id++), title);
+        if (!AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(accounts),
+                         L"&Google accounts (current tab)")) DestroyMenu(accounts);
+      }
+    }
+    HMENU commands = nullptr;
+    for (int i = 0; i < reddy::command_count; ++i) {
+      if (i == reddy::action_count || i == reddy::page_start) commands = nullptr;
+      if (Command(host,i) < 0) continue;
+      if (!commands) {
+        commands = CreatePopupMenu();
+        if (!commands) break;
+        const wchar_t* title = i < reddy::action_count ? L"&Tabs" :
+            i < reddy::page_start ? L"&Library" : L"&Page and settings";
+        if (!AppendMenuW(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(commands),title)) {
+          DestroyMenu(commands);
+          break;
+        }
+      }
+      AppendMenuA(commands, MF_STRING, static_cast<UINT_PTR>(i+1), reddy::ActionAt(i)->label);
+    }
+    RECT rect{};
+    GetWindowRect(owner,&rect);
+    const int choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_CENTERALIGN,
+                                      rect.left+(rect.right-rect.left)/2, rect.top+64, 0, owner, nullptr);
+    DestroyMenu(menu);
+    if (!choice || !browser->IsValid() || !IsWindow(owner) || GetForegroundWindow()!=owner) return true;
+    if (choice >= kGoogle && choice < kGoogle+6) {
+      auto frame = browser->GetMainFrame();
+      if (frame && !host->GetRequestContext()->GetCachePath().empty())
+        frame->LoadURL(google_urls[choice-kGoogle]);
+      return true;
+    }
+    if (choice >= kGrid && choice <= kRecent) Show(browser,choice);
+    else if (choice == kAudio) host->SetAudioMuted(!host->IsAudioMuted());
+    else if (choice == kPower) {
+      state->saveEnergy = !state->saveEnergy;
+      state->ResetPreview();
+    } else if (choice <= reddy::command_count) Run(browser,choice-1);
+    return true;
+  }
+#endif
   static int Command(CefRefPtr<CefBrowserHost> host, int index) {
 #if defined(OS_MAC)
     // Chrome command IDs are not valid for an embedded Alloy browser.
