@@ -137,7 +137,10 @@ def record(pkg, count):
         if match:
             break
     else:
-        raise RuntimeError("No completed workload. Inspect the emulator crash log.")
+        crash = adb("logcat", "-b", "crash", "-d", "-t", "80")
+        # The isolated emulator never opens remote pages. Report the exception class only.
+        cause = re.search(r"AndroidRuntime:\s+([\w.]+(?:Exception|Error))\b", crash)
+        raise RuntimeError(f"{count} tabs: " + (cause[1] if cause else "no completed workload"))
     adb("shell", "input", "keyevent", "HOME")
     time.sleep(.8)
     warm = start()
@@ -173,7 +176,7 @@ def run(root, out):
 if __name__ == "__main__":
     if not os.getenv("ANDROID_SERIAL","").startswith("emulator-"):
         raise SystemExit("Select a disposable Android emulator")
-    data = {"baseline":"61f106c300be9bad4f074bc090b28d26c48005a5", "candidate":os.getenv("GITHUB_SHA","workspace")}
+    data = {"baseline":"ee1449422c2b71d200682d9c1e6d674c06d14bc9", "candidate":os.getenv("GITHUB_SHA","workspace")}
     for key, path in [("before",Path("baseline/android")), ("after",private_probe.ANDROID)]:
         data[key] = {}
         try:
@@ -185,7 +188,7 @@ if __name__ == "__main__":
         Path("performance.json").write_text(json.dumps(data,indent=2))
     if any("error" in data[group] for group in ("before","after")):
         raise SystemExit("A measurement failed. See performance.json")
-    report = ["## Reddy Android performance versus 0.8 Alpha 6",
+    report = ["## Reddy Android performance versus build 58",
               "Five runs each on one emulator. Negative changes mean a smaller measurement.",
               "", "| Tabs | Metric | Before | After | Change |", "|---|---|---|---|---|"]
     for count in (1,10):

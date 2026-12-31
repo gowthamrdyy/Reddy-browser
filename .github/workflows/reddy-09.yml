@@ -2,6 +2,11 @@ name: Reddy 0.9 integration
 on:
   push:
     branches: [integration/reddy-0.9]
+    paths-ignore:
+      - 'scripts/performance_probe.py'
+      - '.github/workflows/performance.yml'
+      - '.github/workflows/reddy-09.yml'
+      - 'docs/**'
   workflow_dispatch:
 permissions:
   contents: read
