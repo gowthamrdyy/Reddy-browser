@@ -11,16 +11,20 @@ export GH_HOST=github.com
 dir="$HOME/.reddy-signing"
 mkdir -p "$dir"
 file="$dir/release.p12"
-vars=$(gh variable list --repo "$repo" --limit 1000 --json name,value --jq '.[]|select(.name=="REDDY_CERT_SHA256")|.value')
-keys=$(gh secret list --repo "$repo" --limit 1000 --json name --jq '.[].name')
+# Older gh versions lack --limit. Inspect every page before creating a key.
+vars=$(gh api --paginate "repos/$repo/actions/variables?per_page=100" --jq '.variables[] | select(.name=="REDDY_CERT_SHA256") | .value')
+keys=$(gh api --paginate "repos/$repo/actions/secrets?per_page=100" --jq '.secrets[].name')
+if [[ -z "$vars" ]] && grep -Eq '^REDDY_(KEYSTORE_B64|KEY_PASSWORD)$' <<<"$keys"; then
+  echo "Existing signing secrets have no pinned certificate. Verify the original signer before setup."; exit 1
+fi
 if [[ ! -f "$file" ]]; then
-  if [[ -n "$vars" ]] || grep -Eq '^REDDY_(KEYSTORE_B64|KEY_PASSWORD)$' <<<"$keys"; then
+  if [[ -n "$vars" ]]; then
     echo "An identity exists on GitHub. Restore the original keystore from backup."; exit 1
   fi
   echo "Choose a unique store password and save it in your password manager."
   keytool -genkeypair -alias reddy -keystore "$file" -storetype PKCS12 -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Reddy Browser"
 fi
-read -rsp "Confirm store password: " PASS
+IFS= read -rsp "Confirm store password: " PASS
 echo
 export PASS
 digest=$(keytool -exportcert -alias reddy -keystore "$file" -storepass:env PASS | openssl dgst -sha256 | awk '{print $NF}')
