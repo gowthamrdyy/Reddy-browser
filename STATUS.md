@@ -1,3 +1,9 @@
+## 0.8.0-alpha.6 · Mac download and clipboard hotfix
+
+- Control-click or right-click an image for Copy Image, Copy Image Address or Save Image As. Links have separate Copy Link Address and Save Link As commands. Image copying requests the decoded picture, separate from copying its URL.
+- Regular profiles accept same-origin HTTPS blob downloads alongside normal web files and local start-page exports. An AppKit Save As sheet selects the destination before CEF writes the file. Private profiles do not offer the new file-save actions.
+- No changes to streaming extraction or site codecs. Check on macOS with an ordinary image, a PDF link, a generated file and a cancelled save. Sites that suppress the context menu or draw images into a canvas may not expose an image source.
+
 ## 0.8.0-alpha.6 · Media detection, file saving and playback fallback (4–6)
 
 - Detect direct HTTPS audio/video and player source alternatives without requiring a separate download anchor. Observe nested player changes. Keep the control out of video fullscreen, PiP and Private. Manual access is available from Mac Downloads and Media, desktop context menus and the Android browser menu.

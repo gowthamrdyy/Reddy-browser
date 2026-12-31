@@ -1,3 +1,4 @@
+#include "../browser/desktop/download_source.h"
 #include "../browser/desktop/tab_order.h"
 #include "../browser/desktop/tab_actions.h"
 #include "../browser/desktop/file_url.h"
@@ -7,6 +8,17 @@
 #include <cassert>
 #include <iostream>
 int main() {
+  const std::string page = "https://campus.example:8443/files?x";
+  assert(reddy::SamePageBlob(page,"blob:https://campus.example:8443/test-id"));
+  for (const auto* unsafe : {"blob:null/a","blob:https://campus.example/id",
+       "blob:https://campus.example:8443.evil/id","blob:https://campus.example:8443@evil/id",
+       "blob:https://campus.example:8443/","file:///tmp/image.png","data:text/html;base64,WA=="})
+    assert(!reddy::SamePageBlob(page,unsafe));
+  assert(reddy::InlinePicture("data:image/png;base64,AA=="));
+  assert(!reddy::InlinePicture("data:image/svg+xml;base64,AA=="));
+  assert(!reddy::InlinePicture("data:text/html;base64,AA=="));
+  assert(!reddy::InlinePicture("data:image/jpeg;base64,"));
+  assert(!reddy::InlinePicture("https://example.org/data:image/png;base64,AA=="));
   reddy::TabOrder order;
   for (int i=1; i<=12; ++i) order.Add(i);
   reddy::SplitPair draft;

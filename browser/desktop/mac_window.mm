@@ -12,6 +12,19 @@ NSString* Text(const std::string& s) {
                                 encoding:NSUTF8StringEncoding] ?: @"";
 }
 std::string String(NSString* s) { return s.UTF8String ?: ""; }
+NSString* DownloadName(NSString* suggestion) {
+  NSString* name = suggestion.lastPathComponent;
+  NSCharacterSet* forbidden = [NSCharacterSet characterSetWithCharactersInString:@"/:\\\r\n\t\u202e\u202d"];
+  name = [[name componentsSeparatedByCharactersInSet:forbidden] componentsJoinedByString:@"_"];
+  if (!name.length || [name hasPrefix:@"."]) return @"Download";
+  return name;
+}
+bool CopyPicture(NSPasteboard* board, NSData* data) {
+  NSImage* image = [[NSImage alloc] initWithData:data];
+  if (!image.isValid) return false;
+  [board clearContents];
+  return [board writeObjects:@[image]];
+}
 NSColor* RGB(unsigned value) {
   return [NSColor colorWithSRGBRed:((value >> 16) & 255) / 255.
                             green:((value >> 8) & 255) / 255.
@@ -1844,6 +1857,46 @@ void Loading(int number, bool busy, bool back, bool forward) {
 void DeliverHover(int id, uint64_t ticket, const unsigned char* jpeg, std::size_t length) {
   NSImage* image = [[NSImage alloc] initWithData:[NSData dataWithBytes:jpeg length:length]];
   [shell thumbnail:image number:id ticket:ticket];
+}
+void ChooseDestination(const std::string& name, const std::string& origin,
+                       std::function<void(std::string)> accept) {
+  NSWindow* parent = shell.window;
+  if (!parent) return;
+  NSSavePanel* panel = [NSSavePanel savePanel];
+  panel.title = @"Save As";
+  panel.message = origin.empty() ? @"Save this download?" :
+      [@"Download from " stringByAppendingString:Text(origin)];
+  panel.nameFieldStringValue = DownloadName(Text(name));
+  panel.extensionHidden = NO;
+  panel.canCreateDirectories = YES;
+  panel.directoryURL = [NSFileManager.defaultManager URLsForDirectory:NSDownloadsDirectory
+                                                   inDomains:NSUserDomainMask].firstObject;
+  [panel beginSheetModalForWindow:parent completionHandler:^(NSModalResponse response) {
+    if (response == NSModalResponseOK && panel.URL.isFileURL) accept(String(panel.URL.path));
+  }];
+}
+void CopyText(const std::string& value) {
+  if (value.empty()) return;
+  NSPasteboard* board = NSPasteboard.generalPasteboard;
+  [board clearContents];
+  [board setString:Text(value) forType:NSPasteboardTypeString];
+}
+void ImageResult(int number, const std::string& page, const unsigned char* bytes, std::size_t size, bool save) {
+  if (shell.current.number != number || ![shell.current.url isEqual:Text(page)]) return;
+  NSData* data = size ? [NSData dataWithBytes:bytes length:size] : nil;
+  if (!data || (!save && !CopyPicture(NSPasteboard.generalPasteboard,data))) {
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = @"Image unavailable";
+    alert.informativeText = @"Try Save Image As or open the image on its original site.";
+    [alert beginSheetModalForWindow:shell.window completionHandler:nil];
+    return;
+  }
+  if (!save) return;
+  ChooseDestination("Image.png","",[data](std::string path) {
+    NSError* error = nil;
+    if (![data writeToFile:Text(path) options:NSDataWritingAtomic error:&error] && error)
+      [NSApp presentError:error];
+  });
 }
 void Download(const Transfer& transfer) { [shell transfer:transfer]; }
 }  // namespace reddy::mac

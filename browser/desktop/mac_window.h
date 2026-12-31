@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <string>
+#include <functional>
 
 // UI thread only. The native window owns the controls. No page or renderer
 // can call these functions. Browser identifiers are stable across reordering.
@@ -60,5 +61,8 @@ void Address(int id, const std::string& url);
 void Loading(int id, bool busy, bool back, bool forward);
 void Title(int id, const std::string& title);
 void Failure(int id, int code);
+void ChooseDestination(const std::string& name, const std::string& origin, std::function<void(std::string)> accept);
+void CopyText(const std::string& value);
+void ImageResult(int number, const std::string& page, const unsigned char* bytes, std::size_t size, bool save);
 void Download(const Transfer& transfer);
 }  // namespace reddy::mac

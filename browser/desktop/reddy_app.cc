@@ -25,6 +25,9 @@
 #if defined(OS_MAC)
 #include "tests/cefsimple/mac_window.h"
 #include "include/cef_download_handler.h"
+#include "include/cef_image.h"
+#include "tests/cefsimple/download_source.h"
+#include <vector>
 #include <map>
 namespace reddy::mac {
 namespace {
@@ -144,6 +147,12 @@ class CancelLoad final : public CefResourceRequestHandler {
 
 #if defined(OS_MAC)
 #include "tests/cefsimple/mac_downloads.h"
+constexpr int kCopyPicture = kTabMenu + 101;
+constexpr int kPictureAddress = kTabMenu + 102;
+constexpr int kSavePicture = kTabMenu + 103;
+constexpr int kLinkAddress = kTabMenu + 104;
+constexpr int kSaveLink = kTabMenu + 105;
+constexpr int kCopySelection = kTabMenu + 106;
 #endif
 
 class FilterHandler final : public CefRequestHandler {
@@ -263,6 +272,19 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
                            CefRefPtr<CefContextMenuParams> params,
                            CefRefPtr<CefMenuModel> model) override {
 #if defined(OS_MAC)
+    const auto source = params->GetSourceUrl();
+    const auto link = params->GetLinkUrl();
+    const auto picture = params->GetMediaType() == CM_MEDIATYPE_IMAGE;
+    if (picture && Downloads::Allowed(browser,source)) {
+      model->AddItem(kCopyPicture, "Copy Image");
+      if (!WebHost(source).empty()) model->AddItem(kPictureAddress, "Copy Image Address");
+      model->AddItem(kSavePicture, "Save Image As…");
+    }
+    if (!WebHost(link).empty()) model->AddItem(kLinkAddress, "Copy Link Address");
+    if (Downloads::Allowed(browser,link)) model->AddItem(kSaveLink, "Save Link As…");
+    if (!params->IsEditable() && !params->GetSelectionText().empty() &&
+        model->GetIndexOf(MENU_ID_COPY)<0)
+      model->AddItem(kCopySelection, "Copy");
     if (!params->IsEditable() && !params->GetSelectionText().empty() &&
         !browser->GetHost()->GetRequestContext()->GetCachePath().empty() &&
         params->GetPageUrl().ToString().rfind("https://",0)==0) {
@@ -379,6 +401,28 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
                             CefRefPtr<CefContextMenuParams> params, int id,
                             cef_event_flags_t) override {
 #if defined(OS_MAC)
+    if (id == kCopySelection) {
+      if (!params->IsEditable()) reddy::mac::CopyText(params->GetSelectionText().ToString());
+      return true;
+    }
+    if (id == kPictureAddress || id == kLinkAddress) {
+      const auto url = id == kPictureAddress ? params->GetSourceUrl() : params->GetLinkUrl();
+      if (!WebHost(url).empty()) reddy::mac::CopyText(url.ToString());
+      return true;
+    }
+    if (id == kSaveLink || id == kSavePicture || id == kCopyPicture) {
+      if (id != kSaveLink && params->GetMediaType()!=CM_MEDIATYPE_IMAGE) return true;
+      const auto url = id == kSaveLink ? params->GetLinkUrl() : params->GetSourceUrl();
+      auto main = browser->GetMainFrame();
+      if (!main || !Downloads::Allowed(browser,url)) return true;
+      if (id == kCopyPicture || (id == kSavePicture && reddy::InlinePicture(url.ToString()))) {
+        auto request = new PictureRequest(browser->GetIdentifier(),main->GetURL().ToString(),id == kSavePicture);
+        browser->GetHost()->DownloadImage(url,false,8192,false,request);
+      } else {
+        browser->GetHost()->StartDownload(url);
+      }
+      return true;
+    }
     if (id == kTabMenu + 90) {
       reddy::mac::Quote(browser->GetIdentifier(),params->GetPageUrl().ToString(),
                         params->GetSelectionText().ToString());

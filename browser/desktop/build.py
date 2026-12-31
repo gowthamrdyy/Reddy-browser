@@ -179,7 +179,7 @@ set_source_files_properties(mac_window.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
     (sample / "site_style.inc").write_text(json.dumps(script) + "\n", encoding="ascii")
     (sample / 'protection.inc').write_text(protection_rules(), encoding='ascii')
     shutil.copyfile(HERE / 'tab_actions.h', sample / 'tab_actions.h')
-    for header in ('tab_order.h', 'tab_panel.h', 'network_status.h', 'network_status.cc'):
+    for header in ('download_source.h', 'tab_order.h', 'tab_panel.h', 'network_status.h', 'network_status.cc'):
         shutil.copyfile(HERE / header, sample / header)
     ext = '*.mm' if mac else '*_win.cc'
     entries = [p for p in sample.glob(ext) if 'CefSettings settings;' in p.read_text(encoding='utf-8')]

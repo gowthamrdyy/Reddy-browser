@@ -34,6 +34,9 @@ class OverlayTest(unittest.TestCase):
                 self.assertIn("MacProfile" if mac else "WindowsProfile", text)
                 self.assertTrue((sample / "profile.h").is_file())
                 self.assertTrue((sample / "protection.h").is_file())
+                self.assertTrue((sample / "download_source.h").is_file())
+                if mac:
+                    self.assertTrue((sample / "mac_downloads.h").is_file())
                 self.assertTrue((sample / "network_status.cc").is_file())
                 self.assertTrue((sample / "network_status.h").is_file())
                 self.assertIn("target_sources(Reddy PRIVATE network_status.cc)",config.read_text())

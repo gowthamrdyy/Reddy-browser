@@ -61,12 +61,27 @@ int main(int argc, char** argv) {
           @"https://example.org#token",@"https://example.org/login",@"http://example.org",
           @"https://example.org:443",@"https://localhost",@"https://127.0.0.1"])
       assert(!RouteOrigin(value));
+    assert([DownloadName(@"../../Lecture 1.pdf") isEqual:@"Lecture 1.pdf"]);
+    assert([DownloadName(@".hidden") isEqual:@"Download"]);
+    assert([DownloadName(@"a:b.png") isEqual:@"a_b.png"]);
     puts("Mac address and profile route parsers passed");
     if (argc < 2) return 0;
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     [NSApp finishLaunching];
     std::string start = "file:///Example/ReddyStart.html#private";
+    // Never replace the user's general clipboard during fixture runs.
+    NSPasteboard* board = [NSPasteboard pasteboardWithUniqueName];
+    NSBitmapImageRep* pixel = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nullptr
+        pixelsWide:1 pixelsHigh:1 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+        isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:4 bitsPerPixel:32];
+    [pixel setColor:NSColor.redColor atX:0 y:0];
+    NSData* png = [pixel representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    assert(CopyPicture(board,png));
+    assert([board canReadObjectForClasses:@[NSImage.class] options:@{}]);
+    assert(!CopyPicture(board,[NSData data]));
+    assert([board canReadObjectForClasses:@[NSImage.class] options:@{}]);
+    [board releaseGlobally];
     Start("Private",start);
     WaitFor("initial window", ^bool { return shell.window.visible; });
     assert(NSApp.mainMenu.numberOfItems >= 5);
