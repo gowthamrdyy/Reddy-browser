@@ -19,6 +19,20 @@ on:
 permissions:
   contents: read
 jobs:
+  mac-window:
+    name: Mac tab lifecycle
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Exercise the native Mac window with twelve local views
+        run: |
+          clang++ -std=c++20 -fobjc-arc -mmacosx-version-min=13.0 -Wall -Wextra -Werror -Wno-unused-parameter \
+            tests/mac_window.mm browser/desktop/network_status.cc -framework AppKit -framework QuartzCore \
+            -o "$RUNNER_TEMP/mac-window-test"
+          "$RUNNER_TEMP/mac-window-test" --views
   native:
     name: CEF / ${{ matrix.target }}
     strategy:
@@ -38,13 +52,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Exercise the native Mac window with twelve local views
-        if: matrix.target == 'macosarm64'
-        run: |
-          clang++ -std=c++20 -fobjc-arc -mmacosx-version-min=13.0 -Wall -Wextra -Werror -Wno-unused-parameter \
-            tests/mac_window.mm browser/desktop/network_status.cc -framework AppKit -framework QuartzCore \
-            -o "$RUNNER_TEMP/mac-window-test"
-          "$RUNNER_TEMP/mac-window-test" --views
       - name: Build with the precompiled CEF standard distribution
         run: python browser/desktop/build.py --target ${{ matrix.target }} --fetch
       - name: Check output and collect build evidence

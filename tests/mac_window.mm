@@ -2,6 +2,29 @@
 // profile on disk, login, external pages, UI scripting or screen capture.
 #import "../browser/desktop/mac_window.mm"
 #include <cassert>
+#include <cstdio>
+#include <cstdlib>
+
+// The fixture owns the main thread. Pump AppKit until the actual condition
+// holds. A deadline is only a failure bound, never a signal to simulate CEF.
+static void WaitFor(const char* phase, bool (^ready)()) {
+  const auto deadline = NSProcessInfo.processInfo.systemUptime + 5.0;
+  while (!ready()) {
+    if (NSProcessInfo.processInfo.systemUptime >= deadline) {
+      std::fprintf(stderr, "%s timed out: tabs=%lu childViews=%lu selected=%d visible=%d\n",
+          phase, (unsigned long)shell.tabs.count, (unsigned long)shell.content.subviews.count,
+          shell.current.number, (int)shell.window.visible);
+      std::abort();
+    }
+    @autoreleasepool {
+      NSEvent* event = [NSApp nextEventMatchingMask:NSEventMaskAny
+          untilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]
+          inMode:NSDefaultRunLoopMode dequeue:YES];
+      if (event) [NSApp sendEvent:event];
+      [NSApp updateWindows];
+    }
+  }
+}
 
 namespace reddy::mac {
 static int selected = -1;
@@ -26,8 +49,10 @@ int main(int argc, char** argv) {
     if (argc < 2) return 0;
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    [NSApp finishLaunching];
     std::string start = "file:///Example/ReddyStart.html#private";
     Start("Private",start);
+    WaitFor("initial window", ^bool { return shell.window.visible; });
     assert(NSApp.mainMenu.numberOfItems >= 5);
     for (int n=1; n<=12; ++n) {
       NSView* child = [[NSView alloc] initWithFrame:shell.content.bounds];
@@ -49,14 +74,27 @@ int main(int argc, char** argv) {
     assert([address.stringValue isEqual:@"https://example.org/ReddyStart.html"]);
     [shell save:nil];
     assert(![[shell valueForKey:@"saved"] count] && ![[shell valueForKey:@"history"] count]);
+    NSWindow* original = shell.window;
+    NSView* closing = shell.current.view;
+    assert(closing && closing.superview == shell.content);
+    assert(shell.content.subviews.count == 12);
     [shell closeTab:nil];
     assert(asked_to_close==1);
     Detach(1);
-    [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.12]];
+    WaitFor("detach first child", ^bool { return closing.superview == nil; });
+    assert(shell.content.subviews.count == 11);
+    // In production OnBeforeClose follows destruction of the native view.
+    closing = nil;
     Removed(1);
     assert(shell.tabs.count==11 && shell.current.number==2 && !Select(1));
     assert(![[shell valueForKey:@"closed"] count]);
-    assert(shell.content.subviews.count==11 && shell.window.visible);
+    assert(shell.window == original);
+    assert(shell.content.subviews.count == 11);
+    for (RDTab* tab in shell.tabs) {
+      assert(tab.view.superview == shell.content);
+      assert(tab.view.hidden == (tab != shell.current));
+    }
+    WaitFor("window after close", ^bool { return original.visible; });
     puts("Mac window fixture passed with 12 tabs and 20 switches");
   }
 }
