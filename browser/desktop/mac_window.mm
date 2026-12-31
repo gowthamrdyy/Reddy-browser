@@ -79,12 +79,21 @@ NSString* Destination(NSString* input, NSInteger engine) {
 }  // namespace
 
 // Animate only native controls. Keep the web surface and hit targets at final size.
+static BOOL ReducedMotion() {
+  return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ||
+         NSProcessInfo.processInfo.lowPowerModeEnabled;
+}
+static CFTimeInterval MotionTime(NSView* view, double seconds) {
+  // Core Animation owns the actual presentation clock, including variable refresh.
+  NSInteger hz = view.window.screen.maximumFramesPerSecond;
+  return hz >= 24 && hz <= 500 ? round(seconds * hz) / hz : seconds;
+}
 static void RevealControl(NSView* view, CGFloat offset) {
-  if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion || view.inLiveResize) return;
+  if (ReducedMotion() || view.inLiveResize) return;
   CABasicAnimation* rise = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
   rise.fromValue = @(offset);
   rise.toValue = @0;
-  rise.duration = .21;
+  rise.duration = MotionTime(view,.19);
   rise.timingFunction = [CAMediaTimingFunction functionWithControlPoints:.2f :.8f :.2f :1.f];
   [view.layer addAnimation:rise forKey:@"arrival"];
 }
@@ -142,10 +151,10 @@ static void HoverTab(RDButton* button, BOOL inside);
   CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
   fade.fromValue = (__bridge id)(prior ?: NSColor.clearColor.CGColor);
   fade.toValue = (__bridge id)color.CGColor;
-  fade.duration = .13;
+  fade.duration = MotionTime(self,.12);
   layer.backgroundColor = color.CGColor;
   [layer removeAnimationForKey:@"selection"];
-  if (!NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion)
+  if (!ReducedMotion())
     [layer addAnimation:fade forKey:@"hover"];
 }
 - (void)mouseEntered:(NSEvent*)event {
@@ -264,7 +273,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   NSMutableArray<NSString*> *_saved, *_closed, *_history;
   NSMutableDictionary<NSNumber*, NSDictionary*>* _transfers;
   NSColor *_base, *_tint, *_tile, *_ink, *_quiet, *_active;
-  BOOL _vertical, _privateMode;
+  BOOL _vertical, _privateMode, _islands;
   NSInteger _engine;
   NSString* _prefs;
   NSMutableDictionary<NSString*,NSString*>* _routes;
@@ -311,6 +320,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _prefs = [@"Reddy." stringByAppendingString:_profile];
   NSDictionary* settings = _privateMode ? nil : [NSUserDefaults.standardUserDefaults dictionaryForKey:_prefs];
   _routes = [settings[@"siteProfiles"] mutableCopy] ?: [NSMutableDictionary dictionary];
+  _islands = !_privateMode && [settings[@"islands"] boolValue];
   _online = !_privateMode && [settings[@"googleSuggestions"] boolValue];
   _engine = [settings[@"engine"] integerValue];
   if (_engine < 0 || _engine >= 4) _engine = 0;
@@ -431,7 +441,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   if (!_privateMode)
     [NSUserDefaults.standardUserDefaults setObject:@{@"saved":_saved, @"engine":@(_engine), @"googleSuggestions":@(_online),
       @"downloadHistory":[NSUserDefaults.standardUserDefaults dictionaryForKey:_prefs][@"downloadHistory"] ?: @[],
-      @"siteProfiles":_routes, @"spaces":_spaces, @"notes":_notes, @"compactTabs":@(_vertical)} forKey:_prefs];
+      @"siteProfiles":_routes, @"spaces":_spaces, @"notes":_notes, @"islands":@(_islands), @"compactTabs":@(_vertical)} forKey:_prefs];
 }
 - (void)themeFrom:(RDTab*)tab {
   if (_privateMode || tab != _current || ![tab.url isEqual:_home] || ![tab.title hasPrefix:@"New tab · "]) return;
@@ -736,12 +746,12 @@ static void HoverTab(RDButton* button, BOOL inside) {
         [layer removeAnimationForKey:@"glide"];
         _selectionMark.frame = mark;
         if (NSEqualSizes(old.size,mark.size) && !_selectionMark.inLiveResize &&
-            !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+            !ReducedMotion()) {
           CABasicAnimation* glide = [CABasicAnimation animationWithKeyPath:@"position"];
           glide.fromValue = [NSValue valueWithPoint:start];
           glide.toValue = [NSValue valueWithPoint:layer.position];
           glide.timingFunction = [CAMediaTimingFunction functionWithControlPoints:.2f :.8f :.2f :1.f];
-          glide.duration = .22;
+          glide.duration = MotionTime(_selectionMark,.20);
           [layer addAnimation:glide forKey:@"glide"];
         }
       }
@@ -758,13 +768,13 @@ static void HoverTab(RDButton* button, BOOL inside) {
     }
     NSColor* color = item == t ? _active : NSColor.clearColor;
     if (![color isEqual:row.fill] || ![close.contentTintColor isEqual:_quiet]) {
-      if (row.fill && ![row.fill isEqual:color] && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+      if (row.fill && ![row.fill isEqual:color] && !ReducedMotion()) {
         CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
         fade.fromValue = (__bridge id)(row.layer.presentationLayer ?: row.layer).backgroundColor;
         fade.toValue = (__bridge id)color.CGColor;
         [row.layer removeAnimationForKey:@"hover"];
         fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-        fade.duration = .16;
+        fade.duration = MotionTime(row,.15);
         [row.layer addAnimation:fade forKey:@"selection"];
       }
       row.fill = color;
@@ -784,17 +794,17 @@ static void HoverTab(RDButton* button, BOOL inside) {
 
 - (void)choose:(NSButton*)button { [self activate:[self tab:(int)button.tag]]; }
 - (void)toggle:(id)sender { _vertical = !_vertical; [self persist]; [self layout];
-  if (!NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+  if (!ReducedMotion()) {
     CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
     fade.fromValue = @(_rail.layer.presentationLayer ? _rail.layer.presentationLayer.opacity : 0.84f);
     fade.toValue = @1;
-    fade.duration = .2;
+    fade.duration = MotionTime(_rail,.18);
     CABasicAnimation* slide = [CABasicAnimation animationWithKeyPath:
         (_vertical ? @"transform.translation.x" : @"transform.translation.y")];
     slide.fromValue = _vertical ? @(-12) : @8;
     slide.toValue = @0;
     slide.timingFunction = [CAMediaTimingFunction functionWithControlPoints:.2f :.8f :.2f :1.f];
-    slide.duration = .22;
+    slide.duration = MotionTime(_rail,.21);
     [_rail.layer addAnimation:slide forKey:@"slide"];
     [_rail.layer addAnimation:fade forKey:@"rail"];
   }
@@ -818,7 +828,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 - (void)home:(id)sender { Perform(Action::Home,_current.number); }
 - (void)reload:(id)sender { Perform(_current.busy ? Action::Stop : Action::Reload,_current.number); }
 - (void)animatePanel:(NSView*)panel {
-  if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) return;
+  if (ReducedMotion()) return;
   panel.wantsLayer = YES;
   CABasicAnimation* expand = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
   expand.fromValue = @0.94;
@@ -826,10 +836,10 @@ static void HoverTab(RDButton* button, BOOL inside) {
   CABasicAnimation* opacity = [CABasicAnimation animationWithKeyPath:@"opacity"];
   opacity.fromValue = @0;
   opacity.toValue = @1;
-  expand.duration = opacity.duration = .24;
+  expand.duration = opacity.duration = MotionTime(panel,.225);
   CAAnimationGroup* arrival = [CAAnimationGroup animation];
   arrival.animations = @[expand,opacity];
-  arrival.duration = .24;
+  arrival.duration = expand.duration;
   arrival.timingFunction = [CAMediaTimingFunction functionWithControlPoints:.18f :.8f :.2f :1.f];
   [panel.layer addAnimation:arrival forKey:@"panel"];
 }
@@ -837,7 +847,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   [_popover close];
   _popover = [[NSPopover alloc] init];
   _popover.behavior = NSPopoverBehaviorTransient;
-  _popover.animates = !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+  _popover.animates = !ReducedMotion();
   NSViewController* controller = [[NSViewController alloc] init];
   CGFloat h = MIN(476., 92.*((_tabs.count+1)/2) + 112.);
   controller.view = [[NSView alloc] initWithFrame:NSMakeRect(0,0,488,h)];
@@ -874,6 +884,17 @@ static void HoverTab(RDButton* button, BOOL inside) {
     NSString* host = _privateMode ? @"" : [NSURL URLWithString:tab.url ?: @""].host;
     if (!field.stringValue.length || [name localizedCaseInsensitiveContainsString:field.stringValue] ||
         [host localizedCaseInsensitiveContainsString:field.stringValue]) [matches addObject:tab];
+  }
+  if (_islands && !_privateMode) {
+    NSMutableOrderedSet<NSString*>* sites = [NSMutableOrderedSet orderedSet];
+    NSMutableDictionary<NSString*,NSMutableArray<RDTab*>*>* groups = [NSMutableDictionary dictionary];
+    for (RDTab* tab in matches) {
+      NSString* key = [NSURL URLWithString:tab.url ?: @""].host.lowercaseString ?: @"";
+      if (!groups[key]) { [sites addObject:key]; groups[key] = [NSMutableArray array]; }
+      [groups[key] addObject:tab];
+    }
+    [matches removeAllObjects];
+    for (NSString* site in sites) [matches addObjectsFromArray:groups[site]];
   }
   if (_popover.shown && NSApp.currentEvent.type == NSEventTypeKeyDown && NSApp.currentEvent.keyCode == 36 && matches.count) {
     [self activate:matches.firstObject];
@@ -951,6 +972,25 @@ static void HoverTab(RDButton* button, BOOL inside) {
       return;
     }
     if (choice != NSAlertThirdButtonReturn) return;
+  }
+  if (!_privateMode && SafeSource(dest)) {
+    RDTab* duplicate = [self resolve:dest excluding:_current];
+    if (duplicate) {
+      RDTab* source = _current;
+      NSAlert* prompt = [[NSAlert alloc] init];
+      prompt.messageText = @"Already open in another tab";
+      prompt.informativeText = [NSURL URLWithString:dest].host ?: @"";
+      [prompt addButtonWithTitle:@"Switch Tab"];
+      [prompt addButtonWithTitle:@"Open Here"];
+      [prompt addButtonWithTitle:@"Cancel"];
+      NSModalResponse answer = [prompt runModal];
+      if (source != _current || source.closing) return;
+      if (answer == NSAlertFirstButtonReturn) {
+        if ([_tabs containsObject:duplicate] && [duplicate.url isEqual:dest]) [self activate:duplicate];
+        return;
+      }
+      if (answer != NSAlertSecondButtonReturn) return;
+    }
   }
   Perform(Action::Navigate,_current.number,String(dest));
 }
@@ -1157,7 +1197,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   [_popover close];
   _popover = [[NSPopover alloc] init];
   _popover.behavior = NSPopoverBehaviorTransient;
-  _popover.animates = !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+  _popover.animates = !ReducedMotion();
   _popover.delegate = self;
   NSViewController* controller = [[NSViewController alloc] init];
   controller.view = [[NSView alloc] initWithFrame:NSMakeRect(0,0,315,58)];
@@ -1438,7 +1478,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   [_popover close];
   _popover = [[NSPopover alloc] init];
   _popover.behavior = NSPopoverBehaviorTransient;
-  _popover.animates = !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+  _popover.animates = !ReducedMotion();
   NSViewController* controller = [[NSViewController alloc] init];
   controller.view = [[NSView alloc] initWithFrame:NSMakeRect(0,0,380,400)];
   NSTextField* heading = Label(@"Downloads",18,NSFontWeightSemibold);
@@ -1757,6 +1797,31 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _first = _second = nil;
   if (_current == tab && !survivor.closing) [self activate:survivor];
 }
+- (void)toggleIslands:(id)sender {
+  _islands = !_islands;
+  [self persist];
+}
+- (void)quickActions:(id)sender {
+  if (!_current || _current.closing) return;
+  [_popover close];
+  NSMenu* menu = [[NSMenu alloc] initWithTitle:@"Quick Actions"];
+  [self add:menu title:@"Search tabs" icon:@"square.on.square" click:@selector(overview:) key:@""];
+  [self add:menu title:@"Find in page" icon:@"magnifyingglass" click:@selector(find:) key:@""];
+  [self command:menu title:@"Reading layout" icon:@"text.alignleft" action:Action::Read key:@""].representedObject = @"read";
+  [self command:menu title:@"Picture in Picture" icon:@"pip" action:Action::Media key:@""].representedObject = @"pip";
+  [self add:menu title:@"Site protection" icon:@"shield" click:@selector(shield:) key:@""];
+  if (!_privateMode) {
+    [menu addItem:NSMenuItem.separatorItem];
+    [self add:menu title:@"Tab Islands" icon:@"square.grid.2x2" click:@selector(toggleIslands:) key:@""].state =
+        _islands ? NSControlStateValueOn : NSControlStateValueOff;
+    [self add:menu title:@"Downloads" icon:@"arrow.down.circle" click:@selector(downloads:) key:@""];
+    [self add:menu title:@"Study and split view" icon:@"rectangle.split.2x1" click:@selector(study:) key:@""];
+    NSMenuItem* recent = [self add:menu title:@"Recently closed" icon:@"clock" click:nullptr key:@""];
+    recent.submenu = [[NSMenu alloc] init];
+    [self addLinks:_closed.reverseObjectEnumerator.allObjects to:recent.submenu];
+  }
+  [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,NSMinY(_address.bounds)) inView:_address];
+}
 - (void)menu:(id)sender {
   NSMenu* menu = [[NSMenu alloc] init];
   [self add:menu title:[@"Reddy  ·  " stringByAppendingString:_profile] icon:@"" click:nullptr key:@""];
@@ -1800,7 +1865,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.8.0-alpha.9",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.9.0",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {
@@ -1832,6 +1897,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   if (!_privateMode && [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.Passwords"])
     [self add:edit title:@"Open Apple Passwords" icon:@"key" click:@selector(passwords:) key:@"P"];
   [self add:edit title:@"Find…" icon:@"" click:@selector(find:) key:@"f"];
+  [self add:view title:@"Quick Actions" icon:@"" click:@selector(quickActions:) key:@"k"];
   [self add:view title:@"Privacy Screen" icon:@"" click:@selector(cover:) key:@"K"];
   [self add:view title:@"Open Location" icon:@"" click:@selector(focus:) key:@"l"];
   [self add:view title:@"Back" icon:@"" click:@selector(back:) key:@"["];
