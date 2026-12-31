@@ -64,6 +64,8 @@ NSString* Destination(NSString* input, NSInteger engine) {
 }
 }  // namespace
 
+@class RDButton;
+static void HoverTab(RDButton* button, BOOL inside);
 @interface RDButton : NSButton
 @property(nonatomic, strong) NSColor* fill;
 @end
@@ -89,10 +91,11 @@ NSString* Destination(NSString* input, NSInteger engine) {
   [self addTrackingArea:_tracking];
 }
 - (void)mouseEntered:(NSEvent*)event {
+  if (self.action == NSSelectorFromString(@"choose:")) HoverTab(self,YES);
   if (self.enabled) self.layer.backgroundColor =
       [NSColor.labelColor colorWithAlphaComponent:.12].CGColor;
 }
-- (void)mouseExited:(NSEvent*)event { self.layer.backgroundColor = self.fill.CGColor; }
+- (void)mouseExited:(NSEvent*)event { if (self.action == NSSelectorFromString(@"choose:")) HoverTab(self,NO); self.layer.backgroundColor = self.fill.CGColor; }
 @end
 
 // Match only bare, explicitly typed HTTPS origins. No URL from a page
@@ -155,15 +158,37 @@ static BOOL SafeSource(NSString* value) {
 - (void)refresh;
 - (void)layout;
 - (void)transfer:(const Transfer&)transfer;
+- (void)hover:(RDButton*)button inside:(BOOL)inside;
+- (void)hideHover;
+- (void)thumbnail:(NSImage*)image number:(int)number ticket:(uint64_t)ticket;
+- (void)themeFrom:(RDTab*)tab;
+- (void)renderDownloads;
+- (void)showCandidates:(NSArray<NSString*>*)candidates;
+- (void)stopTransfer:(NSButton*)button;
+- (void)cancelOnline;
 @end
 
 static RDShell* shell;
+static void HoverTab(RDButton* button, BOOL inside) {
+  if (button.target == shell) [shell hover:button inside:inside];
+}
 
 @implementation RDShell {
   NSView *_bar, *_rail, *_location, *_line;
   NSScrollView* _scroll;
   NSView* _suggestions;
+  NSView* _hoverCard;
+  NSImageView* _thumb;
+  __weak RDButton* _hoverButton;
+  uint64_t _ticket;
+  NSString* _finish;
+  NSColor* _accent;
+  __weak NSScrollView* _downloadList;
   NSArray<NSString*>* _candidates;
+  BOOL _online;
+  uint64_t _queryEpoch;
+  NSURLSessionDataTask* _suggestTask;
+  NSURLSession* _suggestSession;
   NSInteger _highlight;
   NSMutableDictionary<NSNumber*,NSArray*>* _rows;
   __weak NSScrollView* _matches;
@@ -222,6 +247,7 @@ static RDShell* shell;
   _prefs = [@"Reddy." stringByAppendingString:_profile];
   NSDictionary* settings = _privateMode ? nil : [NSUserDefaults.standardUserDefaults dictionaryForKey:_prefs];
   _routes = [settings[@"siteProfiles"] mutableCopy] ?: [NSMutableDictionary dictionary];
+  _online = !_privateMode && [settings[@"googleSuggestions"] boolValue];
   _engine = [settings[@"engine"] integerValue];
   if (_engine < 0 || _engine >= 4) _engine = 0;
   _vertical = ![settings[@"horizontal"] boolValue];
@@ -316,6 +342,13 @@ static RDShell* shell;
   _exitHint.textColor = NSColor.whiteColor;
   _exitHint.hidden = YES;
   [root addSubview:_exitHint];
+  _hoverCard = Surface(root,14);
+  _hoverCard.hidden = YES;
+  _hoverCard.layer.borderWidth = 1;
+  _hoverCard.layer.borderColor = [NSColor.grayColor colorWithAlphaComponent:.25].CGColor;
+  _thumb = [[NSImageView alloc] initWithFrame:NSMakeRect(8,8,208,122)];
+  _thumb.imageScaling = NSImageScaleProportionallyUpOrDown;
+  [_hoverCard addSubview:_thumb];
   _rows = [NSMutableDictionary dictionary];
   _suggestions = Surface(root,13);
   _suggestions.hidden = YES;
@@ -326,10 +359,58 @@ static RDShell* shell;
 }
 - (void)persist {
   if (!_privateMode)
-    [NSUserDefaults.standardUserDefaults setObject:@{@"saved":_saved, @"engine":@(_engine),
+    [NSUserDefaults.standardUserDefaults setObject:@{@"saved":_saved, @"engine":@(_engine), @"googleSuggestions":@(_online),
       @"siteProfiles":_routes, @"spaces":_spaces, @"notes":_notes, @"horizontal":@(!_vertical)} forKey:_prefs];
 }
+- (void)themeFrom:(RDTab*)tab {
+  if (_privateMode || tab != _current || ![tab.url isEqual:_home] || ![tab.title hasPrefix:@"New tab · "]) return;
+  NSArray<NSString*>* fields = [[tab.title substringFromIndex:[@"New tab · " length]] componentsSeparatedByString:@" #"];
+  if (fields.count != 2 || ![@[@"Light",@"Dark",@"Glass",@"AMOLED"] containsObject:fields[0]] ||
+      fields[1].length != 6 || [fields[1] rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"abcdefABCDEF0123456789"].invertedSet].location != NSNotFound) return;
+  unsigned color = 0;
+  if (![[NSScanner scannerWithString:fields[1]] scanHexInt:&color]) return;
+  if ([_finish isEqual:fields[0]] && [_accent isEqual:RGB(color)]) return;
+  _finish = fields[0];
+  _accent = RGB(color);
+  _window.appearance = [_finish isEqual:@"Glass"] ? nil :
+      [NSAppearance appearanceNamed:[_finish isEqual:@"Light"] ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
+  [self layout];
+}
+- (void)hideHover {
+  if (!_hoverButton && _hoverCard.hidden) return;
+  ++_ticket;
+  _hoverButton = nil;
+  _hoverCard.hidden = YES;
+  _thumb.image = nil;
+  RequestHover(0,0);
+}
+- (void)hover:(RDButton*)button inside:(BOOL)inside {
+  if (!inside) { if (_hoverButton == button) [self hideHover]; return; }
+  [self hideHover];
+  if (_privateMode || _video || button.window != _window || _popover.shown ||
+      button.tag == _current.number || !_window.isKeyWindow) return;
+  _hoverButton = button;
+  uint64_t ticket = ++_ticket;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 280*NSEC_PER_MSEC),dispatch_get_main_queue(), ^{
+    if (ticket == self->_ticket && self->_hoverButton == button && button.window == self->_window && self->_window.isKeyWindow)
+      RequestHover((int)button.tag,ticket);
+  });
+}
+- (void)thumbnail:(NSImage*)image number:(int)number ticket:(uint64_t)ticket {
+  RDButton* button = _hoverButton;
+  if (!image || _privateMode || !button || button.tag != number || ticket != _ticket ||
+      _video || button.window != _window || !_window.isKeyWindow || ![self tab:number]) return;
+  NSRect rect = [button convertRect:button.bounds toView:_window.contentView];
+  CGFloat x = _vertical ? NSMaxX(rect)+12 : MIN(NSMinX(rect),_window.contentView.bounds.size.width-234);
+  CGFloat y = _vertical ? MAX(12.,NSMidY(rect)-69) : NSMinY(rect)-147;
+  _hoverCard.frame = NSMakeRect(x,y,224,138);
+  _hoverCard.layer.backgroundColor = _tile.CGColor;
+  _thumb.image = image;
+  _hoverCard.hidden = NO;
+}
+- (void)windowDidResignKey:(NSNotification*)notification { [self hideHover]; [self cancelOnline]; _suggestions.hidden = YES; }
 - (void)layout {
+  [self hideHover];
   const BOOL dark = [[_window.effectiveAppearance bestMatchFromAppearancesWithNames:
       @[NSAppearanceNameAqua,NSAppearanceNameDarkAqua]] isEqual:NSAppearanceNameDarkAqua];
   _base = RGB(dark ? 0x171819 : 0xf2f1ee);
@@ -338,8 +419,15 @@ static RDShell* shell;
   _tile = RGB(dark ? 0x27282b : 0xffffff);
   _tint = RGB(_privateMode ? (dark ? 0xcab6ff : 0x6849be) : (dark ? 0xffbc84 : 0xa24718));
   _active = RGB(dark ? 0x393a3d : 0xffffff);
+  if (_accent && !_privateMode) {
+    _base = [_finish isEqual:@"AMOLED"] ? NSColor.blackColor :
+        [_base blendedColorWithFraction:.075 ofColor:_accent] ?: _base;
+    _active = [_base blendedColorWithFraction:(dark ? .24 : .32) ofColor:_accent] ?: _active;
+    _tint = [_accent blendedColorWithFraction:(dark ? .25 : .48) ofColor:_ink] ?: _tint;
+  }
   _window.backgroundColor = _base;
   _location.layer.backgroundColor = _tile.CGColor;
+  [self cancelOnline];
   _suggestions.hidden = YES;
   _location.layer.borderColor = [_quiet colorWithAlphaComponent:.20].CGColor;
   _location.layer.borderWidth = 1;
@@ -413,6 +501,7 @@ static RDShell* shell;
 }
 - (void)presentPage:(RDTab*)tab {
   _video = tab;
+  if (_video) [_popover close];
   [_popover close];
   NSUInteger generation = ++_hintGeneration;
   _exitHint.hidden = !tab;
@@ -471,11 +560,13 @@ static RDShell* shell;
 }
 - (void)activate:(RDTab*)tab {
   if (!tab || tab.closing) return;
+  [self hideHover];
   if (_video && tab != _video) [self leavePage];
   [_popover close];
   [_window makeFirstResponder:nil];
   if (tab != _first && tab != _second) _first = _second = nil;
   _current = tab;
+  [self themeFrom:tab];
   _lastQuery = nil;
   [self refresh];
   [_window makeKeyAndOrderFront:nil];
@@ -697,24 +788,101 @@ static RDShell* shell;
 }
 - (void)acceptSuggestion:(NSButton*)sender {
   if ((NSUInteger)sender.tag >= _candidates.count) return;
-  _address.stringValue = _candidates[(NSUInteger)sender.tag];
+  NSString* phrase = _candidates[(NSUInteger)sender.tag];
+  if (![phrase hasPrefix:@"https://"]) {
+    NSString* query = [phrase stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet];
+    [_window makeFirstResponder:nil];
+    Perform(Action::Navigate,_current.number,String([@"https://www.google.com/search?q=" stringByAppendingString:query]));
+    return;
+  }
+  _address.stringValue = phrase;
   [self go:sender];
+}
+- (void)cancelOnline {
+  ++_queryEpoch;
+  [_suggestTask cancel];
+  _suggestTask = nil;
+}
+- (void)toggleOnline:(id)sender {
+  if (_privateMode) return;
+  [self cancelOnline];
+  if (!_online) {
+    NSAlert* ask = [[NSAlert alloc] init];
+    ask.messageText = @"Enable Google suggestions?";
+    ask.informativeText = @"While typing in the address bar, eligible text is sent to Google even with another search engine. Choosing a Google suggestion searches Google. Private windows stay local.";
+    [ask addButtonWithTitle:@"Enable"];
+    [ask addButtonWithTitle:@"Cancel"];
+    if ([ask runModal] != NSAlertFirstButtonReturn) return;
+  }
+  _online = !_online;
+  [self persist];
+}
+- (BOOL)stillEditing:(NSString*)term epoch:(uint64_t)epoch {
+  return _online && !_privateMode && !_video && _window.isKeyWindow &&
+      _address.currentEditor && epoch == _queryEpoch && [_address.stringValue isEqual:term];
+}
+- (void)fetchPhrases:(NSString*)term local:(NSArray<NSString*>*)local epoch:(uint64_t)epoch {
+  if (![self stillEditing:term epoch:epoch]) return;
+  if (!_suggestSession) {
+    NSURLSessionConfiguration* config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
+    config.HTTPShouldSetCookies = NO;
+    config.HTTPCookieStorage = nil;
+    config.URLCredentialStorage = nil;
+    config.URLCache = nil;
+    config.timeoutIntervalForResource = 4;
+    _suggestSession = [NSURLSession sessionWithConfiguration:config];
+  }
+  NSString* query = [term stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.alphanumericCharacterSet];
+  NSURL* endpoint = [NSURL URLWithString:[@"https://suggestqueries.google.com/complete/search?client=firefox&q=" stringByAppendingString:query]];
+  __weak RDShell* owner = self;
+  _suggestTask = [_suggestSession dataTaskWithURL:endpoint completionHandler:^(NSData* bytes, NSURLResponse* response, NSError* error) {
+    if (error || !bytes.length || bytes.length > 32768 || ![response.URL.host isEqual:@"suggestqueries.google.com"]) return;
+    NSArray* result = [NSJSONSerialization JSONObjectWithData:bytes options:0 error:nullptr];
+    if (![result isKindOfClass:NSArray.class] || [result count]<2 || ![result[0] isEqual:term] ||
+        ![result[1] isKindOfClass:NSArray.class]) return;
+    NSMutableArray<NSString*>* all = [local mutableCopy];
+    for (NSString* phrase in result[1]) {
+      if (all.count>=6) break;
+      if (![phrase isKindOfClass:NSString.class] || ![phrase length] || [phrase length]>100 ||
+          [phrase rangeOfString:@"^[\\p{L}\\p{M}0-9 '-]+$" options:NSRegularExpressionSearch].location == NSNotFound) continue;
+      if (![all containsObject:phrase]) [all addObject:phrase];
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      RDShell* host = owner;
+      if (host && [host stillEditing:term epoch:epoch] && host->_highlight<0 && all.count>local.count)
+        [host showCandidates:all];
+    });
+  }];
+  [_suggestTask resume];
 }
 - (void)controlTextDidChange:(NSNotification*)note {
   if (note.object != _address) return;
+  [self cancelOnline];
   _suggestions.hidden = YES;
   _highlight = -1;
   NSString* term = _address.stringValue;
   if (_privateMode || !term.length || _video) return;
   NSMutableOrderedSet<NSString*>* matches = [NSMutableOrderedSet orderedSet];
   for (NSString* link in [_saved arrayByAddingObjectsFromArray:_history]) {
+    if (![link hasPrefix:@"https://"]) continue;
     NSURL* u = [NSURL URLWithString:link];
     if (!u.host.length || u.query || u.fragment || u.user || u.password) continue;
     if ([u.host localizedCaseInsensitiveContainsString:term] || [u.path localizedCaseInsensitiveContainsString:term])
       [matches addObject:link];
     if (matches.count == 5) break;
   }
-  _candidates = matches.array;
+  NSArray<NSString*>* local = matches.array;
+  [self showCandidates:local];
+  if (_online && term.length>=3 && term.length<=64 && ![term.lowercaseString isEqual:@"localhost"] &&
+      [term rangeOfString:@"^[\\p{L}\\p{M} ]+$" options:NSRegularExpressionSearch].length==term.length) {
+    uint64_t epoch = _queryEpoch;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,350*NSEC_PER_MSEC),dispatch_get_main_queue(), ^{
+      [self fetchPhrases:term local:local epoch:epoch];
+    });
+  }
+}
+- (void)showCandidates:(NSArray<NSString*>*)matches {
+  _candidates = [matches copy];
   if (!matches.count) return;
   NSRect box = [_location convertRect:_location.bounds toView:_suggestions.superview];
   CGFloat h = matches.count * 36 + 12;
@@ -727,7 +895,9 @@ static RDShell* shell;
                           name:url parent:_suggestions click:@selector(acceptSuggestion:)];
     b.tag = i++;
     b.frame = NSMakeRect(6,h-6-i*36,box.size.width-12,34);
-    b.title = [@"  " stringByAppendingString:url];
+    BOOL remote = ![url hasPrefix:@"https://"];
+    if (remote) b.image = Symbol(@"magnifyingglass");
+    b.title = [(remote ? @"  Google · " : @"  ") stringByAppendingString:url];
     b.imagePosition = NSImageLeading;
     b.alignment = NSTextAlignmentLeft;
     [(NSCell*)b.cell setLineBreakMode:NSLineBreakByTruncatingTail];
@@ -739,6 +909,7 @@ static RDShell* shell;
 }
 - (void)controlTextDidEndEditing:(NSNotification*)note {
   if (note.object != _address) return;
+  [self cancelOnline];
   _suggestions.hidden = YES;
   _location.layer.borderColor = [_quiet colorWithAlphaComponent:.20].CGColor;
   dispatch_async(dispatch_get_main_queue(), ^{ [self refresh]; });
@@ -922,45 +1093,104 @@ static RDShell* shell;
       if (![_transfers[number][@"running"] boolValue]) { [_transfers removeObjectForKey:number]; break; }
     }
   }
-  _downloads.image = Symbol(t.running ? @"arrow.down.circle.fill" : @"arrow.down.circle");
+  if (_downloadList && _popover.shown && _downloadList.window) [self renderDownloads];
+  BOOL running = NO;
+  for (NSDictionary* item in _transfers.allValues) if ([item[@"running"] boolValue]) running = YES;
+  _downloads.image = Symbol(running ? @"arrow.down.circle.fill" : @"arrow.down.circle");
   _downloads.toolTip = [NSString stringWithFormat:@"%@ · %@",label,progress];
 }
-- (void)manage:(NSMenuItem*)item {
-  ChangeDownload([item.representedObject unsignedIntValue],static_cast<DownloadAction>(item.tag));
+- (void)operateTransfer:(NSButton*)button {
+  NSNumber* key = @((uint32_t)button.tag);
+  NSDictionary* entry = _transfers[key];
+  if (!entry) return;
+  if ([entry[@"running"] boolValue]) {
+    ChangeDownload(key.unsignedIntValue,button.action == @selector(stopTransfer:) ? DownloadAction::Cancel :
+        [entry[@"paused"] boolValue] ? DownloadAction::Resume : DownloadAction::Pause);
+  } else if ([entry[@"complete"] boolValue] && [entry[@"path"] length]) {
+    [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:entry[@"path"]]]];
+  }
 }
-- (void)reveal:(NSMenuItem*)item {
-  [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[[NSURL fileURLWithPath:item.representedObject]]];
-}
-- (void)downloads:(id)sender {
-  NSMenu* menu = [[NSMenu alloc] init];
-  if (!_transfers.count) [self add:menu title:@"No downloads this session" icon:@"arrow.down.circle" click:nullptr key:@""];
+- (void)stopTransfer:(NSButton*)button { [self operateTransfer:button]; }
+- (void)renderDownloads {
+  NSScrollView* list = _downloadList;
+  if (!list) return;
+  NSView* doc = list.documentView;
+  NSPoint old = list.contentView.bounds.origin;
+  CGFloat distance = MAX(0.,doc.frame.size.height - old.y - list.contentView.bounds.size.height);
+  for (NSView* v in [doc.subviews copy]) [v removeFromSuperview];
+  NSMutableArray* rows = [NSMutableArray array];
+  CGFloat height = 0.;
   for (NSString* group in @[@"In progress",@"Completed",@"Stopped"]) {
-    NSMenu* section = [[NSMenu alloc] initWithTitle:group];
+    BOOL started = NO;
     for (NSNumber* key in [[_transfers.allKeys sortedArrayUsingSelector:@selector(compare:)] reverseObjectEnumerator]) {
-    NSDictionary* entry = _transfers[key];
-    NSString* category = [entry[@"running"] boolValue] ? @"In progress" :
-        [entry[@"complete"] boolValue] ? @"Completed" : @"Stopped";
-    if (![group isEqual:category]) continue;
-    [self add:section title:[NSString stringWithFormat:@"%@ · %@",entry[@"name"],entry[@"source"]]
-         icon:@"doc" click:nullptr key:@""];
-    [self add:section title:entry[@"progress"] icon:@"" click:nullptr key:@""];
-    if ([entry[@"running"] boolValue]) {
-      BOOL paused = [entry[@"paused"] boolValue];
-      NSMenuItem* item = [self add:section title:paused ? @"Resume" : @"Pause" icon:paused ? @"play" : @"pause"
-                             click:@selector(manage:) key:@""];
-      item.tag = static_cast<NSInteger>(paused ? DownloadAction::Resume : DownloadAction::Pause);
-      item.representedObject = key;
-      NSMenuItem* cancel = [self add:section title:@"Cancel" icon:@"xmark" click:@selector(manage:) key:@""];
-      cancel.tag = static_cast<NSInteger>(DownloadAction::Cancel);
-      cancel.representedObject = key;
-    } else if ([entry[@"complete"] boolValue] && [entry[@"path"] length]) {
-      [self add:section title:@"Show in Finder" icon:@"folder" click:@selector(reveal:) key:@""].representedObject = entry[@"path"];
+      NSDictionary* entry = _transfers[key];
+      NSString* state = [entry[@"running"] boolValue] ? @"In progress" :
+          [entry[@"complete"] boolValue] ? @"Completed" : @"Stopped";
+      if (![group isEqual:state]) continue;
+      if (!started) { [rows addObject:group]; height+=30; started=YES; }
+      [rows addObject:key]; height+=70;
     }
   }
-    if (section.numberOfItems)
-      [self add:menu title:group icon:@"folder" click:nullptr key:@""].submenu = section;
+  if (!rows.count) [rows addObject:@"No downloads this session"];
+  height = MAX(height,list.contentView.bounds.size.height);
+  doc.frame = NSMakeRect(0,0,344,height);
+  CGFloat y = height;
+  for (id key in rows) {
+    if ([key isKindOfClass:NSString.class]) {
+      y -= 30;
+      NSTextField* label = Label(key,12,NSFontWeightSemibold);
+      label.frame = NSMakeRect(6,y,320,22);
+      label.textColor = _quiet;
+      [doc addSubview:label];
+      continue;
+    }
+    y -= 70;
+    NSDictionary* entry = _transfers[key];
+    NSTextField* name = Label(entry[@"name"],13,NSFontWeightMedium);
+    name.frame = NSMakeRect(6,y+43,254,20);
+    [doc addSubview:name];
+    NSTextField* origin = Label(entry[@"source"],11,NSFontWeightRegular);
+    origin.frame = NSMakeRect(6,y+25,254,17);
+    origin.textColor = _quiet;
+    [doc addSubview:origin];
+    NSTextField* progress = Label(entry[@"progress"],11,NSFontWeightRegular);
+    progress.frame = NSMakeRect(6,y+5,330,18);
+    [doc addSubview:progress];
+    BOOL running = [entry[@"running"] boolValue], paused = [entry[@"paused"] boolValue];
+    if (running || ([entry[@"complete"] boolValue] && [entry[@"path"] length])) {
+      RDButton* button = [self button:running ? (paused ? @"play" : @"pause") : @"folder"
+          name:running ? (paused ? @"Resume" : @"Pause") : @"Show in Finder" parent:doc click:@selector(operateTransfer:)];
+      button.tag = [key integerValue];
+      button.frame = NSMakeRect(265,y+27,32,32);
+      if (running) {
+        RDButton* cancel = [self button:@"xmark" name:@"Cancel download" parent:doc click:@selector(stopTransfer:)];
+        cancel.tag = button.tag;
+        cancel.frame = NSMakeRect(303,y+27,32,32);
+      }
+    }
   }
-  [self show:menu at:_downloads];
+  [doc scrollPoint:NSMakePoint(0,MAX(0.,height-list.contentView.bounds.size.height-distance))];
+}
+- (void)downloads:(id)sender {
+  [self hideHover];
+  [_popover close];
+  _popover = [[NSPopover alloc] init];
+  _popover.behavior = NSPopoverBehaviorTransient;
+  NSViewController* controller = [[NSViewController alloc] init];
+  controller.view = [[NSView alloc] initWithFrame:NSMakeRect(0,0,380,348)];
+  NSTextField* heading = Label(@"Downloads",18,NSFontWeightSemibold);
+  heading.frame = NSMakeRect(18,304,340,26);
+  [controller.view addSubview:heading];
+  NSScrollView* list = [[NSScrollView alloc] initWithFrame:NSMakeRect(12,12,356,284)];
+  list.drawsBackground = NO;
+  list.hasVerticalScroller = YES;
+  list.scrollerStyle = NSScrollerStyleOverlay;
+  list.documentView = [[NSView alloc] initWithFrame:NSZeroRect];
+  [controller.view addSubview:list];
+  _downloadList = list;
+  _popover.contentViewController = controller;
+  [self renderDownloads];
+  [_popover showRelativeToRect:_downloads.bounds ofView:_downloads preferredEdge:_vertical ? NSRectEdgeMaxY : NSRectEdgeMinY];
 }
 - (void)changeEngine:(NSMenuItem*)item { _engine = item.tag; [self persist]; [self refresh]; }
 - (void)passwords:(NSMenuItem*)item {
@@ -969,6 +1199,8 @@ static RDShell* shell;
       configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
 }
 - (void)cover:(id)sender {
+  [self hideHover];
+  [self cancelOnline];
   [_popover close];
   [_window makeFirstResponder:nil];
   _window.contentView.hidden = YES;
@@ -1275,12 +1507,16 @@ static RDShell* shell;
     item.tag = [Engines() indexOfObject:name];
     item.state = item.tag == _engine ? NSControlStateValueOn : NSControlStateValueOff;
   }
+  if (!_privateMode) {
+    NSMenuItem* live = [self add:menu title:@"Google suggestions" icon:@"magnifyingglass" click:@selector(toggleOnline:) key:@""];
+    live.state = _online ? NSControlStateValueOn : NSControlStateValueOff;
+  }
   [self add:menu title:@"About Reddy" icon:@"info.circle" click:@selector(about:) key:@""];
   [self show:menu at:_more];
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.10",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.11",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {
@@ -1376,6 +1612,7 @@ void Detach(int number) {
   RDTab* tab = [shell tab:number];
   if (!tab || tab.closing) return;
   PageFullscreen(number,false);
+  [shell hideHover];
   tab.closing = YES;
   dispatch_async(dispatch_get_main_queue(), ^{
     if (shell.current == tab) [shell.window makeFirstResponder:nil];
@@ -1390,6 +1627,7 @@ void Removed(int number) {
   NSUInteger old = [shell.tabs indexOfObject:tab];
   [shell.tabs removeObject:tab];
   if (!shell.tabs.count) {
+    [shell cancelOnline];
     shell.current = nil;
     [shell.window orderOut:nil];
   } else if (shell.current == tab) {
@@ -1401,6 +1639,7 @@ void Removed(int number) {
 void Address(int number, const std::string& url) {
   RDTab* tab = [shell tab:number];
   if (!tab) return;
+  [shell hideHover];
   tab.url = Text(url);
   tab.title = nil;
   tab.error = 0;
@@ -1415,7 +1654,9 @@ void Quote(int number, const std::string& source, const std::string& quote) {
     [shell quickNote:Text(quote)];
 }
 void Title(int number, const std::string& title) {
-  [shell tab:number].title = Text(title);
+  RDTab* tab = [shell tab:number];
+  tab.title = Text(title);
+  [shell themeFrom:tab];
   [shell refresh];
 }
 void Failure(int number, int code) {
@@ -1424,11 +1665,16 @@ void Failure(int number, int code) {
 }
 void Loading(int number, bool busy, bool back, bool forward) {
   RDTab* tab = [shell tab:number];
+  if (busy) [shell hideHover];
   tab.busy = busy;
   tab.back = back;
   tab.forward = forward;
   if (busy) tab.error = 0;
   [shell refresh];
+}
+void DeliverHover(int id, uint64_t ticket, const unsigned char* jpeg, std::size_t length) {
+  NSImage* image = [[NSImage alloc] initWithData:[NSData dataWithBytes:jpeg length:length]];
+  [shell thumbnail:image number:id ticket:ticket];
 }
 void Download(const Transfer& transfer) { [shell transfer:transfer]; }
 }  // namespace reddy::mac

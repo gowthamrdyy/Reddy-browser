@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <cstddef>
 #include <string>
 
 // UI thread only. The native window owns the controls. No page or renderer
@@ -43,6 +44,8 @@ void Focused(int number);
 void Quote(int number, const std::string& source, const std::string& quote);
 void Perform(Action action, int id, const std::string& value = {});
 Shield Inspect(int id);
+void RequestHover(int id, uint64_t ticket);
+void DeliverHover(int id, uint64_t ticket, const unsigned char* jpeg, std::size_t length);
 void ChangeDownload(uint32_t id, DownloadAction action);
 
 // Implemented by AppKit.

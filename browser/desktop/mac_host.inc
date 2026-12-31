@@ -39,6 +39,22 @@ Shield Inspect(int id) {
           guard.Paused(domain), browser->GetHost()->IsAudioMuted()};
 }
 
+void RequestHover(int id, uint64_t ticket) {
+  auto* client = static_cast<ReddyClient*>(SimpleHandler::GetInstance());
+  if (!client || client->IsClosing()) return;
+  auto state = client->tabs()->state;
+  if (state->panel) return;
+  state->ResetPreview();
+  if (id <= 0 || state->saveEnergy) return;
+  auto label = PreviewLabel(id);
+  if (label == "Loading..." || label.find('.') == std::string::npos) return;
+  auto browser = CefBrowserHost::GetBrowserByIdentifier(id);
+  if (!browser || !browser->IsValid()) return;
+  CefRefPtr<HoverFrame> observer = new HoverFrame(ticket,label);
+  state->pending = browser->GetHost()->AddDevToolsMessageObserver(observer);
+  if (state->pending) observer->Inspect(browser);
+}
+
 void ChangeDownload(uint32_t id, DownloadAction action) {
   auto* client = static_cast<ReddyClient*>(SimpleHandler::GetInstance());
   if (!client) return;

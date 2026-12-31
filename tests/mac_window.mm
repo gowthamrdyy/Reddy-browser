@@ -42,6 +42,7 @@ void Perform(Action action, int number, const std::string&) {
   if (action == Action::Close) asked_to_close = number;
 }
 Shield Inspect(int) { return {}; }
+void RequestHover(int, uint64_t) {}
 void ChangeDownload(uint32_t, DownloadAction) {}
 }
 
@@ -87,6 +88,9 @@ int main(int argc, char** argv) {
     Select(1);
     NSTextField* address = [shell valueForKey:@"address"];
     assert(!address.stringValue.length);
+    Title(1,"New tab · Light #afdead");
+    assert(![shell valueForKey:@"finish"]);
+    assert(![[shell valueForKey:@"online"] boolValue]);
     Address(1,"https://example.org/ReddyStart.html");
     assert([address.stringValue isEqual:@"https://example.org/ReddyStart.html"]);
     [shell save:nil];
@@ -173,6 +177,19 @@ int main(int argc, char** argv) {
     assert(![[defaults dictionaryForKey:key][@"siteProfiles"] count]);
     [defaults removeObjectForKey:key];
     puts("Saved Space restored and both views reused");
+    Title(101,"New tab · AMOLED #ffeede");
+    assert(![shell valueForKey:@"finish"]);
+    Address(101,"file:///Example/ReddyStart.html");
+    Title(101,"New tab · Light #badxyz");
+    assert(![shell valueForKey:@"finish"]);
+    Title(101,"New tab · Dark #66ccff");
+    assert([[shell valueForKey:@"finish"] isEqual:@"Dark"]);
+    assert(![[shell valueForKey:@"online"] boolValue]);
+    Download({17,"example.org","/tmp/fixture.pdf",20,100,5,false,true,false,false});
+    NSDictionary* downloads = [shell valueForKey:@"transfers"];
+    assert([downloads[@17][@"running"] boolValue]);
+    Download({17,"example.org","/tmp/fixture.pdf",100,100,0,false,false,true,false});
+    assert([downloads[@17][@"complete"] boolValue]);
     puts("Mac window fixture passed with 12 tabs and 20 switches");
   }
 }

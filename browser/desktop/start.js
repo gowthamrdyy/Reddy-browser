@@ -168,10 +168,17 @@
       return parsed.protocol === "https:" && !parsed.username && !parsed.password;
     } catch { return false; }
   }
+  const safeIcon = icon => typeof icon === "string" && icon.length <= 18000 &&
+    /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(icon) ? icon : "";
+  let draftIcon = "", iconSerial = 0;
   const links = privateStart || !Array.isArray(saved?.links) ? [] :
-    saved.links.slice(0,6).filter(safeLink).map(({name,url}) => ({name,url}));
+    saved.links.slice(0,6).filter(safeLink).map(({name,url,icon}) => ({name,url,...(safeIcon(icon) ? {icon} : {})}));
   function editLink(index) {
     editing = index;
+    iconSerial++;
+    draftIcon = safeIcon(links[index]?.icon);
+    one("#iconFile").value = "";
+    one("#saveLink").disabled = false;
     one("#addTitle").textContent = index < 0 ? "Add shortcut" : "Edit shortcut";
     one("#deleteLink").hidden = index < 0;
     one("#linkError").textContent = "";
@@ -183,7 +190,7 @@
   function renderLinks() {
     add.hidden = privateStart || links.length >= 6;
     for (const node of document.querySelectorAll(".customLink")) node.remove();
-    links.forEach(({name,url}, i) => {
+    links.forEach(({name,url,icon:art}, i) => {
       const a = document.createElement("a");
       a.className = "customLink";
       a.href = url;
@@ -191,6 +198,12 @@
       a.title = name + " · Right-click or press F2 to edit";
       const icon = document.createElement("i"), label = document.createElement("span");
       icon.textContent = name.slice(0,1).toUpperCase();
+      if (safeIcon(art)) {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.src = art;
+        icon.replaceChildren(img);
+      }
       label.textContent = name;
       a.append(icon, label);
       a.oncontextmenu = (event) => { event.preventDefault(); editLink(i); };
@@ -215,8 +228,34 @@
       one("#linkError").textContent = "Use a name and an HTTPS address without credentials.";
       return;
     }
+    if (draftIcon) link.icon = draftIcon;
     links[editing < 0 ? links.length : editing] = link;
     commitLinks();
+  };
+  one("#clearIcon").onclick = () => {
+    draftIcon = ""; iconSerial++;
+    one("#iconFile").value = "";
+    one("#saveLink").disabled = false;
+  };
+  one("#iconFile").onchange = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const revision = ++iconSerial;
+    one("#saveLink").disabled = true;
+    try {
+      if (f.size > 2000000 || !["image/png","image/jpeg","image/webp","image/x-icon","image/vnd.microsoft.icon"].includes(f.type)) throw Error();
+      const image = await createImageBitmap(f,{resizeWidth:48,resizeHeight:48});
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 48;
+      canvas.getContext("2d").drawImage(image,0,0);
+      image.close();
+      if (revision === iconSerial) {
+        draftIcon = safeIcon(canvas.toDataURL());
+        one("#linkError").textContent = draftIcon ? "Icon ready" : "Try a smaller icon";
+      }
+    } catch {
+      if (revision === iconSerial) one("#linkError").textContent = "Choose a small PNG, JPEG, WebP or ICO file.";
+    } finally { if (revision === iconSerial) one("#saveLink").disabled = false; }
   };
   renderLinks();
   function preview() {
@@ -268,7 +307,39 @@
     root.setProperty("--light", String(1 - Number(dim.value) / 100));
     root.setProperty("--blur", blur.value + "px");
   }
+  const finishes = ["Glass","Light","Dark","AMOLED"];
+  const colors = {Amber:"#ffb17a",Rose:"#ffacc2",Ocean:"#97d9ff",Forest:"#9de1bb"};
+  const validColor = hex => typeof hex==="string" && /^#[a-f0-9]{6}$/i.test(hex);
+  let finish = finishes.includes(saved?.finish) ? saved.finish : "Glass";
+  let customColor = validColor(saved?.customColor) ? saved.customColor : "";
+  let follow = saved?.follow !== false, photoColor = "";
+  const tools = ["connect","study","badge","size"];
+  const toolOrder = Array.isArray(saved?.toolOrder) ?
+    [...new Set([...saved.toolOrder.filter(x=>tools.includes(x)), ...tools])] : [...tools];
+  function styleChrome() {
+    const el = document.documentElement;
+    const color = (follow && photoColor) || customColor || colors[safeAccent(accent.value)];
+    el.dataset.finish = finish;
+    el.style.setProperty("--accent",color);
+    const [r,g,b] = color.slice(1).match(/../g).map(c=>parseInt(c,16)/255)
+      .map(c=>c<=.04045 ? c/12.92 : ((c+.055)/1.055)**2.4);
+    el.style.setProperty("--ink",r*.2126+g*.7152+b*.0722 > .179 ? "#080808" : "#ffffff");
+    one("#customColor").value = color;
+    one("#follow").checked = follow;
+    for (const button of document.querySelectorAll("#finish button"))
+      button.setAttribute("aria-pressed",String(button.textContent===finish));
+    tools.forEach(id=>one("#"+id).style.setProperty("order",String(toolOrder.indexOf(id))));
+    const bar=one(".tools");
+    if (bar.children && toolOrder.some((id,i)=>bar.children[i]?.id!==id)) {
+      for (const id of toolOrder) bar.append(one("#"+id));
+    }
+    if (!privateStart && globalThis.location?.protocol==="file:" && globalThis.location.pathname?.endsWith("/ReddyStart.html")) {
+      const title = "New tab · "+finish+" "+color;
+      if (document.title!==title) document.title=title;
+    }
+  }
   function update(save) {
+    styleChrome();
     paint();
     document.documentElement.dataset.accent = safeAccent(accent.value);
     const minimal = layout.value === "Minimal";
@@ -293,7 +364,7 @@
           key,
           JSON.stringify({
             engine: name,
-            alias, avatar,
+            alias, avatar, finish, customColor, follow, toolOrder,
             links,
             wall,
             large,
@@ -315,6 +386,9 @@
   for (const control of [dim, blur, visible, format, accent, layout])
     control.onchange = () => update(true);
   one("#reset").onclick = () => {
+    finish = "Glass"; follow = true; customColor = "";
+    toolOrder.splice(0,4,...tools);
+    one("#sortTools").hidden = true;
     walls[1].checked = true;
     visible.checked = format.checked = true;
     dim.value = blur.value = 0;
@@ -360,7 +434,82 @@
   }
   setInterval(clock, 15000);
   update(false);
-  if (privateStart || !globalThis.indexedDB) return;
+  for (const btn of document.querySelectorAll("#finish button"))
+    btn.onclick = () => { finish = btn.textContent; update(true); };
+  one("#customColor").onchange = e => {
+    if (!validColor(e.target.value)) return;
+    follow = false; customColor = e.target.value; update(true);
+  };
+  one("#follow").onchange = e => { follow=e.target.checked; update(true); };
+  for (const button of settings[1][1]) button.onclick = () => {
+    follow=false; customColor=""; accent.value=button.value; update(true);
+  };
+  const orderPanel=one("#sortTools");
+  function reorder(from,to) {
+    if (from<0 || to<0 || from>=tools.length || to>=tools.length) return;
+    toolOrder.splice(to,0,toolOrder.splice(from,1)[0]);
+    update(true);
+    renderOrder();
+  }
+  function renderOrder() {
+    orderPanel.replaceChildren();
+    const labels = {connect:"Protection",study:"Study",badge:"Profile",size:"Text size"};
+    for (const [i,id] of toolOrder.entries()) {
+      const row=document.createElement("div"),label=document.createElement("span");
+      row.draggable=true;
+      label.textContent="⠿   "+labels[id];
+      row.append(label);
+      row.ondragstart=e=>e.dataTransfer.setData("application/x-reddy-tool",id);
+      row.ondragover=e=>e.preventDefault();
+      row.ondrop=e=>{e.preventDefault();reorder(toolOrder.indexOf(e.dataTransfer.getData("application/x-reddy-tool")),i);};
+      for(const delta of [-1,1]){
+        const b=document.createElement("button");
+        b.textContent=delta<0?"↑":"↓";
+        b.setAttribute("aria-label","Move "+labels[id]+(delta<0?" earlier":" later"));
+        b.disabled=i+delta<0||i+delta>=tools.length;
+        b.onclick=()=>reorder(i,i+delta);
+        row.append(b);
+      }
+      orderPanel.append(row);
+    }
+  }
+  one("#arrange").onclick=()=>{orderPanel.hidden=!orderPanel.hidden;renderOrder();};
+  one("#filterSettings").oninput=e=>{
+    const term=e.target.value.trim().toLowerCase();
+    orderPanel.hidden=true;
+    for(const row of document.querySelectorAll('dialog[aria-labelledby="title"] > .line,#looks > .line,.choices,#studio')){
+      if(privateStart && (row.id==="studio" || row.id==="toolRow")) continue;
+      const words=row.textContent+(row.classList.contains("choices")?" wallpaper background":"")+
+        (row.id==="studio"?" wallpaper gallery photos backup":"");
+      row.hidden=!!term&&!words.toLowerCase().includes(term);
+    }
+  };
+  if (privateStart) {one("#toolRow").hidden=true;return;}
+  const welcome=one("#welcome");
+  let provider=engine.value;
+  function pickEngine(name) {
+    provider=name;
+    for(const b of document.querySelectorAll("#firstEngine button"))
+      b.setAttribute("aria-pressed",String(b.textContent===name));
+  }
+  for(const b of document.querySelectorAll("#firstEngine button")) b.onclick=()=>pickEngine(b.textContent);
+  function finishSetup(customize) {
+    engine.value=provider;
+    alias=one("#firstName").value.trim().slice(0,18);
+    renderBadge();
+    update(true);
+    welcome.close();
+    if(customize)panel.showModal();else field.focus();
+  }
+  one("#skipSetup").onclick=()=>{update(true);welcome.close();field.focus();};
+  welcome.oncancel=()=>update(true);
+  one("#finishSetup").onclick=()=>finishSetup(false);
+  one("#pickPhoto").onclick=()=>finishSetup(true);
+  if (!saved && typeof welcome.showModal==="function" && !globalThis.location?.hash) {
+    pickEngine(provider);
+    welcome.showModal();
+  }
+  if (!globalThis.indexedDB) {one("#studio").hidden=true;return;}
   const root = document.documentElement;
   const status = one("#galleryStatus"), gallery = one("#gallery");
   const photoKey = key + ".photo";
@@ -381,14 +530,16 @@
     if (url) URL.revokeObjectURL(url);
     active = url = "";
     delete root.dataset.photo;
-    for (const prop of ["--photo","--accent","--veil","--face","--shade"]) root.style.removeProperty(prop);
+    for (const prop of ["--photo","--veil","--face","--shade"]) root.style.removeProperty(prop);
+    photoColor = "";
+    styleChrome();
     one("#forget").hidden = true;
     for (const button of gallery.children) button.setAttribute("aria-pressed","false");
     try { localStorage.removeItem(photoKey); } catch {}
   }
   for (const wall of walls) wall.addEventListener("click",clearPhoto);
   one("#reset").addEventListener("click",clearPhoto);
-  for (const button of settings[1][1]) button.addEventListener("click",()=>root.style.removeProperty("--accent"));
+
   const database = new Promise((resolve,reject)=>{
     const req = indexedDB.open("reddy.wallpapers",1);
     req.onupgradeneeded = () => {
@@ -436,7 +587,8 @@
     root.dataset.align = align || "left";
     root.style.setProperty("--photo",'url("'+url+'")');
     root.style.setProperty("--face",faces[font]);
-    root.style.setProperty("--accent","#"+color);
+    photoColor="#"+color;
+    styleChrome();
     root.style.setProperty("--veil","color-mix(in srgb,#"+color+" 12%,#081019ed)");
     root.style.setProperty("--shade",meta.bright ? "#05091352" : "#05091321");
     for (const wall of walls) wall.checked = false;
@@ -527,7 +679,7 @@
     const f = e.target.files[0];
     if (!f) return;
     try {
-      if (f.size>65536) throw Error();
+      if (f.size>150000) throw Error();
       const data = JSON.parse(await f.text());
       if (!providers.has(data?.engine) || !Array.isArray(data.links) || data.links.length>6 ||
           !data.links.every(safeLink)) throw Error();
@@ -548,7 +700,7 @@
     }
   });
   form.addEventListener("submit",event=>{
-    const match = [...document.querySelectorAll(".shortcuts a")].find(a=>a.hostname===field.value.trim());
+    const match = [...document.querySelectorAll(".shortcuts a")].find(a=>a.hostname===field.value.trim() && !a.port);
     if (match) { event.preventDefault(); location.assign(match.origin); }
   });
 })();

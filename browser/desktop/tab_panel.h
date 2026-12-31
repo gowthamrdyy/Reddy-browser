@@ -97,6 +97,10 @@ class HoverFrame final : public CefDevToolsMessageObserver {
  public:
   HoverFrame(CefRefPtr<CefLabelButton> target, const std::string& origin)
       : target_(target), origin_(origin) {}
+#if defined(OS_MAC)
+  HoverFrame(uint64_t ticket, const std::string& origin)
+      : origin_(origin), ticket_(ticket) {}
+#endif
   void Inspect(CefRefPtr<CefBrowser> browser) {
     auto args = CefDictionaryValue::Create();
     args->SetString("expression",
@@ -109,8 +113,8 @@ class HoverFrame final : public CefDevToolsMessageObserver {
   }
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser,int id,bool ok,
                               const void* data,size_t size) override {
-    if (!ok || id<=0 || id!=pending_ || size>262144 || !target_->IsValid() ||
-        !target_->GetWindow() || PreviewLabel(browser->GetIdentifier())!=origin_) return;
+    if (!ok || id<=0 || id!=pending_ || size>262144 ||
+        (target_ && (!target_->IsValid() || !target_->GetWindow())) || PreviewLabel(browser->GetIdentifier())!=origin_) return;
     pending_ = 0;
     auto parsed = CefParseJSON(data,size,JSON_PARSER_RFC);
     if (!parsed || parsed->GetType()!=VTYPE_DICTIONARY) return;
@@ -140,13 +144,22 @@ class HoverFrame final : public CefDevToolsMessageObserver {
     auto image = CefImage::CreateImage();
     if (!image->AddJPEG(1.0f,jpeg.data(),jpeg.size()) ||
         image->GetWidth()>384 || image->GetHeight()>240) return;
-    target_->SetImage(CEF_BUTTON_STATE_NORMAL,image);
+#if defined(OS_MAC)
+    if (!target_ && ticket_) {
+      mac::DeliverHover(browser->GetIdentifier(),ticket_,jpeg.data(),jpeg.size());
+      return;
+    }
+#endif
+    if (target_) target_->SetImage(CEF_BUTTON_STATE_NORMAL,image);
   }
  private:
   int pending_ = 0;
   bool capturing_ = false;
   CefRefPtr<CefLabelButton> target_;
   std::string origin_;
+#if defined(OS_MAC)
+  uint64_t ticket_ = 0;
+#endif
   IMPLEMENT_REFCOUNTING(HoverFrame);
 };
 

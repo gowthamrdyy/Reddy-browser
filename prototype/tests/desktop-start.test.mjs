@@ -13,12 +13,16 @@ function launch(storage, hash = "", source = controller) {
     dataset: { provider }, setAttribute() {}, focus() { this.focused = true; },
   }));
   nodes["choices"] = choices;
+  nodes.finish = ["Glass","Light","Dark","AMOLED"].map(textContent=>({textContent,setAttribute(){}}));
+  nodes.first = ["Google","DuckDuckGo","Bing","Brave"].map(textContent=>({textContent,setAttribute(){}}));
   const one = (key) =>
     (nodes[key] ??= { value: "DuckDuckGo", focus() {}, setAttribute() {}, style: {setProperty() {}},
        classList: {toggle() {}}, getBoundingClientRect: () => ({top:230, bottom:296}) });
   const document = {
     querySelector: one,
     querySelectorAll: (selector) =>
+      selector === "#finish button" ? nodes.finish :
+      selector === "#firstEngine button" ? nodes.first :
       selector === "#picker button" ? choices :
       selector.includes("wallpaper") ? walls : [],
     addEventListener() {},
@@ -242,4 +246,45 @@ test("private mode never initializes wallpaper storage", () => {
   const guarded = controller.replace("(() => {",
     'Object.defineProperty(globalThis,"indexedDB",{get(){throw Error("private storage read")}}); (() => {');
   launch({getItem(){throw Error("unexpected read")}}, "#private", guarded);
+});
+
+test("finish and custom accent survive reopening, reset clears custom appearance",()=>{
+  let data="";
+  const storage={getItem:()=>data,setItem:(_,v)=>data=v};
+  const page=launch(storage);
+  page("finish")[3].onclick();
+  page("#customColor").onchange({target:{value:"#5932ac"}});
+  assert.equal(JSON.parse(data).finish,"AMOLED");
+  assert.equal(launch(storage)("#customColor").value,"#5932ac");
+  assert.equal(launch(storage)("#follow").checked,false);
+  page("#reset").onclick();
+  assert.equal(JSON.parse(data).finish,"Glass");
+  assert.equal(JSON.parse(data).customColor,"");
+});
+test("reject unknown toolbar entries, duplicate tools and invalid colours",()=>{
+  let data=JSON.stringify({finish:"bad",toolOrder:["size","size","script"],customColor:"url(bad)"});
+  const page=launch({getItem:()=>data,setItem:(_,v)=>data=v});
+  page("#size").onclick();
+  assert.deepEqual(JSON.parse(data).toolOrder,["size","connect","study","badge"]);
+  assert.equal(JSON.parse(data).customColor,"");
+  assert.equal(JSON.parse(data).finish,"Glass");
+});
+test("setup commits engine and nickname only on completion",()=>{
+  let data="";
+  const page=launch({getItem:()=>data,setItem:(_,v)=>data=v});
+  page("#welcome").close=()=>{};
+  page("#firstName").value="  Study  ";
+  page("first")[0].onclick();
+  assert.equal(data,"");
+  page("#finishSetup").onclick();
+  assert.equal(JSON.parse(data).engine,"Google");
+  assert.equal(JSON.parse(data).alias,"Study");
+});
+test("private tab never asks to set up or saves custom colours",()=>{
+  let writes=0;
+  const page=launch({getItem(){throw Error()},setItem(){writes++}},"#private");
+  page("#customColor").onchange({target:{value:"#226655"}});
+  page("finish")[1].onclick();
+  assert.equal(page("#finishSetup").onclick,undefined);
+  assert.equal(writes,0);
 });

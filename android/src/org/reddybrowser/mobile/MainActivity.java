@@ -198,6 +198,7 @@ public class MainActivity extends Activity {
         input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         input.setSaveEnabled(false);
         input.setOnFocusChangeListener((v,focus) -> {
+            cancelOnline();
             if (current == null) return;
             if (focus) {
                 input.setText(current.url);
@@ -497,14 +498,27 @@ public class MainActivity extends Activity {
         status.setMinHeight(dp(56));center.addView(status,MATCH,WRAP);
         homeStatus=status;
         TextView identity=label(temporary?"Private session · How it works":"Reddy  /  "+profile.label+" · Use sample data",13);
+        homeIdentity=identity;
         identity.setTextColor(GRAY);
         if(temporary)identity.setOnClickListener(v->privateInfo());
         center.addView(identity,MATCH,dp(48));
+        if(!temporary && !preferences.getBoolean("setup11",false)){
+            LinearLayout setup=row(false);
+            setup.setBackground(surface(0xf9ffffff,24));
+            setup.setPadding(dp(8),dp(8),dp(8),dp(8));
+            setup.addView(pill("Photo",R.drawable.home,this::chooseWallpaper),new LinearLayout.LayoutParams(0,dp(48),1));
+            setup.addView(pill("Profiles",0,this::profiles),new LinearLayout.LayoutParams(0,dp(48),1));
+            setup.addView(pill("Dismiss",0,()->{
+                setup.setVisibility(View.GONE);
+                preferences.edit().putBoolean("setup11",true).apply();
+            }),new LinearLayout.LayoutParams(0,dp(48),1));
+            center.addView(setup,MATCH,WRAP);
+        }
         ScrollView scroll=new ScrollView(this);
         scroll.addView(center,MATCH,WRAP);frame.addView(scroll,MATCH,MATCH);
         return frame;
     }
-    private TextView homeStatus;
+    private TextView homeStatus,homeIdentity;
 
     // A tab acquires its WebView only on the first navigation.
     private WebView createBrowser(final Tab owner) {
@@ -714,6 +728,7 @@ public class MainActivity extends Activity {
         if (completion!=null) {
             ImageButton fill = icon(R.drawable.forward,"Fill address "+completion,v -> {
                 input.setText(completion);
+                cancelOnline();
                 input.setSelection(input.length());
                 matches.setVisibility(View.GONE);
             });
@@ -723,7 +738,87 @@ public class MainActivity extends Activity {
         results.addView(line,MATCH,WRAP);
     }
 
+    private volatile int queryEpoch;
+    private Runnable pendingSearch;
+    private final java.util.concurrent.ExecutorService suggestWorker =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    private void cancelOnline(){
+        queryEpoch++;
+        if(input!=null && pendingSearch!=null)input.removeCallbacks(pendingSearch);
+        pendingSearch=null;
+    }
+    private boolean canSuggest(String term,int token) {
+        return token==queryEpoch && !restricted() && resumed && input.hasFocus() &&
+            preferences.getBoolean("googleSuggestions",false) &&
+            term.equals(input.getText().toString().trim()) && !isFinishing() && !isDestroyed();
+    }
+    private void queueOnline(String term) {
+        int token=queryEpoch;
+        if(term.length()<3 || term.length()>64 ||
+            !term.matches("[\\p{L}\\p{M} ]+") || term.equalsIgnoreCase("localhost") || !canSuggest(term,token)) return;
+        pendingSearch=()->{
+            if(!canSuggest(term,token))return;
+            suggestWorker.execute(()->{
+                if(token!=queryEpoch)return;
+                javax.net.ssl.HttpsURLConnection connection=null;
+                try {
+                    java.net.URL endpoint=new java.net.URL("https://suggestqueries.google.com/complete/search?client=firefox&q="+
+                        java.net.URLEncoder.encode(term,"UTF-8"));
+                    connection=(javax.net.ssl.HttpsURLConnection)endpoint.openConnection();
+                    connection.setInstanceFollowRedirects(false);
+                    connection.setConnectTimeout(2200);
+                    connection.setReadTimeout(2200);
+                    connection.setUseCaches(false);
+                    if(connection.getResponseCode()!=200)return;
+                    java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+                    try(java.io.InputStream stream=connection.getInputStream()){
+                        byte[] block=new byte[1024];
+                        int n;
+                        while((n=stream.read(block))!=-1){
+                            if(bytes.size()+n>32768 || token!=queryEpoch)return;
+                            bytes.write(block,0,n);
+                        }
+                    }
+                    org.json.JSONArray payload=new org.json.JSONArray(bytes.toString("UTF-8"));
+                    if(!term.equals(payload.optString(0)))return;
+                    org.json.JSONArray items=payload.getJSONArray(1);
+                    java.util.LinkedHashSet<String> phrases=new java.util.LinkedHashSet<>();
+                    for(int i=0;i<items.length() && phrases.size()<4;i++) {
+                        String phrase=items.optString(i,"").trim();
+                        if(phrase.length()>0 && phrase.length()<=100 && phrase.matches("[\\p{L}\\p{M}0-9 '-]+"))
+                            phrases.add(phrase);
+                    }
+                    runOnUiThread(()->{
+                        if(!canSuggest(term,token) || phrases.isEmpty() || !hasWindowFocus())return;
+                        for(String phrase:phrases)
+                            suggestion("Google · "+phrase,R.drawable.search,phrase,
+                                ()->navigate("https://www.google.com/search?q="+android.net.Uri.encode(phrase)));
+                        matches.setVisibility(View.VISIBLE);
+                    });
+                } catch(Exception ignored) {
+                    // Keep local matches if the provider is unavailable.
+                } finally { if(connection!=null)connection.disconnect(); }
+            });
+        };
+        input.postDelayed(pendingSearch,350);
+    }
+    private void onlineSetting(){
+        cancelOnline();
+        if(restricted())return;
+        if(preferences.getBoolean("googleSuggestions",false)){
+            preferences.edit().remove("googleSuggestions").apply();
+            tip("Google suggestions off");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Enable Google suggestions?")
+            .setMessage("Eligible typed text goes to Google while you type, even with another default engine. Selecting a Google suggestion searches Google. Private and locked profiles stay local.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Enable",(d,w)->{
+                if(!restricted())preferences.edit().putBoolean("googleSuggestions",true).apply();
+            }).show();
+    }
     private void suggest(String text) {
+        cancelOnline();
+        queueOnline(text.trim());
         results.removeAllViews();
         String value = text.trim();
         if (value.startsWith("!")) {
@@ -834,6 +929,21 @@ public class MainActivity extends Activity {
     // Keep tab controls native and outside page content. Reuse chips during progress callbacks.
     private HorizontalScrollView strip;
     private LinearLayout chips;
+    private int activeTint=0xffd6eaed;
+    private void applyTint(int color){
+        activeTint=color;
+        if(addressRow==null || bottomBar==null || temporary)return;
+        int pale=Color.rgb(224+Color.red(color)/9,224+Color.green(color)/9,224+Color.blue(color)/9);
+        addressRow.setBackgroundColor(pale);
+        bottomBar.setBackgroundColor(pale);
+        getWindow().setStatusBarColor(pale);
+        getWindow().setNavigationBarColor(pale);
+        count.setBackground(surface(color,18));
+        if(strip!=null && chips!=null){
+            for(int i=0;i<chips.getChildCount();i++) if(chips.getChildAt(i).isSelected())
+                chips.getChildAt(i).setBackground(surface(color,14));
+        }
+    }
     private Tab stripSelection;
     private void renderStrip() {
         if (isInPictureInPictureMode() || tabs.size()<2 || !preferences.getBoolean("strip",true)) {
@@ -877,7 +987,7 @@ public class MainActivity extends Activity {
             }
             if (changed || chip.isSelected()!=active) {
                 chip.setSelected(active);
-                chip.setBackground(surface(active ? 0xffd6eaed : 0xffedf0f3,14));
+                chip.setBackground(surface(active ? activeTint : 0xffedf0f3,14));
                 title.setTypeface(inter,active?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL);
                 title.setTextColor(active ? TEXT : GRAY);
                 ((ImageButton)chip.getChildAt(1)).setColorFilter(active ? TEXT : GRAY);
@@ -925,6 +1035,7 @@ public class MainActivity extends Activity {
         int direction=tabs.indexOf(tab)<tabs.indexOf(current)?-1:1;
         long start=android.os.SystemClock.uptimeMillis();
         if(switching) {
+            cancelOnline();
             current.idleAt=android.os.SystemClock.elapsedRealtime();
             ++current.generation;
         }
@@ -957,9 +1068,9 @@ public class MainActivity extends Activity {
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
         // Only move the incoming surface after the previous origin is hidden.
-        if (switching && !energySaver && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            next.setTranslationX(direction*dp(24));
-            next.animate().translationX(0).setDuration(190)
+        if (switching && !energySaver && preferences.getBoolean("tabMotion",true) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            next.setTranslationX(direction*dp(12));
+            next.animate().translationX(0).setDuration(145)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }
         if (tab.web != null) tab.web.onResume();
@@ -2403,6 +2514,9 @@ public class MainActivity extends Activity {
                     wallpaperTitle.setTextColor(Color.WHITE);
                     wallpaperTitle.setShadowLayer(dp(5),0,dp(1),0xcc000000);
                     search.setBackground(surface(tint,34));
+                    if(preferences.getBoolean("followPhoto",true))applyTint(tint);
+                    if(homeStatus!=null)homeStatus.setTextColor(Color.WHITE);
+                    if(homeIdentity!=null)homeIdentity.setTextColor(Color.WHITE);
                 });
             } catch(Exception e){
                 runOnUiThread(()->{
@@ -2417,6 +2531,9 @@ public class MainActivity extends Activity {
         if(scene==null)return;
         wallpaperGeneration++;
         if(!temporary && wallpaperTitle!=null && search!=null){
+            applyTint(0xffd6eaed);
+            if(homeStatus!=null)homeStatus.setTextColor(0xff225e5c);
+            if(homeIdentity!=null)homeIdentity.setTextColor(GRAY);
             wallpaperTitle.setShadowLayer(0,0,0,0);
             wallpaperTitle.setTextColor(0xff173f44);
             wallpaperTitle.setTypeface(inter,android.graphics.Typeface.BOLD);
@@ -2623,6 +2740,18 @@ public class MainActivity extends Activity {
             matches.setVisibility(View.GONE);
             tip(suggest ? "Bookmark and history suggestions off" : "Bookmark and history suggestions on");
         });
+        if(!restricted())sheet.item("Google suggestions · "+(preferences.getBoolean("googleSuggestions",false)?"On":"Off"),
+            R.drawable.search,true,this::onlineSetting);
+        if(!temporary){
+            boolean match=preferences.getBoolean("followPhoto",true);
+            sheet.item("Match toolbar to photo · "+(match?"On":"Off"),R.drawable.home,true,()->{
+                preferences.edit().putBoolean("followPhoto",!match).apply();
+                applyWallpaper();
+            });
+            boolean motion=preferences.getBoolean("tabMotion",true);
+            sheet.item("Tab motion · "+(motion?"On":"Off"),R.drawable.tabs,true,()->
+                preferences.edit().putBoolean("tabMotion",!motion).apply());
+        }
         sheet.item("Performance",R.drawable.tabs,true,this::performance);
         sheet.group("Privacy and playback");
         sheet.item("Privacy and security · "+filterName(),R.drawable.protect,true,this::filterMode);
@@ -3168,11 +3297,12 @@ public class MainActivity extends Activity {
         sheet.present();
     }
     private void about() {
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 9")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Reddy 0.6.0 · Alpha 11")
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
     @Override protected void onPause() {
+        cancelOnline();
         if (current != null && current.web != null && !isInPictureInPictureMode() &&
             (!backgroundPlay || restricted()) && !current.capture) current.web.onPause();
         if(root!=null)root.removeCallbacks(mediaCheck);
@@ -3200,6 +3330,8 @@ public class MainActivity extends Activity {
         }
     }
     @Override protected void onDestroy() {
+        cancelOnline();
+        suggestWorker.shutdownNow();
         if(root!=null){root.removeCallbacks(studyDone);root.removeCallbacks(coverIdle);}
         if(curtain!=null)curtain.dismiss();
         pendingCapture=null;

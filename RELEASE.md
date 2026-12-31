@@ -1,3 +1,11 @@
+## 0.6.0-alpha.11 · Personalization
+
+- Mac and Windows start pages now offer first-use setup, a filter for Customize, four finishes, custom accent contrast, reorderable start-page tools and optional local shortcut icons. The nickname does not create a new profile.
+- On Mac, the bundled start page can tint the native frame. Hover previews reuse the guarded CEF home-page capture path. Private, loading and sensitive pages stay masked. The Downloads popover shows session transfers, rates and controls.
+- On Android, the setup row is dismissible. Settings can match the toolbar and active tab to the photo or disable tab motion.
+- Optional Google suggestions in Mac and Android address bars send eligible input to Google after a short pause. This stays off initially and in Private. Results open a Google search. Local matches remain available if the service fails. Windows and the desktop start-page search retain local matches.
+- Test before release. Check a fresh profile, restart, imported photos, Private, keyboard navigation, reduced motion, pausing a transfer and switching tabs during hover. Check network traffic with suggestions disabled and enabled. Verify that old results disappear on blur or profile changes. Native builds, smoothness and online suggestions need runtime verification.
+
 ## 0.6.0-alpha.10 · Personal wallpaper gallery and Mac tab performance
 
 - Desktop start page. Use Customize → Add photos. Up to 20 PNG, JPEG or WebP files stay in the local profile. Import the personal pack with unchanged names for curated typography and accents. The pack is distributed separately. Private does not open the gallery. Settings JSON includes shortcut URLs and excludes photos, passwords and history. Keep it private.

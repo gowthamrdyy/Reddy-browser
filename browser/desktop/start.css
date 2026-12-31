@@ -217,3 +217,39 @@ html[data-photo] body:after{background:linear-gradient(#0007,transparent 26%,tra
   [data-photo][data-layout=Center] body main :is(.brand,.shortcuts){justify-content:flex-start}
   [data-photo][data-layout=Center][data-align=right] body main{margin-inline:auto 2vw}
 }
+
+/* Alpha 11. Keep the controls readable independently of the photograph. */
+#finish,#firstEngine,#sortTools>div{display:flex;gap:4px;align-items:center}
+#finish button,#firstEngine button,#arrange,#sortTools button{font-size:12px;padding:8px 7px;border-radius:10px;background:#ffffff10}
+#finish [aria-pressed=true],#firstEngine [aria-pressed=true],#finishSetup{background:var(--accent);color:var(--ink)}
+#sortTools>div{padding:4px 0;cursor:grab}
+#sortTools span{flex:1;font-size:13px}
+#sortTools button{width:36px}
+#sortTools button:disabled{opacity:.35}
+#customColor{width:36px;height:28px;cursor:pointer}
+#filterSettings,#firstName{padding:12px;border-radius:14px;background:#ffffff13;width:100%;margin-bottom:12px}
+#welcome{margin:auto;width:min(412px,94vw);padding:28px}
+#firstEngine{margin:12px 0 24px;flex-wrap:wrap}
+#firstEngine button{flex:1;padding:12px}
+#firstName{margin:8px 0}
+#welcome p{font-size:13px;color:#d6d6dc}
+.customLink img{width:28px;height:28px;border-radius:7px}
+:root[data-finish=Light] :is(form,.glass,.shortcuts i,#picker,#engines){background:#fffffff2;color:#17202a;border-color:#ffffff88}
+[data-finish=Light] input[name=q]::placeholder{color:#4b5564}
+[data-finish=Light] #custom{color:#17202a}
+:root[data-finish=Dark] :is(form,.glass,.shortcuts i,#picker,#engines){background:#202329f7}
+:root[data-finish=AMOLED] :is(form,.glass,.shortcuts i,#picker,#engines,dialog){background:#000;backdrop-filter:none}
+[data-finish=AMOLED][data-wall=Solid] body:before{background:#000}
+[data-finish=AMOLED][data-wall=Solid] body:after{background:none}
+@media(prefers-reduced-motion:no-preference){
+  dialog[open]{animation:rise .16s ease-out}
+  .tools button,.shortcuts i,form{transition:background-color .16s,transform .16s,border-color .16s}
+  @keyframes rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+}
+
+@media(max-width:425px){#finish{flex-wrap:wrap;justify-content:flex-end} #looks>.line{gap:6px}}
+#studio .line button,#clock{color:inherit}
+[data-photo] #clock{color:color-mix(in srgb,var(--accent),white 52%)}
+[data-finish=Light] #picker button:hover{background:#0001}
+[data-finish=Light] #engine:after{background:#0002}
+#looks .line{flex-wrap:wrap}

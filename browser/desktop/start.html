@@ -52,11 +52,19 @@
   <p id="privateNote" hidden>Close every private window to end this session. Downloaded files stay on your device. Sites and network providers can still see activity.</p>
 </main>
 <footer>
-  <span>Alpha 10  ·  Use sample data only</span>
+  <span>Alpha 11  ·  Use sample data only</span>
   <button class="glass" id="custom" aria-haspopup="dialog" aria-label="Customize start page"><svg viewBox="0 0 24 24"><path d="M3 7h9m4 0h5M3 17h4m4 0h10M14 4v6M9 14v6"/></svg><span>Customize</span></button>
 </footer>
 <dialog aria-labelledby="title">
   <header><h2 id="title">Customize</h2><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header>
+  <input id="filterSettings" type="search" placeholder="Find a setting" aria-label="Find a setting">
+  <section id="looks">
+    <div class="line">Finish<div id="finish"><button>Glass</button><button>Light</button><button>Dark</button><button>AMOLED</button></div></div>
+    <label class="line">Custom accent<input id="customColor" type="color" value="#9de1bb"></label>
+    <label class="line">Follow wallpaper<input id="follow" type="checkbox" checked></label>
+    <div class="line" id="toolRow">Toolbar<button id="arrange">Reorder tools</button></div>
+    <div id="sortTools" hidden></div>
+  </section>
   <div class="choices">
     <label><input type="radio" name="wallpaper" value="Bengal"><i></i>Bengal</label>
     <label><input type="radio" name="wallpaper" value="Twilight" checked><i></i>Twilight</label>
@@ -85,10 +93,20 @@
   <label class="line">Blur background<input id="blur" type="range" min="0" max="10" value="0"></label>
   <button id="reset">Reset appearance</button>
 </dialog>
+<dialog id="welcome" aria-labelledby="welcomeTitle">
+  <header><h2 id="welcomeTitle">Make Reddy yours</h2><button id="skipSetup" aria-label="Skip setup">✕</button></header>
+  <p>Choose your new tab search engine.</p>
+  <div id="firstEngine"><button>Google</button><button>DuckDuckGo</button><button>Brave</button><button>Bing</button></div>
+  <label>Profile nickname<input id="firstName" maxlength="18" placeholder="Optional" autocomplete="off"></label>
+  <p>This name personalizes this profile. Switch accounts in the browser menu.</p>
+  <div class="line"><button class="chip" id="pickPhoto">Pick wallpaper</button><button class="chip" id="finishSetup">Start browsing</button></div>
+</dialog>
 <dialog id="edit" aria-labelledby="addTitle">
   <header><h2 id="addTitle">Add shortcut</h2><button id="cancelEdit" aria-label="Close">✕</button></header>
   <label>Name<input id="shortcutName" maxlength="26" autocomplete="off"></label>
   <label>Website<input id="shortcutURL" type="url" placeholder="https://example.org" autocomplete="off" maxlength="2048"></label>
+  <label>Shortcut icon · optional<input type="file" id="iconFile" accept="image/png,image/jpeg,image/webp,image/x-icon"></label>
+  <button id="clearIcon" class="chip">Use initial</button>
   <div class="line"><button id="deleteLink" class="chip">Remove</button><button id="saveLink" class="chip">Save shortcut</button></div>
   <p id="linkError" role="status"></p>
 </dialog>
