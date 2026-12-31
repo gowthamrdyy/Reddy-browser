@@ -1,0 +1,41 @@
+"""Exercise the static download site without contacting the release API."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+url = Path('docs/index.html').resolve().as_uri()
+with sync_playwright() as p:
+    browser = p.chromium.launch(channel='chrome', chromium_sandbox=True)
+    for w,h in [(1440,900),(390,844),(320,650)]:
+        page = browser.new_page(viewport=dict(width=w,height=h),
+            reduced_motion='reduce' if w < 500 else 'no-preference')
+        errors = []
+        page.on('pageerror', lambda error: errors.append(error))
+        release = dict(tag_name='v1.0.0', prerelease=True, draft=False, assets=[])
+        page.route('https://api.github.com/**', lambda route: route.fulfill(
+            json=release, headers={'Access-Control-Allow-Origin':'*'}))
+        page.goto(url)
+        page.wait_for_timeout(950)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert not page.locator('[data-file][href]').count()
+        release['assets'] = [dict(name=name, size=100, state='uploaded')
+            for name in ['SHA256SUMS.txt','Reddy-Mac-arm64.dmg','Reddy-Windows-x64-Setup.exe','Reddy-Android.apk']]
+        page.reload()
+        page.wait_for_timeout(350)
+        assert not page.locator('[data-file][href]').count()
+        release['prerelease'] = False
+        page.reload()
+        expect(page.locator('[data-file][href]')).to_have_count(4)
+        page.wait_for_timeout(1100)
+        page.screenshot(path=f'build/start-site-{w}.png', full_page=True)
+        if w < 500:
+            page.locator('#menu').click()
+            page.locator('nav a[href="#features"]').click()
+            expect(page.locator('nav')).to_be_hidden()
+        page.get_by_text('Zenith',exact=True).click()
+        expect(page.locator('.scene')).to_have_attribute('src','zenith.webp')
+        page.get_by_label('Next photo').click()
+        expect(page.locator('figure img')).to_have_attribute('src','gowtham-2.jpg')
+        page.wait_for_function('Array.from(document.images).every(i=>i.naturalWidth>0)')
+        assert not errors, errors
+        page.close()
+    browser.close()

@@ -1,57 +1,84 @@
-const one = s => document.querySelector(s);
+const one = selector => document.querySelector(selector);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const menu = one('#menu');
-function toggle(open) {
-  one('nav').classList.toggle('show',open);
-  menu.setAttribute('aria-expanded',String(open));
+function showMenu(open) {
+  one('nav').classList.toggle('open', open);
+  menu.setAttribute('aria-expanded', String(open));
 }
-menu.onclick=()=>toggle(menu.getAttribute('aria-expanded')!=='true');
-one('header').addEventListener('click',e=>{if(e.target.closest('a')) toggle(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')toggle(false)});
-const panels = [
- ['#abe1a8','Tabs','New Tab','Example Domain','Close current'],
- ['#ffdbbf','Find in page','example','1 of 2','Previous　 Next'],
- ['#b6baff','Share page','https://example.org/','Messages','Mail'],
- ['#ffccda','Bookmarks','https://example.org/','https://wikipedia.org/']
-];
-const features=[...document.querySelectorAll('.stack details')];
-function draw(i){
- const [color,title,...items]=panels[i];
- one('.illustration').style.setProperty('--tone',color);
- one('#sheet').innerHTML='<b>'+title+'</b>'+items.map(t=>'<span>'+t+'</span>').join('');
-}
-features.forEach((f,i)=>f.ontoggle=()=>{if(f.open){features.forEach(a=>{if(a!==f)a.open=false});draw(i)}});
-function openFeature(){let active=features.find(f=>'#'+f.id===location.hash);if(active)active.open=true}
-window.addEventListener('hashchange',openFeature);
-document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',()=>{const dest=one(a.hash);if(dest?.tagName==='DETAILS')dest.open=true;if(a.hash==='#search')one('input[type=search]').focus({preventScroll:true})}));
-draw(0);openFeature();
-const range=one('.slider input');
-function slide(v){
- range.value=v;one('.slider').style.setProperty('--pct',v+'%');
- one('#morning').setAttribute('aria-pressed',String(v>=50));
- one('#twilight').setAttribute('aria-pressed',String(v<50));
-}
-range.oninput=()=>slide(range.value);
-one('#morning').onclick=()=>slide(100);
-one('#twilight').onclick=()=>slide(0);
-slide(52);
+menu.onclick = () => showMenu(menu.getAttribute('aria-expanded') !== 'true');
+document.addEventListener('click', e => {
+  if (!menu.contains(e.target)) showMenu(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && one('nav').classList.contains('open')) {
+    showMenu(false);
+    menu.focus();
+  }
+});
 
-// Never advertise builds that only exist as short-lived Actions artifacts.
-async function publishedDownloads(){
- const repo='gowthamrdyy/Reddy-browser';
- const res=await fetch('https://api.github.com/repos/'+repo+'/releases?per_page=20',
-   {credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
- if(!res.ok)return;
- const links=[...document.querySelectorAll('[data-files]')];
- for(const r of await res.json()){
-   if(r.draft || !/^v\d+\.\d+\.\d+(-(?:alpha|beta|rc)\.\d+)?$/.test(r.tag_name))continue;
-   const assets=new Set(r.assets.filter(a=>a.state==='uploaded' && a.size>0).map(a=>a.name));
-   const files=links.map(link=>link.dataset.files.split(' ').find(name=>assets.has(name)));
-   if(!assets.has('SHA256SUMS.txt') || files.some(name=>!name))continue;
-   const base='https://github.com/'+repo+'/releases/';
-   one('#buildTag').textContent=r.tag_name;
-   one('#notes').href=base+'tag/'+r.tag_name;
-   links.forEach((link,i)=>link.href=base+'download/'+r.tag_name+'/'+files[i]);
-   break;
- }
+const tiger = one('.tiger'), frame = one('.window'), progress = one('#progress');
+let scheduled = false;
+function paint() {
+  scheduled = false;
+  const top = scrollY, total = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+  const distance = Math.max(0, Math.min(1, (frame.getBoundingClientRect().top - 80) / innerHeight));
+  progress.style.transform = 'scaleX(' + top / total + ')';
+  tiger.style.transform = reduced.matches ? '' : 'translateY(' + Math.min(75,top*.12) + 'px)';
+  frame.style.transform = reduced.matches ? '' : 'scale(' + (1-distance*.07) + ')';
 }
-publishedDownloads().catch(()=>{}); // Offline and rate-limited visitors retain the releases link.
+function schedule(){
+  if (!scheduled) requestAnimationFrame(paint);
+  scheduled = true;
+}
+for(const event of ['scroll','resize','load']) addEventListener(event,schedule,{passive:true});
+reduced.addEventListener('change',schedule);
+schedule();
+if ('IntersectionObserver' in window) {
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) {
+      entry.target.classList.add('arrive');
+      observer.unobserve(entry.target);
+    }
+  },{threshold:.08});
+  document.querySelectorAll('.story > *, #compare h2, table, .files').forEach(el=>observer.observe(el));
+}
+
+function replacePhoto(selector, src, alt) {
+  const previous = one(selector);
+  const img = previous.cloneNode();
+  img.alt = alt;
+  img.src = src;
+  previous.replaceWith(img);
+  if (!reduced.matches) img.animate([{opacity:.45},{opacity:1}],{duration:370,easing:'ease-out'});
+}
+const themes = document.querySelectorAll('#themes button');
+themes.forEach(button => button.onclick = () => {
+  if(button.getAttribute('aria-pressed') === 'true') return;
+  replacePhoto('.scene',button.textContent.toLowerCase()+'.webp','');
+  themes.forEach(b=>b.setAttribute('aria-pressed',String(b === button)));
+});
+let photo = 0;
+const descriptions = ['Gowtham Sree Charan Reddy', 'Gowtham with a notebook at his desk', 'Gowtham looking out of a train window'];
+document.querySelectorAll('figcaption button').forEach((button,index)=>button.onclick=()=>{
+  photo = (photo + (index ? 1 : 2)) % 3;
+  replacePhoto('figure img','gowtham-'+(3-photo)+'.jpg',descriptions[photo]);
+  one('figcaption span').textContent = '0'+(photo+1)+' / 03';
+});
+
+async function downloads(){
+  const repo = 'gowthamrdyy/Reddy-browser', version = 'v1.0.0';
+  const url = 'https://github.com/'+repo+'/releases/';
+  const response = await fetch('https://api.github.com/repos/'+repo+'/releases/tags/'+version,
+    {credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+  if(!response.ok)return;
+  const release = await response.json();
+  if(release.tag_name!==version || release.draft || release.prerelease)return;
+  const assets = new Set(release.assets.filter(a=>a.state==='uploaded' && a.size>0).map(a=>a.name));
+  const links = [...document.querySelectorAll('[data-file]')];
+  if(!links.every(a=>assets.has(a.dataset.file)))return;
+  links.forEach(a=>a.href=url+'download/'+version+'/'+a.dataset.file);
+  one('#notes').href=url+'tag/'+version;
+  one('#notes').textContent='Release notes ↗';
+  one('#status').textContent='Choose your device. Verify the checksum before installing.';
+}
+downloads().catch(()=>{}); // GitHub Releases stays available if the API is offline.

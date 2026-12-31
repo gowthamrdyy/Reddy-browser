@@ -35,6 +35,7 @@ jobs:
           "$RUNNER_TEMP/ui-test/bin/pip" install playwright==1.51.0
           "$RUNNER_TEMP/ui-test/bin/python" scripts/check_start.py
           "$RUNNER_TEMP/ui-test/bin/python" scripts/check_media_save.py
+          "$RUNNER_TEMP/ui-test/bin/python" scripts/check_site.py
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:
