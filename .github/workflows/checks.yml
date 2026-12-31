@@ -29,18 +29,9 @@ jobs:
       - name: Render the desktop start page in Chrome
         run: |
           python3 scripts/render_start.py
-          page="file://$PWD/build/Reddy-Desktop-Start.html"
-          google-chrome --headless --user-data-dir="$RUNNER_TEMP/reddy-start" --dump-dom "$page" > "$RUNNER_TEMP/start.html"
-          grep -Fq '>Enter to search with DuckDuckGo</div>' "$RUNNER_TEMP/start.html"
-          google-chrome --headless --user-data-dir="$RUNNER_TEMP/reddy-start" --virtual-time-budget=5000 --dump-dom "$page" > "$RUNNER_TEMP/gallery.html"
-          grep -q 'data-id="bundle-alpine"' "$RUNNER_TEMP/gallery.html"
-          grep -q 'data-photo="true"' "$RUNNER_TEMP/gallery.html"
-          google-chrome --headless --user-data-dir="$RUNNER_TEMP/reddy-start" --virtual-time-budget=3000 --dump-dom "$page#private" > "$RUNNER_TEMP/private.html"
-          grep -q 'data-private="true"' "$RUNNER_TEMP/private.html"
-          if grep -q 'data-id="bundle-' "$RUNNER_TEMP/private.html"; then exit 1; fi
-          for size in 1440,900 420,760; do
-            google-chrome --headless --user-data-dir="$RUNNER_TEMP/reddy-start" --window-size="$size" --screenshot="$PWD/build/start-$size.png" "$page"
-          done
+          python3 -m venv "$RUNNER_TEMP/ui-test"
+          "$RUNNER_TEMP/ui-test/bin/pip" install playwright==1.51.0
+          "$RUNNER_TEMP/ui-test/bin/python" scripts/check_start.py
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:

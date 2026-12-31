@@ -1,6 +1,12 @@
 name: Publish alpha
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified alpha publicly
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
 concurrency: publish-alpha
@@ -42,7 +48,14 @@ jobs:
           REDDY_KEY_PASSWORD: ${{ secrets.REDDY_KEY_PASSWORD }}
           REDDY_CERT_SHA256: ${{ vars.REDDY_CERT_SHA256 }}
         run: bash scripts/sign_android.sh
+      - name: Report verified public certificate digests
+        run: |
+          for file in packages/Reddy-{Android,Sites}.apk; do
+            echo "Verified $file"
+            "$ANDROID_HOME/build-tools/33.0.1/apksigner" verify --print-certs "$file" | grep 'certificate SHA-256 digest:'
+          done
       - name: Publish verified packages as a prerelease
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
