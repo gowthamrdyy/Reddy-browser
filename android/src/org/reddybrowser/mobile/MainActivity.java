@@ -71,6 +71,8 @@ public class MainActivity extends Activity {
         String wakeUrl;
         int generation;
         Runnable settledScroll;
+        long lastScroll;
+        boolean scrollPending;
         android.graphics.Bitmap favicon;
         String group = "";
         String caption() {
@@ -281,17 +283,19 @@ public class MainActivity extends Activity {
         // A short swipe across the tab counter switches neighbours without a modal.
         count.setOnTouchListener(new View.OnTouchListener() {
             private float startX, startY;
-            private boolean swiped;
+            private boolean swiped, cancelled;
             public boolean onTouch(View view,android.view.MotionEvent e) {
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN:
                         startX = e.getRawX();
                         startY = e.getRawY();
-                        swiped = false;
+                        swiped = false; cancelled=false;
                         break;
                     case android.view.MotionEvent.ACTION_MOVE:
                         float dx = e.getRawX()-startX;
-                        if (!swiped && tabs.size()>1 && Math.abs(dx)>dp(30) &&
+                        if(Math.abs(e.getRawY()-startY)>dp(16) && Math.abs(dx)<Math.abs(e.getRawY()-startY))
+                            cancelled=true;
+                        if (!cancelled && !swiped && tabs.size()>1 && Math.abs(dx)>dp(30) &&
                                 Math.abs(dx)>2*Math.abs(e.getRawY()-startY)) {
                             swiped = true;
                             view.cancelLongPress();
@@ -300,7 +304,10 @@ public class MainActivity extends Activity {
                         }
                         break;
                 }
-                return swiped;
+                if(e.getPointerCount()>1 || e.getActionMasked()==android.view.MotionEvent.ACTION_CANCEL)
+                    cancelled=true;
+                if(cancelled){view.cancelLongPress();view.setPressed(false);}
+                return swiped || cancelled;
             }
         });
         ImageButton create = icon(R.drawable.add,"New tab",v -> addTab());
@@ -560,18 +567,31 @@ public class MainActivity extends Activity {
         options.setUseWideViewPort(true);
         options.setLoadWithOverviewMode(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
-        owner.settledScroll=()->{
-            if (owner==current && owner.web==web && web.hasWindowFocus()) inspectPage(owner);
+        // Coalesce scroll events. Do not scan the main-thread queue on every frame.
+        owner.settledScroll=new Runnable(){
+            @Override public void run(){
+                if(owner.web!=web)return;
+                owner.scrollPending=false;
+                if(owner!=current || !web.hasWindowFocus())return;
+                long left=240-(android.os.SystemClock.uptimeMillis()-owner.lastScroll);
+                if(left>0){
+                    web.removeCallbacks(this);
+                    owner.scrollPending=web.postDelayed(this,left);
+                }else {web.removeCallbacks(this);inspectPage(owner);}
+            }
         };
         web.setOnScrollChangeListener((view,x,y,oldX,oldY)->{
             if (owner==current && owner.web==web) {
-                previews.remove(owner);
-                web.removeCallbacks(owner.settledScroll);
-                web.postDelayed(owner.settledScroll,240);
+                owner.lastScroll=android.os.SystemClock.uptimeMillis();
+                if(!owner.scrollPending){
+                    ++owner.generation;
+                    previews.remove(owner);
+                    owner.scrollPending=web.postDelayed(owner.settledScroll,240);
+                }
             }
         });
         web.setDownloadListener((url,ua,disposition,mime,size) -> {
-            owner.transfer=true;
+            // Android owns the file transfer once it is queued. A dismissed prompt must not pin the tab.
             if (temporary) tip("Downloads are off in Private");
             else confirmDownload(owner,web,url,mime,size);
         });
@@ -1170,6 +1190,7 @@ public class MainActivity extends Activity {
         WebView old = tab.web;
         old.removeCallbacks(tab.settledScroll);
         tab.settledScroll=null;
+        tab.scrollPending=false;
         tab.web = null;
         if (temporary && isFinishing()) old.clearCache(true);
         if (old.getParent() != null) ((ViewGroup)old.getParent()).removeView(old);
@@ -1942,6 +1963,8 @@ public class MainActivity extends Activity {
         sheet.present();
         android.os.Handler handler = new android.os.Handler(getMainLooper());
         Runnable poll = new Runnable() {
+            final java.util.Map<Long,Long> previous=new java.util.HashMap<>();
+            long sampledAt;
             public void run() {
                 if (!sheet.isShowing() || isDestroyed() || isFinishing()) return;
                 new Thread(() -> {
@@ -1949,6 +1972,8 @@ public class MainActivity extends Activity {
                     Set<Long> completed = new HashSet<>();
                     java.util.Map<Long,String> failed=new java.util.HashMap<>(), types=new java.util.HashMap<>();
                     boolean active = false;
+                    long now=android.os.SystemClock.elapsedRealtime();
+                    java.util.Map<Long,Integer> fractions=new java.util.HashMap<>();
                     android.app.DownloadManager dm = getSystemService(android.app.DownloadManager.class);
                     Set<String> ids = preferences.getStringSet("downloadIds",Collections.emptySet());
                     try (android.database.Cursor cursor = dm.query(new android.app.DownloadManager.Query())) {
@@ -1979,7 +2004,21 @@ public class MainActivity extends Activity {
                             String size = android.text.format.Formatter.formatFileSize(MainActivity.this,Math.max(0L,cursor.getLong(done)));
                             if (cursor.getLong(total)>0 && !completed.contains(cursor.getLong(rowId)))
                                 size += " / "+android.text.format.Formatter.formatFileSize(MainActivity.this,cursor.getLong(total));
-                            rows.put(cursor.getLong(rowId),cursor.getString(title)+"\n"+state+" · "+size+
+                            long id=cursor.getLong(rowId);
+                            long bytes=cursor.getLong(done);
+                            Long before=previous.put(id,bytes);
+                            if("Downloading".equals(state)){
+                                fractions.put(id,progress);
+                                if(before!=null && now>sampledAt && bytes>before){
+                                    long bps=(long)((bytes-before)*1000.0/(now-sampledAt));
+                                    if(bps>0){
+                                        size+=" · "+android.text.format.Formatter.formatFileSize(MainActivity.this,bps)+"/s";
+                                        if(cursor.getLong(total)>bytes)
+                                            size+=" · ~"+android.text.format.DateUtils.formatElapsedTime((cursor.getLong(total)-bytes)/bps);
+                                    }
+                                }
+                            }
+                            rows.put(id,cursor.getString(title)+"\n"+state+" · "+size+
                                 (progress<0 || completed.contains(cursor.getLong(rowId)) ? "" : " · "+progress+"%"));
                         }
                     } catch (RuntimeException unavailable) {
@@ -1987,18 +2026,35 @@ public class MainActivity extends Activity {
                         rows.put(-1L,"Status unavailable. Check Files.");
                         active=false;
                     }
+                    sampledAt=now;
                     final boolean again=active;
                     handler.post(() -> {
                         if (!sheet.isShowing() || isDestroyed() || isFinishing()) return;
+                        int offset=sheet.scroll.getScrollY();
                         sheet.list.removeAllViews();
                         if (rows.isEmpty()) sheet.item("No downloads yet",R.drawable.download,false,() -> {});
-                        for (java.util.Map.Entry<Long,String> row : rows.entrySet()) {
+                        for(String group:new String[]{"In progress","Completed","Failed"}){
+                          boolean heading=false;
+                          for (java.util.Map.Entry<Long,String> row : rows.entrySet()) {
                             long id = row.getKey();
+                            String section=completed.contains(id)?"Completed":failed.containsKey(id)?"Failed":"In progress";
+                            if(!group.equals(section))continue;
+                            if(!heading && id>=0){sheet.group(group);heading=true;}
                             sheet.item(row.getValue(),R.drawable.download,true,() -> {
                                 if (id<0) openDownloads();
                                 else transferDetails(id,row.getValue(),completed.contains(id),failed.get(id),types.get(id));
                             });
+                            if(fractions.containsKey(id)){
+                                ProgressBar bar=new ProgressBar(MainActivity.this,null,android.R.attr.progressBarStyleHorizontal);
+                                int fraction=fractions.get(id);
+                                bar.setIndeterminate(fraction<0);
+                                if(fraction>=0)bar.setProgress(fraction);
+                                bar.setContentDescription(fraction<0?"Downloading":fraction+" percent");
+                                sheet.list.addView(bar,MATCH,dp(6));
+                            }
+                          }
                         }
+                        sheet.scroll.post(()->sheet.scroll.scrollTo(0,offset));
                         if (again) handler.postDelayed(this,1800);
                     });
                 },"ReddyTransfers").start();
@@ -3717,7 +3773,42 @@ public class MainActivity extends Activity {
             .setMessage("Uses Android System WebView. Searches go to " + engine().label + ". Websites may store data. Local ad and tracker filters are on by default. Avoid sensitive browsing.")
             .setPositiveButton("OK",null).show();
     }
+    // Ask Android for the fastest available same-resolution cadence only while
+    // interacting. A zero preference returns control to the OS (including PiP).
+    private final Runnable resetCadence=()->setCadence(0f);
+    private void setCadence(float hz){
+        android.view.WindowManager.LayoutParams params=getWindow().getAttributes();
+        if(params.preferredRefreshRate!=hz){
+            params.preferredRefreshRate=hz;
+            getWindow().setAttributes(params);
+        }
+    }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){
+        if(root!=null && android.os.Build.VERSION.SDK_INT>=30){
+            int action=e.getActionMasked();
+            if(action==android.view.MotionEvent.ACTION_DOWN){
+                root.removeCallbacks(resetCadence);
+                android.view.Display display=root.getDisplay();
+                android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+                if(display!=null && (power==null || !power.isPowerSaveMode()) && !isInPictureInPictureMode() && animateTabs()){
+                    android.view.Display.Mode currentMode=display.getMode();
+                    float hz=0;
+                    for(android.view.Display.Mode mode:display.getSupportedModes())
+                        if(mode.getPhysicalWidth()==currentMode.getPhysicalWidth() &&
+                           mode.getPhysicalHeight()==currentMode.getPhysicalHeight())
+                            hz=Math.max(hz,mode.getRefreshRate());
+                    if(hz>60f)setCadence(hz);
+                }
+            }else if(action==android.view.MotionEvent.ACTION_UP || action==android.view.MotionEvent.ACTION_CANCEL){
+                root.removeCallbacks(resetCadence);
+                root.postDelayed(resetCadence,850);
+            }
+        }
+        return super.dispatchTouchEvent(e);
+    }
     @Override protected void onPause() {
+        if(root!=null)root.removeCallbacks(resetCadence);
+        setCadence(0f);
         forgetPhrases();
         cancelOnline();
         if (current != null && current.web != null && !isInPictureInPictureMode() &&

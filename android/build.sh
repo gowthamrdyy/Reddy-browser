@@ -17,7 +17,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/src" "$tmp/classes" "$tmp/dex"
 bash check.sh
-test "$(find ../themes -maxdepth 1 -name '*.webp' | wc -l)" -eq 19
+test "$(find ../themes -maxdepth 1 -name '*.webp' | wc -l)" -eq 22
 cp -R res "$tmp/res"
 cp ../browser/desktop/page_tools.js "$tmp/res/raw/page_tools.js"
 rm -f "$tmp/res/drawable-nodpi/hills.webp" "$tmp/res/drawable-nodpi/evening.webp"
@@ -47,6 +47,6 @@ apk="$out/Reddy-Android-test.apk"
 if [[ -f sites/build.sh ]]; then source sites/build.sh; fi
 unset REDDY_BUILD_PASS
 "$tools/apksigner" verify --verbose "$apk"
-test "$(unzip -Z1 "$apk" | grep -c '^assets/themes/.*[.]webp$')" -eq 19
+test "$(unzip -Z1 "$apk" | grep -c '^assets/themes/.*[.]webp$')" -eq 22
 "$tools/zipalign" -c 4 "$apk"
 echo "Created $apk"

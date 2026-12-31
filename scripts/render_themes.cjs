@@ -9,6 +9,10 @@ sharp.concurrency(2);
 async function render(name, target) {
   const file = path.join('themes', name);
   const {width, height} = await sharp(file).metadata();
+  if (['zenith.webp','zephyr.webp','zinnia.webp'].includes(name)) {
+    if(width!==3840 || height!==2160)throw Error('Invalid original 4K theme '+name);
+    return fs.copyFile(file,path.join(target,name));
+  }
   const scale = Math.max(3840 / width, 2160 / height);
   const w = Math.ceil(width*scale), h = Math.ceil(height*scale);
   if (w*h > 12000000) throw Error('Unexpected aspect ratio: ' + name);
@@ -27,7 +31,7 @@ async function render(name, target) {
 }
 async function main() {
   const names = (await fs.readdir('themes')).filter(n=>/^[a-z0-9_]+\.webp$/.test(n));
-  if(names.length!==19) throw Error('Expected all 19 theme sources');
+  if(names.length!==22) throw Error('Expected all 22 theme sources');
   const target = 'build/uhd';
   await fs.mkdir(target,{recursive:true});
   for(const name of names) await render(name,target);

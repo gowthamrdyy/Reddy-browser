@@ -145,7 +145,7 @@ def run(root, out):
 if __name__ == "__main__":
     if not os.getenv("ANDROID_SERIAL","").startswith("emulator-"):
         raise SystemExit("Select a disposable Android emulator")
-    data = {}
+    data = {"baseline":"f5e51958e6e93f46d618e623032823a5fbba2248", "candidate":os.getenv("GITHUB_SHA","workspace")}
     for key, path in [("before",Path("baseline/android")), ("after",private_probe.ANDROID)]:
         data[key] = {}
         try:
@@ -153,5 +153,21 @@ if __name__ == "__main__":
         except Exception as exc:
             data[key]["error"] = str(exc)
         Path("performance.json").write_text(json.dumps(data,indent=2))
-    if any("error" in group for group in data.values()):
+    if any("error" in data[group] for group in ("before","after")):
         raise SystemExit("A measurement failed. See performance.json")
+    report = ["## Reddy Android performance versus Alpha 12",
+              "Five runs each on one emulator. Negative changes mean a smaller measurement.",
+              "", "| Tabs | Metric | Before | After | Change |", "|---|---|---|---|---|"]
+    for count in (1,10):
+        first,second = data["before"][count],data["after"][count]
+        for key,base in first["medians"].items():
+            value=second["medians"][key]
+            if base is not None and value is not None:
+                report.append(f"| {count} | {key} | {base} | {value} | {value-base:+.1f} |")
+        if count==10:
+            report.append(f"| 10 | worst switch (ms) | {first['worst_ms']} | {second['worst_ms']} | — |")
+    report += ["", "Switch latency covers two UI frames. Physical display FPS, GPU and battery are unmeasured."]
+    print("\n".join(report))
+    if os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf8") as summary:
+            print("\n".join(report),file=summary)

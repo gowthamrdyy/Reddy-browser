@@ -100,7 +100,7 @@ class OverlayTest(unittest.TestCase):
         self.assertIn('id="picker"', html)
         self.assertNotIn('value="Bengal"', html)
         photos = sorted((ROOT/"themes").glob("*.webp"))
-        self.assertEqual(len(photos),19)
+        self.assertEqual(len(photos),22)
         for p in photos:
             self.assertIn('"'+p.stem+'"',html)
             self.assertTrue((p.parent/"thumbs"/p.name).is_file())

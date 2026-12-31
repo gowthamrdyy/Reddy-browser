@@ -75,6 +75,27 @@ static void RevealControl(NSView* view, CGFloat offset) {
   [view.layer addAnimation:rise forKey:@"arrival"];
 }
 
+// Pass precise gestures and momentum through to AppKit. Map a conventional
+// vertical mouse wheel to the overflowing tab row, never the page underneath.
+@interface RDTabScroll : NSScrollView
+@end
+@implementation RDTabScroll
+- (void)scrollWheel:(NSEvent*)event {
+  NSClipView* clip = self.contentView;
+  NSView* document = self.documentView;
+  CGFloat limit = document.frame.size.width - clip.bounds.size.width;
+  if (!self.hasHorizontalScroller || limit <= 0 || event.hasPreciseScrollingDeltas ||
+      event.scrollingDeltaX != 0 || event.scrollingDeltaY == 0) {
+    [super scrollWheel:event];
+    return;
+  }
+  NSPoint origin = clip.bounds.origin;
+  origin.x = MAX(0.,MIN(limit,origin.x - 42. * event.scrollingDeltaY));
+  [clip scrollToPoint:origin];
+  [self reflectScrolledClipView:clip];
+}
+@end
+
 @class RDButton;
 static void HoverTab(RDButton* button, BOOL inside);
 @interface RDButton : NSButton
@@ -208,6 +229,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   NSString* _finish;
   NSColor* _accent;
   __weak NSScrollView* _downloadList;
+  BOOL _downloadPaintPending;
   NSArray<NSString*>* _candidates;
   BOOL _online;
   NSString* _recentTerm;
@@ -318,7 +340,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _section = Label(@"TABS",10,NSFontWeightSemibold);
   _profileName = Label(_profile,12,NSFontWeightMedium);
   for (NSView* v in @[_brand,_section,_profileName]) [_rail addSubview:v];
-  _scroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+  _scroll = [[RDTabScroll alloc] initWithFrame:NSZeroRect];
   _scroll.drawsBackground = NO;
   _scroll.scrollerStyle = NSScrollerStyleOverlay;
   _scroll.documentView = [[NSView alloc] initWithFrame:NSZeroRect];
@@ -1194,13 +1216,20 @@ static void HoverTab(RDButton* button, BOOL inside) {
     }
   }
   _transfers[@(t.id)] = @{@"name":label, @"source":Text(t.origin), @"path":path, @"progress":progress,
-      @"running":@(t.running), @"complete":@(t.complete), @"paused":@(t.paused)};
+      @"running":@(t.running), @"complete":@(t.complete), @"paused":@(t.paused),
+      @"fraction":@(t.total>0 ? (double)t.received/(double)t.total : -1.)};
   if (_transfers.count > 24) {
     for (NSNumber* number in [_transfers.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
       if (![_transfers[number][@"running"] boolValue]) { [_transfers removeObjectForKey:number]; break; }
     }
   }
-  if (_downloadList && _popover.shown && _downloadList.window) [self renderDownloads];
+  if (_downloadList && _popover.shown && _downloadList.window && !_downloadPaintPending) {
+    _downloadPaintPending = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      self->_downloadPaintPending = NO;
+      if (self->_popover.shown && self->_downloadList.window) [self renderDownloads];
+    });
+  }
   BOOL running = NO;
   for (NSDictionary* item in _transfers.allValues) if ([item[@"running"] boolValue]) running = YES;
   _downloads.image = Symbol(running ? @"arrow.down.circle.fill" : @"arrow.down.circle");
@@ -1264,6 +1293,15 @@ static void HoverTab(RDButton* button, BOOL inside) {
     progress.frame = NSMakeRect(6,y+5,330,18);
     [doc addSubview:progress];
     BOOL running = [entry[@"running"] boolValue], paused = [entry[@"paused"] boolValue];
+    if (running && [entry[@"fraction"] doubleValue] >= 0.) {
+      NSProgressIndicator* bar = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(6,y+1,330,4)];
+      bar.indeterminate = NO;
+      bar.minValue = 0.;
+      bar.maxValue = 1.;
+      bar.doubleValue = MIN(1.,[entry[@"fraction"] doubleValue]);
+      bar.controlSize = NSControlSizeMini;
+      [doc addSubview:bar];
+    }
     if (running || ([entry[@"complete"] boolValue] && [entry[@"path"] length])) {
       RDButton* button = [self button:running ? (paused ? @"play" : @"pause") : @"folder"
           name:running ? (paused ? @"Resume" : @"Pause") : @"Show in Finder" parent:doc click:@selector(operateTransfer:)];
@@ -1630,7 +1668,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.7.0-alpha.12",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.7.0-alpha.15",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {

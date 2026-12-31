@@ -90,16 +90,18 @@
     button.click();
   }
   let timer;
+  function syncTimer(){
+    if (!active || document.hidden) {
+      if(timer)clearInterval(timer);
+      timer=null;
+    } else if (!timer) timer=setInterval(skip,750);
+  }
+  document.addEventListener?.('visibilitychange',syncTimer);
   window[key] = on => {
     active = on;
-    if (!on) {
-      clearInterval(timer);
-      timer = null;
-      last = null;
-    } else if (!timer) {
-      clean(window[initial]);
-      timer = setInterval(skip, 750);
-    }
+    if(!on)last=null;
+    else if(!timer)clean(window[initial]);
+    syncTimer();
   };
   window[key](true);
 }

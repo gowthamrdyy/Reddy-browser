@@ -10,7 +10,7 @@ with sync_playwright() as playwright:
     page.on('pageerror', lambda error: print('Page error', error))
     page.goto(url)
     expect(page.locator('#hint')).to_have_text('Enter to search with DuckDuckGo')
-    expect(page.locator('#gallery button')).to_have_count(19, timeout=15000)
+    expect(page.locator('#gallery button')).to_have_count(22, timeout=15000)
     expect(page.locator('#gallery [data-id="bundle-lantern"]')).to_have_attribute('aria-pressed', 'true', timeout=15000)
     expect(page.locator('html')).to_have_attribute('data-photo', 'true')
     for width, height in [(1440, 900), (420, 760)]:
@@ -26,9 +26,11 @@ with sync_playwright() as playwright:
     assert page.evaluate("document.documentElement.style.getPropertyValue('--accent')") == "#ff88b1"
     page.reload()
     expect(page.locator('#gallery [data-id="bundle-meadow"]')).to_have_attribute('aria-pressed','true',timeout=15000)
-    expect(page.locator('#gallery [data-id="bundle-meadow"]')).to_have_attribute('aria-pressed','true',timeout=15000)
     expect(page.locator('#customColor')).to_have_value('#ff88b1', timeout=15000)
     assert page.evaluate("document.documentElement.style.getPropertyValue('--accent')") == "#ff88b1"
+    for name,color in [('zenith','#b7caff'),('zephyr','#7bead2'),('zinnia','#ffb782')]:
+        page.locator(f'#gallery [data-id="bundle-{name}"]').evaluate("(button) => button.click()")
+        expect(page.locator('#customColor')).to_have_value(color,timeout=15000)
     private = context.new_page()
     private.goto(url+'#private')
     expect(private.locator('html')).to_have_attribute('data-private', 'true')

@@ -1,3 +1,11 @@
+## 0.7.0-alpha.15 · Combined Alpha 7, 13, 14 and 15
+
+- Scrolling uses native trackpad momentum and vertical mouse wheels can move overflowing Mac tab rows. Android coalesces preview work after a scroll and requests an available same-resolution higher cadence while interacting, subject to OS policy and power settings. The desktop start gallery supports keyboard travel, contained scrolling and reduced motion.
+- The download panel recognizes explicit same-origin media alternatives associated by accessibility attributes. Newly listed qualities keep the existing preview. Mac adds progress bars and limits redraw frequency. Android groups transfers and shows sampled rate and estimated time when available. Windows uses CEF's download UI. No streaming extraction or conversion.
+- Three original 3840 × 2160 landscapes join the 19 existing photos. Zenith, Zephyr and Zinnia are rendered from paths. Reproduce with Node and sharp via scripts/vector_themes.cjs. Lantern remains the default. The existing photos are still upscaled in packaging.
+- Hidden tabs stop polling for YouTube skip controls. Twelve idle players now share one download-link query per refresh. The Android performance job uses Alpha 12 as the baseline, one and ten tabs, five runs each. Its frame timings are not physical FPS or battery measurements.
+- Release checklist still needs this revision's native CI and manual hardware checks for gestures, video resizing, playback and upgrades. This build is an alpha, not a verified stable release.
+
 ## 0.7.0-alpha.12 · Playback, downloads and verification (10–12)
 
 - The Save media panel separates video from available audio files and sorts labeled qualities highest first. It shows browser-reported dimensions and duration, publisher-supplied size when available, and a fallback for failed previews. No conversion, manifest capture or streaming-site extraction. Fullscreen, PiP, private sessions and encrypted media stay excluded.

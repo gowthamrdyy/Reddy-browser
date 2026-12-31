@@ -537,7 +537,8 @@
     Moonlight:["f9ce70","round"], Assemble:["f2d27e","modern"], Eclipse:["eab681","mono"],
     Guardian:["ffa65b","serif"], Lantern:["64dfd5","serif"], Rosarium:["ed9761","serif"],
     Nebula:["5ac8ec","mono"], Thunder:["ff893c","modern"], Stargaze:["82bfff","round"],
-    Tulips:["ff797f","round"]
+    Tulips:["ff797f","round"], Zenith:["b7caff","serif"], Zephyr:["7bead2","modern"],
+    Zinnia:["ffb782","round"]
   };
   // Group saturated pixels by hue so a neutral sky or a dark border cannot
   // wash the whole accent grey. Use a restrained silver for monochrome shots.
@@ -679,6 +680,17 @@
       b.onpointerenter = b.onfocus = () => warm(meta);
       b.onpointerleave = b.onblur = dropWarm;
       b.onclick = () => select(meta);
+      b.onkeydown = event => {
+        if(event.metaKey || event.altKey || event.ctrlKey || event.shiftKey)return;
+        const buttons=Array.from(gallery.children);
+        const i=buttons.indexOf(b);
+        const keys={ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-3,ArrowDown:i+3,Home:0,End:buttons.length-1};
+        if(!Object.hasOwn(keys,event.key))return;
+        event.preventDefault();
+        const next=buttons[Math.max(0,Math.min(buttons.length-1,keys[event.key]))];
+        next.focus({preventScroll:true});
+        next.scrollIntoView({block:'nearest',inline:'nearest'});
+      };
       gallery.append(b);
     }
     return records;

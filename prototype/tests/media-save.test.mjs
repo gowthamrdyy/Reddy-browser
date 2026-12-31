@@ -93,3 +93,43 @@ test('multi-format chooser makes no requests during normal playback',()=>{
   assert.equal(p.root().children[2].children[4].children.length,0);
   p.document.hidden=true;p.fire('visibilitychange');assert.equal(p.root(),undefined);
 });
+test('ARIA-linked audio alternatives stay scoped to the player and origin',()=>{
+  const p=page();
+  for(const link of p.links){link.dataset.mediaFor='';link.getAttribute=k=>k==='aria-controls'?'clip2 film':null;}
+  p.run(true);p.root().children[1].onclick();
+  const panel=p.root().children[2];
+  panel.children[3].children[1].onclick();
+  assert.equal(panel.children[5].children.length,1);
+  assert.equal(panel.children[7].href,base+'song.m4a');
+});
+test('idle streaming players skip the download-link query entirely',()=>{
+  const p=page({paused:true,currentSrc:'blob:movie'});
+  const query=p.document.querySelectorAll;
+  p.document.querySelectorAll=q=>{assert.equal(q,'video,audio');return query(q);};
+  p.run(true);
+  for(let i=0;i<100;i++)p.fire('resize');
+  assert.equal(p.root(),undefined);
+});
+test('a gallery with twelve idle video players queries the download list once per refresh',()=>{
+  const p=page({paused:true});
+  const players=Array.from({length:12},(_,i)=>Object.assign(Object.create(p.media),{id:'clip'+i}));
+  let queries=0;
+  p.document.querySelectorAll=selector=>{
+    if(selector==='video,audio')return players;
+    queries++;return [];
+  };
+  p.run(true);
+  assert.equal(queries,1);
+  assert.equal(p.root(),undefined);
+});
+test('adding a quality while the panel is open preserves the current preview',()=>{
+  const p=page();
+  const hd=p.links.splice(1,1)[0];
+  p.run(true);p.root().children[1].onclick();
+  const panel=p.root().children[2],preview=panel.children[4].firstChild;
+  p.links.push(hd);p.fire('resize');
+  assert.equal(panel.children[5].children.length,2);
+  assert.equal(panel.children[5].selectedIndex,1);
+  assert.equal(panel.children[4].firstChild,preview);
+  assert.equal(panel.children[7].href,base+'video.mp4');
+});

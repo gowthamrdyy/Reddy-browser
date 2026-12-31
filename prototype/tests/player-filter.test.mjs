@@ -92,3 +92,12 @@ test('skip only once on an enabled visible player button and stop on pause', () 
   toggle(false); poll();
   assert.equal(clicks,1);
 });
+test('hidden tabs stop skip polling and toggling off prevents a visibility restart',()=>{
+  const {page,toggle,poll}=fixture();let visibility;let scans=0;
+  page.document.addEventListener=(name,fn)=>{if(name==='visibilitychange')visibility=fn;};
+  page.document.querySelector=()=>{scans++;return null;};
+  toggle(true);poll();assert.equal(scans,1);
+  page.document.hidden=true;visibility();page.document.hidden=false;poll();assert.equal(scans,1);
+  visibility();poll();assert.equal(scans,2);
+  toggle(false);visibility();poll();assert.equal(scans,2);
+});
