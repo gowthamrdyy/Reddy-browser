@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 const controller = readFileSync("browser/desktop/start.js", "utf8");
-function launch(storage, hash = "", source = controller) {
+function launch(storage, hash = "", source = controller, timers = {}) {
   const nodes = {};
   const walls = ["Bengal", "Twilight", "Solid"].map((value) => ({
     value,
@@ -25,7 +25,7 @@ function launch(storage, hash = "", source = controller) {
       selector === "#firstEngine button" ? nodes.first :
       selector === "#picker button" ? choices :
       selector.includes("wallpaper") ? walls : [],
-    addEventListener() {},
+    addEventListener(name,fn) { if(name==="visibilitychange") timers.visibility=hidden=>{document.hidden=hidden; fn();}; },
     documentElement: { dataset: {}, style: { setProperty() {} } },
     body: { classList: { toggle() {} } },
   };
@@ -33,7 +33,7 @@ function launch(storage, hash = "", source = controller) {
     document,
     localStorage: storage,
     location: { hash },
-    innerHeight: 768, URL, setInterval() {},
+    innerHeight: 768, URL, setTimeout:timers.set || (()=>0), clearTimeout:timers.clear || (()=>{}),
   });
   return one;
 }
@@ -287,4 +287,41 @@ test("private tab never asks to set up or saves custom colours",()=>{
   page("finish")[1].onclick();
   assert.equal(page("#finishSetup").onclick,undefined);
   assert.equal(writes,0);
+});
+
+test("clock wakes at the next minute, stops in hidden tabs and resumes once", () => {
+  const waiting = new Map();
+  let seq=0;
+  const timers={set(fn,delay){waiting.set(++seq,{fn,delay});return seq;},clear(id){waiting.delete(id);}};
+  const ui=launch({getItem:()=>null,setItem(){}}, "",controller,timers);
+  assert.equal(waiting.size,1);
+  const [{delay}]=waiting.values();
+  assert.ok(delay>0 && delay<=60020);
+  timers.visibility(true);
+  assert.equal(waiting.size,0);
+  timers.visibility(false); timers.visibility(false);
+  assert.equal(waiting.size,1);
+  ui("#timeVisible").checked=false;
+  ui("#timeVisible").onchange();
+  assert.equal(waiting.size,0);
+});
+
+test("focus timer is idle until started and catches up on visibility",()=>{
+  const js=readFileSync("browser/desktop/study.js","utf8");
+  const nodes={}, el=id=>nodes[id]??={};
+  let now=0, next=null, visibility;
+  const document={hidden:false,addEventListener(name,fn){if(name==="visibilitychange")visibility=fn;}};
+  vm.runInNewContext(js.slice(js.indexOf("let endTime"),js.indexOf('const canvas = el("shot")')),{
+    el,document,Date:{now:()=>now},setTimeout(fn){next=fn;return 1;},
+    clearTimeout(){next=null;},status:msg=>{nodes.message=msg;}
+  });
+  assert.equal(next,null);
+  el("focusClock").onclick();
+  assert.equal(typeof next,"function");
+  document.hidden=true;visibility();
+  assert.equal(next,null);
+  now=1501000;document.hidden=false;visibility();
+  assert.equal(el("study").textContent,"Study");
+  assert.equal(nodes.message,"Focus session complete.");
+  assert.equal(next,null);
 });

@@ -48,6 +48,13 @@ public class MainActivity extends Activity {
     private ImageView scene;
     private TextView wallpaperTitle;
     private int wallpaperGeneration;
+    private boolean wallpaperEvicted;
+    private void dropHiddenWallpaper(){
+        if(scene==null || current==null || current.web==null || wallpaperEvicted)return;
+        ++wallpaperGeneration;
+        scene.setImageDrawable(null);
+        wallpaperEvicted=true;
+    }
     private static final int PICK_WALL = 813;
     private boolean clearing;
     private final java.util.ArrayDeque<String> closed = new java.util.ArrayDeque<>();
@@ -119,10 +126,6 @@ public class MainActivity extends Activity {
         preferences = getSharedPreferences(profile.preferences(),MODE_PRIVATE);
         inter=getResources().getFont(R.font.inter);
         temporary = profile==Profile.PRIVATE;
-        css=readRaw(R.raw.site_style);
-        playerFilter=readRaw(R.raw.player_filter);
-        pipScript=readRaw(R.raw.video_pip);
-        timingScript=readRaw(R.raw.video_timing);
         backgroundPlay=!temporary && preferences.getBoolean("backgroundPlay",true);
         boolean locked = preferences.getBoolean("locked",false);
         if (android.os.Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false);
@@ -318,10 +321,13 @@ public class MainActivity extends Activity {
             sleepMinutes=preferences.getInt("idleMinutes",0);
             stayAwake.addAll(preferences.getStringSet("stayAwake",Collections.emptySet()));
         }
+        android.app.ActivityManager manager=getSystemService(android.app.ActivityManager.class);
+        previews.resize(SleepPolicy.previewBytes(manager!=null && manager.isLowRamDevice(),Runtime.getRuntime().maxMemory()));
         scheduleCheck();
         setContentView(root);
-        Session previous = Session.restore(temporary,preferences.getBoolean("restore",false),preferences.getString("session", ""));
-        if (temporary || !preferences.getBoolean("restore",false) || previous.urls.isEmpty()) addTab();
+        Session previous = !temporary && preferences.getBoolean("restore",false)
+            ? Session.read(preferences.getString("session","")) : new Session();
+        if (previous.urls.isEmpty()) addTab();
         else appendSession(previous);
         receiveOrigin();
     }
@@ -1073,6 +1079,7 @@ public class MainActivity extends Activity {
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
         // Keep live surfaces attached. Never display the previous page under a new origin.
         if(tab.web==null && home==null)home=homePage();
+        else if(tab.web==null && wallpaperEvicted)applyWallpaper();
         View next = tab.web == null ? home : tab.web;
         scheduleMedia();
         trackFrame(tab,switching,start);
@@ -1307,10 +1314,12 @@ public class MainActivity extends Activity {
     }
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        dropHiddenWallpaper();
         purgePreviews();
-        if (root!=null && resumed && level>=TRIM_MEMORY_RUNNING_LOW)scanIdle();
+        if (root!=null && resumed && (level==TRIM_MEMORY_RUNNING_LOW || level==TRIM_MEMORY_RUNNING_CRITICAL))
+            scanIdle();
     }
-    @Override public void onLowMemory() { super.onLowMemory(); purgePreviews(); }
+    @Override public void onLowMemory() { super.onLowMemory(); dropHiddenWallpaper(); purgePreviews(); }
 
     private void inspectPage(Tab t) {
         WebView web=t.web;
@@ -1341,7 +1350,7 @@ public class MainActivity extends Activity {
     // Copy a composited frame asynchronously. Never force WebView to render
     // into a software canvas inside its own JavaScript result callback.
     private void captureFrame(Tab tab,WebView web,int generation){
-        if(curtain!=null || !web.hasWindowFocus() || !web.isAttachedToWindow() || input.hasFocus()
+        if(!resumed || curtain!=null || !web.hasWindowFocus() || !web.isAttachedToWindow() || input.hasFocus()
             || matches.isShown() || overview!=null || android.os.Build.VERSION.SDK_INT<33)return;
         int[] location=new int[2];
         web.getLocationInWindow(location);
@@ -2322,7 +2331,11 @@ public class MainActivity extends Activity {
         String host=Protection.host(url);
         if(!SiteFilters.youtube(host))return;
         boolean enabled=protection.adsEnabled(host);
-        if(!restricted())web.evaluateJavascript(timingScript,null);
+        if(playerFilter==null)playerFilter=readRaw(R.raw.player_filter);
+        if(!restricted()){
+            if(timingScript==null)timingScript=readRaw(R.raw.video_timing);
+            web.evaluateJavascript(timingScript,null);
+        }
         web.evaluateJavascript("("+playerFilter+")("+enabled+","+org.json.JSONObject.quote(host)+")",null);
     }
     private void decorate(Tab tab){
@@ -2331,6 +2344,7 @@ public class MainActivity extends Activity {
         applyPlayerFilter(web,tab.url);
         if(!tab.committed)return;
         boolean enabled=protection.cosmeticsEnabled(Protection.host(tab.url));
+        if(enabled && css==null)css=readRaw(R.raw.site_style);
         String style=enabled?css:"";
         web.evaluateJavascript("(()=>{const id='reddy-local-filter';let s=document.querySelector('style#'+id);"+
             "const c="+org.json.JSONObject.quote(style)+";if(s&&s.textContent===c)return;"+
@@ -2376,10 +2390,20 @@ public class MainActivity extends Activity {
             WebView web=tab.web;
             if(web==null)return;
             int version=selectionVersion;
-            web.evaluateJavascript(pipCommand("probe"),value->{
-                if(!resumed || current!=tab || tab.web!=web || version!=selectionVersion || !backgroundPlay)return;
+            // Avoid resending the full player helper on every sample. Reinstall
+            // only when a new document has no helper of its own.
+            String url=tab.url;
+            android.webkit.ValueCallback<String> sample=value->{
+                if(!resumed || current!=tab || tab.web!=web || version!=selectionVersion ||
+                   !backgroundPlay || restricted() || !url.equals(tab.url))return;
                 playingVideo="2".equals(value);
                 tab.audio=playingVideo||"1".equals(value);
+            };
+            web.evaluateJavascript("(f=>typeof f==='function'?f('probe'):-1)(window[Symbol.for('reddy.video.pip.v1')])",value->{
+                if(!"-1".equals(value)) { sample.onReceiveValue(value); return; }
+                if(resumed && current==tab && tab.web==web && version==selectionVersion &&
+                   backgroundPlay && !restricted() && url.equals(tab.url))
+                    web.evaluateJavascript(pipCommand("probe"),sample);
             });
             // Keep live media samples fresh for Home, back off on quiet pages.
             root.postDelayed(this,tab.audio ? 1250 : energySaver ? 3000 : 2000);
@@ -2405,6 +2429,7 @@ public class MainActivity extends Activity {
     private int pipGeneration;
     private String pipAction;
     private String pipCommand(String action){
+        if(pipScript==null)pipScript=readRaw(R.raw.video_pip);
         String key="window[Symbol.for('reddy.video.pip.v1')]";
         return "(typeof "+key+"==='function'?"+key+":("+pipScript+"))('"+action+"')";
     }
@@ -2434,7 +2459,7 @@ public class MainActivity extends Activity {
         WebView web=pipWeb;
         pipWeb=null;
         if(web!=null && current!=null && current.web==web)
-            web.evaluateJavascript("("+pipScript+")(false)",null);
+            web.evaluateJavascript("(f=>typeof f==='function'&&f(false))(window[Symbol.for('reddy.video.pip.v1')])",null);
     }
     private void miniPlayer(){
         if(current==null || current.web==null || restricted() || isInPictureInPictureMode() ||
@@ -2578,6 +2603,7 @@ public class MainActivity extends Activity {
     }
     private void applyWallpaper() {
         if(scene==null)return;
+        wallpaperEvicted=false;
         wallpaperGeneration++;
         if(!temporary && wallpaperTitle!=null && search!=null){
             applyTint(0xffd6eaed);
@@ -2664,10 +2690,20 @@ public class MainActivity extends Activity {
             !tab.url.equals(tab.web.getOriginalUrl()) || !tab.url.equals(tab.web.getUrl()),
             android.os.SystemClock.elapsedRealtime()-tab.idleAt,sleepMinutes*60000L,article);
     }
+    private int idleCursor;
+    private long nextProbeAt;
     private void scanIdle(){
-        if(overview!=null || isFinishing() || isDestroyed())return;
-        for(Tab tab:tabs){
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(overview!=null || isFinishing() || isDestroyed() || !resumed || sleepMinutes<=0 ||
+           restricted() || clearing || now<nextProbeAt || !preferences.getBoolean("idleChecks",true))return;
+        // Rotate the first candidate and bound DOM work to one probe per scan.
+        for(int n=0;n<tabs.size();n++){
+            int index=(idleCursor+n)%tabs.size();
+            Tab tab=tabs.get(index);
+            if(tab==current || tab.web==null || now-tab.idleAt<sleepMinutes*60000L)continue;
             if(state(tab,null)!=SleepPolicy.State.CHECK_DOCUMENT)continue;
+            idleCursor=(index+1)%tabs.size();
+            nextProbeAt=now+5000;
             final WebView original=tab.web;
             final long idle=tab.idleAt;
             final int generation=tab.generation;
@@ -2682,6 +2718,7 @@ public class MainActivity extends Activity {
                 tab.wakeY=y;tab.wakeUrl=url;
                 renderStrip();
             });
+            break;
         }
     }
     private void restoreScroll(Tab tab,WebView web,String url){
@@ -2753,8 +2790,14 @@ public class MainActivity extends Activity {
         Sheet sheet=new Sheet("Task manager");
         Runtime runtime=Runtime.getRuntime();
         long used=runtime.totalMemory()-runtime.freeMemory();
-        String stats="Java heap   "+android.text.format.Formatter.formatFileSize(this,used)+
-            "\nPreview cache   "+android.text.format.Formatter.formatFileSize(this,previews.size())+
+        int live=0,sleeping=0,deferred=0;
+        for(Tab t:tabs){
+            if(t.web!=null)live++;
+            else if(t.sleeping)sleeping++;
+            else if(!t.url.isEmpty())deferred++;
+        }
+        String stats="Loaded "+live+"   Sleeping "+sleeping+"   Deferred "+deferred+"\nJava heap   "+android.text.format.Formatter.formatFileSize(this,used)+
+            "\nPreview cache   "+android.text.format.Formatter.formatFileSize(this,previews.size())+" / "+android.text.format.Formatter.formatFileSize(this,previews.maxSize())+
             "\nApp process CPU time   "+ms(android.os.Process.getElapsedCpuTime())+
             "\nFirst UI frame estimate   "+ms(firstFrame)+
             "\nLast switch   "+ms(lastSwitch)+"     Slowest   "+ms(slowestSwitch)+

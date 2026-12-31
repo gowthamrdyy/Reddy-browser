@@ -3,6 +3,11 @@ package org.reddybrowser.mobile;
 /** Two-phase decision. An unknown page is never a discard candidate. */
 public final class SleepPolicy {
     private SleepPolicy() {}
+    // At most 1/64 of the Java heap. Keep enough space for one 256x336 ARGB frame.
+    public static int previewBytes(boolean lowRam,long heap) {
+        long cap=(lowRam?1L:3L)*1024*1024;
+        return (int)Math.max(256*336*4,Math.min(cap,heap/64));
+    }
     public enum State { ACTIVE, PROTECTED, WAITING, CHECK_DOCUMENT, SLEEP }
     public static State decide(boolean active, boolean restricted, boolean pinned, boolean exempt,
                                boolean transfer, boolean media, boolean editing, boolean busy,

@@ -22,7 +22,7 @@ struct TabState {
   CefRefPtr<CefRegistration> pending;
   CefRefPtr<CefLabelButton> preview;
   CefRefPtr<CefLabelButton> left, right;
-  unsigned drag = 0;
+  unsigned drag = 0, previewEpoch = 0;
   int focused = -1;
   SplitPair pair;
   void Stage(int id, bool second) {
@@ -43,6 +43,7 @@ struct TabState {
     right = nullptr;
   }
   void ResetPreview() {
+    ++previewEpoch;
     pending = nullptr;
     if (preview && preview->IsValid()) preview->SetImage(CEF_BUTTON_STATE_NORMAL,nullptr);
     preview = nullptr;
@@ -214,6 +215,32 @@ class SplitButton final : public CefButtonDelegate {
   IMPLEMENT_REFCOUNTING(SplitButton);
 };
 
+// Crossing a row should not schedule a GPU readback for every tab.
+class DeferredPreview final : public CefTask {
+ public:
+  DeferredPreview(const std::shared_ptr<TabState>& state, int id, const std::string& label)
+      : state_(state), epoch_(state->previewEpoch), id_(id), label_(label) {}
+  void Execute() override {
+    auto state = state_.lock();
+    if (!state || state->previewEpoch != epoch_ || state->focused != id_ ||
+        state->saveEnergy || !state->panel || !state->panel->IsActive() ||
+        !state->preview || !state->preview->IsValid() ||
+        state->preview->GetWindow().get() != state->panel.get() ||
+        PreviewLabel(id_) != label_) return;
+    auto browser = CefBrowserHost::GetBrowserByIdentifier(id_);
+    if (!browser || !browser->IsValid()) return;
+    CefRefPtr<HoverFrame> capture = new HoverFrame(state->preview,label_);
+    state->pending = browser->GetHost()->AddDevToolsMessageObserver(capture);
+    if (state->pending) capture->Inspect(browser);
+  }
+ private:
+  std::weak_ptr<TabState> state_;
+  unsigned epoch_;
+  int id_;
+  std::string label_;
+  IMPLEMENT_REFCOUNTING(DeferredPreview);
+};
+
 class TabButton final : public CefButtonDelegate {
  public:
   TabButton(std::shared_ptr<TabState> state, int id, bool rail)
@@ -242,13 +269,9 @@ class TabButton final : public CefButtonDelegate {
     if (state_->saveEnergy) return;
     // Only root HTTPS pages with a DNS hostname can proceed to the DOM check.
     if (label.find('.') == std::string::npos || label=="Loading...") return;
-    auto b = CefBrowserHost::GetBrowserByIdentifier(id_);
-    auto target = view->AsButton()->AsLabelButton();
-    if (!b || !b->IsValid() || !target) return;
-    state_->preview = target;
-    CefRefPtr<HoverFrame> capture = new HoverFrame(target,label);
-    state_->pending = b->GetHost()->AddDevToolsMessageObserver(capture);
-    if (state_->pending) capture->Inspect(b);
+    state_->preview = view->AsButton()->AsLabelButton();
+    if (state_->preview)
+      CefPostDelayedTask(TID_UI,new DeferredPreview(state_,id_,label),180);
   }
  private:
   std::shared_ptr<TabState> state_;

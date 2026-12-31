@@ -387,6 +387,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 - (void)hover:(RDButton*)button inside:(BOOL)inside {
   if (!inside) { if (_hoverButton == button) [self hideHover]; return; }
   [self hideHover];
+  if (@available(macOS 12.0, *)) { if ([NSProcessInfo.processInfo isLowPowerModeEnabled]) return; }
   if (_privateMode || _video || button.window != _window || _popover.shown ||
       button.tag == _current.number || !_window.isKeyWindow) return;
   _hoverButton = button;
@@ -608,7 +609,8 @@ static void HoverTab(RDButton* button, BOOL inside) {
   }
   CGFloat unit = _vertical ? 40 : MAX(126,MIN(198,floor(_scroll.bounds.size.width / MAX(_tabs.count,1ul))));
   CGFloat height = _vertical ? MAX(_scroll.bounds.size.height,unit*_tabs.count) : 40;
-  list.frame = NSMakeRect(0,0,_vertical ? 46 : MAX(_scroll.bounds.size.width,unit*_tabs.count),height);
+  NSRect listFrame = NSMakeRect(0,0,_vertical ? 46 : MAX(_scroll.bounds.size.width,unit*_tabs.count),height);
+  if (!NSEqualRects(list.frame,listFrame)) list.frame = listFrame;
   NSUInteger i = 0;
   for (RDTab* item in _tabs) {
     NSString* title = [self name:item];
@@ -1530,7 +1532,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.15",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.7.0-alpha.3",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {
@@ -1669,7 +1671,10 @@ void Quote(int number, const std::string& source, const std::string& quote) {
 }
 void Title(int number, const std::string& title) {
   RDTab* tab = [shell tab:number];
-  tab.title = Text(title);
+  if (!tab) return;
+  NSString* value = Text(title);
+  if ([tab.title isEqualToString:value]) return;
+  tab.title = value;
   [shell themeFrom:tab];
   [shell refresh];
 }
@@ -1679,6 +1684,8 @@ void Failure(int number, int code) {
 }
 void Loading(int number, bool busy, bool back, bool forward) {
   RDTab* tab = [shell tab:number];
+  if (!tab || (tab.busy == busy && tab.back == back && tab.forward == forward &&
+      !(busy && tab.error))) return;
   if (busy) [shell hideHover];
   tab.busy = busy;
   tab.back = back;

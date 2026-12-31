@@ -419,7 +419,11 @@
     )
       modal.close();
   };
+  let clockTimer;
   function clock() {
+    if (clockTimer !== undefined) clearTimeout(clockTimer);
+    clockTimer = undefined;
+    if (document.hidden || one("#clock").hidden) return;
     const now = new Date();
     one("#clock").textContent = now.toLocaleTimeString([], {
       hour: "2-digit",
@@ -431,8 +435,9 @@
       month: "long",
       day: "numeric",
     });
+    clockTimer = setTimeout(clock,60000 - now.getTime()%60000 + 20);
   }
-  setInterval(clock, 15000);
+  document.addEventListener("visibilitychange", clock);
   update(false);
   for (const btn of document.querySelectorAll("#finish button"))
     btn.onclick = () => { finish = btn.textContent; update(true); };
@@ -669,10 +674,15 @@
     await write(id);
     await renderGallery();
   };
+  // Start decoding the selected built-in photo without waiting for IndexedDB.
+  let initialId;
+  try { initialId=localStorage.getItem(photoKey); } catch {}
+  const bundled = pack.find(m=>m.id===initialId) ||
+    (!initialId && !["Mist","Dusk","Solid"].includes(saved?.wall) && pack[0]);
+  if (bundled) select(bundled);
   renderGallery().then(items=>{
-    let id; try { id=localStorage.getItem(photoKey); } catch {}
-    const meta = items.find(m=>m.id===id) || (!id && !["Mist","Dusk","Solid"].includes(saved?.wall) && pack[0]);
-    if (meta && !serial) return select(meta);
+    const meta = items.find(m=>m.id===initialId);
+    if (!bundled && meta && !serial) return select(meta);
   }).catch(()=>{status.textContent="Photo storage unavailable";one("#importArt").disabled=true;});
   const report = one("#transferStatus"), pass = one("#transferPass");
   async function transfer(file) {

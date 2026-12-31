@@ -16,6 +16,10 @@ public class SleepTest {
         assert state(0,60000,60000,false)==State.PROTECTED;
         assert state(0,60000,60000,true)==State.SLEEP;
         assert state(0,90000,0,true)==State.WAITING;
+        assert SleepPolicy.previewBytes(true,512L<<20)==1<<20;
+        assert SleepPolicy.previewBytes(false,128L<<20)==2<<20;
+        assert SleepPolicy.previewBytes(false,512L<<20)==3<<20;
+        assert SleepPolicy.previewBytes(true,16L<<20)==256*336*4;
         assert Session.LIMIT==12;
         assert Session.restore(false,true,"1\nhttps://a.test/\nhttps://b.test/").selected==1;
         assert Session.restore(true,true,"0\nhttps://a.test/").urls.isEmpty();

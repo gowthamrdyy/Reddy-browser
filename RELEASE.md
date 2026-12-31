@@ -1,3 +1,10 @@
+## 0.7.0-alpha.3 · Combined Alpha 1–3 performance preview
+
+- Startup: Android defers page CSS, player filtering, video timing and PiP helpers until needed. The desktop start page begins decoding a selected bundled image before the personal gallery is ready.
+- Memory: Android caps preview allocations according to the device and Java heap, drops the hidden wallpaper under memory pressure and rotates through eligible background pages one document check per scan. Timeouts are minimum idle times. More eligible tabs can take additional scan intervals. The existing protection checks and 12-tab limit remain. Task Manager separates loaded, sleeping and deferred tabs.
+- CPU and rendering: hidden start pages stop their display timers. Study schedules ticks only during a focus session. Mac skips redundant title, loading and list-size updates and skips hover captures in Low Power Mode. The CEF tab panel waits 180 ms before requesting an eligible thumbnail and rechecks focus, privacy and cancellation. Android media polling reuses the installed document helper.
+- Verification: compare cold/warm launch and switching on the same hardware, with one and ten tabs. Check media, unsaved forms, private restore, wallpaper recovery, and hover cancellation. These are scheduling and cache changes. Native frame time, process memory, battery and GPU savings are unmeasured. Desktop tab discarding remains engine-managed. Existing 0.6 release blockers remain open.
+
 ## 0.6.0-alpha.15 · Combined Alpha 14 and 15
 
 Test build only. Use sample data. No stable tag, Apple notarization or Windows publisher signature.

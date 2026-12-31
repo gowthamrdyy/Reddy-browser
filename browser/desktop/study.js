@@ -145,16 +145,20 @@
     const text = ["# "+e.name,e.note,e.a,e.b].join("\n\n");
     download("Reddy-notes.md",new Blob([text],{type:"text/plain;charset=utf-8"}));
   };
-  let endTime = 0;
+  let endTime = 0, focusTimer;
   function tick() {
+    if (focusTimer !== undefined) clearTimeout(focusTimer);
+    focusTimer = undefined;
+    if (document.hidden) return;
     const seconds = Math.max(0,Math.ceil((endTime-Date.now())/1000));
     const label = [Math.floor(seconds/60),seconds%60].map(n => String(n).padStart(2,"0")).join(":");
     el("focusClock").textContent = seconds ? "Stop · "+label : "Focus · 25:00";
     el("study").textContent = seconds ? label : "Study";
     if (endTime && !seconds) { status("Focus session complete."); endTime = 0; }
+    if (endTime) focusTimer = setTimeout(tick,1000);
   }
   el("focusClock").onclick = () => { endTime = endTime ? 0 : Date.now()+1500000; tick(); };
-  setInterval(tick,1000);
+  document.addEventListener("visibilitychange",()=>{ if(endTime)tick(); });
   const canvas = el("shot"), ctx = canvas.getContext("2d",{alpha:false});
   let mode = "cover", anchor = null, generation = 0, activeStream;
   function discard() {
