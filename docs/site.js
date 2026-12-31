@@ -65,7 +65,7 @@ document.querySelectorAll('figcaption button').forEach((button,index)=>button.on
   one('figcaption span').textContent = '0'+(photo+1)+' / 03';
 });
 
-async function downloads(){
+async function publishedDownloads(){
   const repo = 'gowthamrdyy/Reddy-browser', version = 'v1.0.0';
   const url = 'https://github.com/'+repo+'/releases/';
   const response = await fetch('https://api.github.com/repos/'+repo+'/releases/tags/'+version,
@@ -81,4 +81,4 @@ async function downloads(){
   one('#notes').textContent='Release notes ↗';
   one('#status').textContent='Choose your device. Verify the checksum before installing.';
 }
-downloads().catch(()=>{}); // GitHub Releases stays available if the API is offline.
+publishedDownloads().catch(()=>{}); // GitHub Releases stays available if the API is offline.

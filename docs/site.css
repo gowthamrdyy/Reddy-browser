@@ -24,8 +24,8 @@ nav{gap:36px;color:#ddd}
 .hero .wrap{padding:70px 0 112px}
 .label{font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:590;display:flex;gap:12px;align-items:center;color:var(--fire)}
 .label i{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 16px currentColor}
-h1,h2{font-size:clamp(90px,10vw,168px);letter-spacing:-.087em;line-height:.93;margin:32px 0;font-weight:590}
-em{font-family:Georgia,'Times New Roman',serif;letter-spacing:-.068em;color:var(--fire);font-weight:400}
+h1,h2{font-size:clamp(90px,10vw,168px);letter-spacing:-.069em;line-height:.93;margin:32px 0;font-weight:590}
+em{font-family:Georgia,'Times New Roman',serif;letter-spacing:-.056em;color:var(--fire);font-weight:400}
 h1 em{font-size:1.11em}
 p{color:var(--mute);max-width:62ch;line-height:1.65}
 .hero p{font-size:clamp(17px,1.42vw,22px);max-width:min(40vw,490px);color:#d4ceca}
