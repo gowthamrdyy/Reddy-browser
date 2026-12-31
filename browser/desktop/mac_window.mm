@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 #include "mac_window.h"
+#include "download_source.h"
 #include "network_status.h"
 
 using namespace reddy::mac;
@@ -1693,7 +1694,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.8.0-alpha.6",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.8.0-alpha.8",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {
@@ -1866,6 +1867,10 @@ void ChooseDestination(const std::string& name, const std::string& origin,
   panel.title = @"Save As";
   panel.message = origin.empty() ? @"Save this download?" :
       [@"Download from " stringByAppendingString:Text(origin)];
+  if (RiskyName(name)) {
+    panel.message = [panel.message stringByAppendingString:
+      @" · Potentially dangerous file. Only save this if you trust the source."];
+  }
   panel.nameFieldStringValue = DownloadName(Text(name));
   panel.extensionHidden = NO;
   panel.canCreateDirectories = YES;

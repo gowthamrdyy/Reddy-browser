@@ -1,4 +1,4 @@
-# Privacy and connections in 0.6
+# Privacy and connections in 0.8
 
 ## Private sessions
 
@@ -75,3 +75,13 @@ Desktop tab panels start with a conservative origin or neutral label. Hover and 
 ### Performance settings in 0.6.0-alpha.3
 
 An explicit Stay Awake choice stores the site origin in this profile’s local preferences. Remove it in Performance. Private browsing never restores sessions or saves these exceptions. Sleeping stores a regular tab’s scroll offset in memory only. A wake reloads its URL. Task measurements stay local. Automatic thumbnail capture uses Android PixelCopy on Android 13 and later. Older secure windows use a neutral fallback.
+
+## Sharing and site restrictions
+
+On Android, preview, copy and share request the image separately over HTTPS without forwarding the WebView cookie jar. Images that require login, redirects, inline data or blob URLs can fail. Limit 12 MiB compressed and 16,384 pixels per axis. Copied and shared images use a decoded PNG up to 2,048 pixels per edge, possibly a single frame. Download image requests the original instead.
+
+An explicit copy or share creates a random, temporary read-only content URI. The provider denies new opens after 15 minutes and attempts deletion then or on a later regular startup. Recipient apps can retain copies. Private mode omits these export actions. Clipboard and system Downloads are outside profile storage.
+
+The Android cookie switch applies to the current WebView profile. Session cookie deletion does not clear persistent cookies or local storage. Cookie controls do not remove existing login tokens held by a running page. Private timeout is opt-in per session. Android may suspend background timers, so the app checks the elapsed time again on return.
+
+Site image restrictions apply to WebView network images. They do not remove rendered content. Autofill preferences tell the OS whether to offer a provider for a view. Reddy does not store passwords. Desktop Private requests disabling password saving, address and card Autofill where CEF exposes writable preferences. Test the installed provider before relying on this behavior.

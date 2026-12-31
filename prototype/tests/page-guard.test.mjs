@@ -68,3 +68,18 @@ test('a transparent overlay cannot redirect a trusted tap',()=>{
   assert.equal(stopped,true);
   assert.equal(window.open(anchor.href),null);
 });
+
+test('named targets and cross-site synthetic download links cannot spawn popups',()=>{
+  const {events,apply}=page();
+  apply(true,false);
+  function blocked(target,download,origin){
+    let stopped=false;
+    const a={origin,target,hasAttribute:k=>download && k==='download'};
+    for(const fn of events.keys())fn({isTrusted:false,target:{closest:()=>a},preventDefault(){stopped=true}});
+    return stopped;
+  }
+  assert.equal(blocked('promo',false,'https://ad.example'),true);
+  assert.equal(blocked('_blank',true,'https://ad.example'),true);
+  assert.equal(blocked('_blank',true,'https://video.example'),false);
+  assert.equal(blocked('_self',false,'https://external.example'),false);
+});

@@ -8,6 +8,10 @@
 #include <cassert>
 #include <iostream>
 int main() {
+  assert(reddy::RiskyName("holiday.jpg.EXE "));
+  assert(reddy::RiskyName("Update.pkg"));
+  assert(reddy::RiskyName("start.command"));
+  assert(!reddy::RiskyName("my.app.notes.pdf"));
   const std::string page = "https://campus.example:8443/files?x";
   assert(reddy::SamePageBlob(page,"blob:https://campus.example:8443/test-id"));
   for (const auto* unsafe : {"blob:null/a","blob:https://campus.example/id",

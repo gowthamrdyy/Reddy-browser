@@ -145,7 +145,7 @@ def run(root, out):
 if __name__ == "__main__":
     if not os.getenv("ANDROID_SERIAL","").startswith("emulator-"):
         raise SystemExit("Select a disposable Android emulator")
-    data = {"baseline":"f5e51958e6e93f46d618e623032823a5fbba2248", "candidate":os.getenv("GITHUB_SHA","workspace")}
+    data = {"baseline":"61f106c300be9bad4f074bc090b28d26c48005a5", "candidate":os.getenv("GITHUB_SHA","workspace")}
     for key, path in [("before",Path("baseline/android")), ("after",private_probe.ANDROID)]:
         data[key] = {}
         try:
@@ -155,7 +155,7 @@ if __name__ == "__main__":
         Path("performance.json").write_text(json.dumps(data,indent=2))
     if any("error" in data[group] for group in ("before","after")):
         raise SystemExit("A measurement failed. See performance.json")
-    report = ["## Reddy Android performance versus Alpha 12",
+    report = ["## Reddy Android performance versus 0.8 Alpha 6",
               "Five runs each on one emulator. Negative changes mean a smaller measurement.",
               "", "| Tabs | Metric | Before | After | Change |", "|---|---|---|---|---|"]
     for count in (1,10):

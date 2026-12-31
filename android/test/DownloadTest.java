@@ -36,6 +36,17 @@ public class DownloadTest {
         for(String bad:new String[]{null,"blob:movie","http://example.org/a.mp4","https://x:y@site.org/a.mp4",
              "https://site.org/a.mp4.apk","https://site.org/go?x=a.mp4","https://site.org/file.m3u8"})
             assert DownloadPolicy.mediaMime(bad)==null;
+        assert DownloadPolicy.fromPath("https://example.org/p.PNG?cache=1").equals("image/png");
+        assert DownloadPolicy.fromPath("https://example.org/photo.jpeg").equals("image/jpeg");
+        assert DownloadPolicy.fromPath("https://example.org/demo.gif").equals("image/gif");
+        assert DownloadPolicy.fromPath("https://example.org/read.pdf#page=3").equals("application/pdf");
+        assert DownloadPolicy.fromPath("https://example.org/file?next=movie.mp4")==null;
+        assert DownloadPolicy.reason(403).equals("HTTP 403");
+        assert DownloadPolicy.reason(1006).equals("Not enough space");
+        for(String tail:new String[]{".pdf.EXE",".%61pk",".Ps1",".jar",".cmd%20","%E2%80%AEfoo.txt"}){
+            assert DownloadPolicy.dangerous(url+tail);
+            assert DownloadPolicy.fromPath(url+tail)==null;
+        }
         System.out.println("Download checks passed");
     }
 }

@@ -5,6 +5,33 @@ import java.util.Locale;
 /** Never use a server-supplied filename as a filesystem path. */
 public final class DownloadPolicy {
     private DownloadPolicy() {}
+    public static boolean dangerous(String url){
+        if(!Navigation.allowed(url))return true;
+        String path=java.net.URI.create(url).getPath().toLowerCase(Locale.ROOT);
+        return path.indexOf('\u202e')>=0 || path.matches(".*[.](apk|apks|xapk|exe|scr|msi|dmg|pkg|cmd|bat|ps1|vbs|sh|jar|lnk|com|app|js)[. ]*(;.*)?");
+    }
+    public static String fromPath(String url){
+        if(dangerous(url))return null;
+        String path=java.net.URI.create(url).getPath().toLowerCase(Locale.ROOT);
+        if(path.endsWith(".jpeg"))return "image/jpeg";
+        String media=mediaMime(url);
+        return media==null?retryMime(path):media;
+    }
+    public static String reason(int code){
+        if(code>=400 && code<600)return "HTTP "+code;
+        switch(code){
+            case 1001:return "File write error";
+            case 1002:return "Unexpected server response";
+            case 1004:return "Transfer interrupted";
+            case 1005:return "Too many redirects";
+            case 1006:return "Not enough space";
+            case 1007:return "Storage unavailable";
+            case 1008:return "Server cannot resume";
+            case 1009:return "File exists";
+            default:return "Android error "+code;
+        }
+    }
+
 
     /** Accept only direct HTTPS media paths from an explicit user action. */
     public static String mediaMime(String url) {
@@ -47,7 +74,7 @@ public final class DownloadPolicy {
     }
 
     public static String retryMime(String filename) {
-        for(String type:new String[]{"application/pdf","image/jpeg","image/png","image/webp","text/plain",
+        for(String type:new String[]{"application/pdf","image/jpeg","image/png","image/gif","image/webp","text/plain",
                 "video/mp4","video/webm","video/quicktime","video/x-m4v","audio/mpeg",
                 "audio/mp4","audio/aac","audio/ogg","audio/wav"})
             if(canOpen(filename,type))return type;
@@ -75,6 +102,7 @@ public final class DownloadPolicy {
             case "audio/x-wav": return ".wav";
             case "application/pdf": return ".pdf";
             case "text/plain": return ".txt";
+            case "image/gif": return ".gif";
             case "image/png": return ".png";
             case "image/jpeg": return ".jpg";
             case "image/webp": return ".webp";

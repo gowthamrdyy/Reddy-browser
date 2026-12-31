@@ -36,7 +36,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx reddy-test
       - uses: actions/checkout@v7
         with:
-          ref: f5e51958e6e93f46d618e623032823a5fbba2248
+          ref: 61f106c300be9bad4f074bc090b28d26c48005a5
           path: baseline
           persist-credentials: false
       - name: Launch Reddy and test browser controls

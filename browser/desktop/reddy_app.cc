@@ -21,12 +21,12 @@
 
 #include "include/cef_id_mappers.h"
 #include "include/cef_menu_model.h"
+#include "include/cef_download_handler.h"
+#include "tests/cefsimple/download_source.h"
 #include "tests/cefsimple/tab_actions.h"
 #if defined(OS_MAC)
 #include "tests/cefsimple/mac_window.h"
-#include "include/cef_download_handler.h"
 #include "include/cef_image.h"
-#include "tests/cefsimple/download_source.h"
 #include <vector>
 #include <map>
 namespace reddy::mac {
@@ -46,6 +46,16 @@ constexpr int kAudio = kTabMenu + 61;
 constexpr int kProfile = kTabMenu + 63;
 constexpr int kSite = kTabMenu + 64;
 constexpr int kClearHost = kTabMenu + 65;
+constexpr int kSiteRule = kTabMenu + 120;
+struct SiteRule { cef_content_setting_types_t type; const char* label; };
+constexpr SiteRule site_rules[] = {
+  {CEF_CONTENT_SETTING_TYPE_COOKIES, "cookies"},
+  {CEF_CONTENT_SETTING_TYPE_IMAGES, "images"},
+  {CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS, "notifications"},
+  {CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA, "camera"},
+  {CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC, "microphone"},
+};
+constexpr int kSiteRuleCount = static_cast<int>(sizeof(site_rules)/sizeof(site_rules[0]));
 
 std::string CookieHost(CefRefPtr<CefBrowser> browser, CefRefPtr<CefContextMenuParams> params) {
   const auto frame = browser->GetMainFrame();
@@ -359,8 +369,17 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
     }
     const auto site = CookieHost(browser, params);
     if (context && !site.empty()) {
-      auto controls = model->AddSubMenu(kSite, "Site cookies");
-      if (controls) controls->AddItem(kClearHost, "Delete host-only cookies for " + site);
+      auto controls = model->AddSubMenu(kSite, "Site permissions and cookies");
+      if (controls) {
+        controls->AddItem(kClearHost, "Delete host-only cookies for " + site);
+        const auto url = params->GetPageUrl();
+        for (int i=0; i<kSiteRuleCount; ++i) {
+          const auto& rule = site_rules[i];
+          const bool blocked = context->GetContentSetting(url,url,rule.type)==CEF_CONTENT_SETTING_VALUE_BLOCK;
+          const std::string verb = blocked ? "Reset to default: " : "Block: ";
+          controls->AddItem(kSiteRule + 2*i + (blocked?1:0),verb + rule.label);
+        }
+      }
     }
     auto tabs = model->AddSubMenu(kTabMenu, "Tabs");
     if (tabs) {
@@ -482,6 +501,15 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       }
       return true;
     }
+    if (id >= kSiteRule && id < kSiteRule + 2*kSiteRuleCount) {
+      auto context = browser->GetHost()->GetRequestContext();
+      if (!context || CookieHost(browser,params).empty()) return true;
+      const auto url = params->GetPageUrl();
+      const int offset = id-kSiteRule;
+      context->SetContentSetting(url,url,site_rules[offset/2].type,
+          offset%2 ? CEF_CONTENT_SETTING_VALUE_DEFAULT : CEF_CONTENT_SETTING_VALUE_BLOCK);
+      return true;
+    }
     if (id == kClearHost) {
       auto context = browser->GetHost()->GetRequestContext();
       if (!context || CookieHost(browser, params).empty()) return true;
@@ -556,6 +584,26 @@ constexpr bool kEmbedded = true;
 #else
 constexpr bool kEmbedded = false;
 #endif
+#if defined(OS_WIN)
+class WindowsDownloads final : public CefDownloadHandler {
+ public:
+  bool OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
+                        const CefString& suggested, CefRefPtr<CefBeforeDownloadCallback>) override {
+    if (!browser || !browser->IsValid() || !item || !item->IsValid()) return true;
+    const auto host = browser->GetHost();
+    const auto context = host->GetRequestContext();
+    if (!context || context->GetCachePath().empty()) return true;
+    if (!reddy::RiskyName(suggested.ToString())) return false;
+    // Cancel unless explicitly approved. Keep Chrome's usual checks and save UI.
+    const int result = ::MessageBoxW(host->GetWindowHandle(),
+        L"This file type can run software. Continue only if you trust its source.",
+        L"Reddy - Potentially dangerous download", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
+    return result != IDYES;
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(WindowsDownloads);
+};
+#endif
 class ReddyClient final : public SimpleHandler {
  public:
   ReddyClient() : SimpleHandler(kEmbedded), filter_(new FilterHandler()), controls_(new TabControls(filter_)) {}
@@ -563,8 +611,8 @@ class ReddyClient final : public SimpleHandler {
   reddy::Protection& guard() { return filter_->protection; }
   TabControls* tabs() { return controls_.get(); }
   Downloads* downloads() { return downloads_.get(); }
-  CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return downloads_; }
 #endif
+  CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return downloads_; }
   bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
                      const CefString& url, const CefString&, WindowOpenDisposition,
                      bool gesture, const CefPopupFeatures&, CefWindowInfo& window,
@@ -576,7 +624,10 @@ class ReddyClient final : public SimpleHandler {
     if (!main) return true;
     const auto top = WebHost(main->GetURL());
     auto& guard = filter_->protection;
-    if (guard.AdNavigation(top, WebHost(url))) return true;
+    const auto target = WebHost(url);
+    if (guard.AdNavigation(top,target)) return true;
+    if (!top.empty() && !guard.Paused(top) && guard.strict.load() &&
+        url.ToString().rfind("http://",0)==0) return true;
     if (!top.empty() && !guard.Paused(top) && (url.empty() || url == "about:blank")) return true;
 #if defined(OS_MAC)
     reddy::mac::Embed(window, reddy::mac::Content());
@@ -659,6 +710,8 @@ class ReddyClient final : public SimpleHandler {
   CefRefPtr<TabControls> controls_;
 #if defined(OS_MAC)
   CefRefPtr<Downloads> downloads_{new Downloads()};
+#else
+  CefRefPtr<WindowsDownloads> downloads_{new WindowsDownloads()};
 #endif
 };
 }  // namespace
@@ -690,6 +743,16 @@ void SimpleApp::OnContextInitialized() {
   if (!context || (requested_private && !context->GetCachePath().empty())) {
     CefQuitMessageLoop();
     return;
+  }
+  if (requested_private) {
+    for (const char* key : {"credentials_enable_service", "profile.password_manager_enabled",
+                            "autofill.profile_enabled", "autofill.credit_card_enabled"}) {
+      if (!context->HasPreference(key) || !context->CanSetPreference(key)) continue;
+      auto off = CefValue::Create();
+      off->SetBool(false);
+      CefString error;
+      context->SetPreference(key,off,error);
+    }
   }
   CefString directory;
   std::string url = CefGetPath(PK_DIR_EXE, directory)

@@ -52,6 +52,12 @@ jobs:
           cp scripts/render_themes.cjs .theme-build/
           node .theme-build/render_themes.cjs
           cp build/uhd/*.webp themes/
+      - name: Check download policy on the target OS
+        shell: bash
+        run: |
+          set -euo pipefail
+          clang++ -std=c++17 -Wall -Wextra -Werror tests/download_policy.cc -o ./download-check.exe
+          ./download-check.exe
       - name: Build with the precompiled CEF standard distribution
         run: python browser/desktop/build.py --target ${{ matrix.target }} --fetch
       - name: Check output and collect build evidence

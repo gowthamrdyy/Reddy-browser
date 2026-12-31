@@ -4,6 +4,8 @@ import subprocess
 import time
 
 START = '''
+        if (!temporary && getIntent().getBooleanExtra("linkFixture",false))
+            navigate("https://hold.invalid/");
         if (!temporary && getIntent().getBooleanExtra("tabFixture",false)) {
             for (int i=0;i<12;i++) {
                 if (i>0) addTab();
@@ -38,6 +40,8 @@ START = '''
 
 PAGE = '''
                     String domain=request.getUrl().getHost();
+                    if("hold.invalid".equals(domain))
+                        fixture="<meta name=viewport content='width=device-width'><a style='font-size:24px' href='https://hold.invalid/test.pdf'>Test PDF</a>";
                     if(domain!=null && domain.matches("tab[0-9]+[.]invalid")){
                         int n=Integer.parseInt(domain.substring(3,domain.indexOf('.')));
                         if(n==4)android.os.SystemClock.sleep(1500);
@@ -54,6 +58,22 @@ def run(smoke, package):
     out.mkdir(exist_ok=True, parents=True)
     adb = smoke.adb
     try:
+        import re
+        adb("shell", "am", "force-stop", package)
+        adb("shell", "am", "start", "-W", "-n", package + "/.MainActivity",
+            "--ez", "linkFixture", "true")
+        node = smoke.find("Test PDF")
+        left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
+        x, y = (left + right) // 2, (top + bottom) // 2
+        adb("shell", "input", "swipe", x, y, x, y, 850)
+        smoke.find("Open in background tab")
+        smoke.find("Copy link")
+        smoke.find("Share link")
+        smoke.tap("Download link")
+        smoke.find("Save to Downloads?")
+        smoke.tap("Cancel")
+        smoke.find("Test PDF")
+        print("Long press and download cancellation passed", flush=True)
         for theme in ("no", "yes"):
             adb("shell", "am", "force-stop", package)
             adb("shell", "cmd", "uimode", "night", theme)

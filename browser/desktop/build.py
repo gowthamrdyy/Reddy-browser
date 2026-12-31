@@ -15,7 +15,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 # Same baseline as chromiumembedded/cef-project's CMake example at selection time.
-VERSION = '158.0.6+g23f1736+chromium-158.0.8127.89'
+VERSION = '158.0.7+g8900448+chromium-158.0.8127.108'
 DIST = 'https://cef-builds.spotifycdn.com/'
 ARCHES = {'macosarm64', 'macosx64', 'windows64'}
 

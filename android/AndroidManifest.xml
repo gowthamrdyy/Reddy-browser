@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.reddybrowser.mobile" android:versionCode="54" android:versionName="0.8.0-alpha.6">
+    package="org.reddybrowser.mobile" android:versionCode="56" android:versionName="0.8.0-alpha.8">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -29,6 +29,7 @@
             android:windowSoftInputMode="adjustResize"
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"/>
+        <provider android:name=".SharedImage" android:authorities="org.reddybrowser.mobile.images" android:exported="false" android:grantUriPermissions="true"/>
         <receiver android:name=".PrivateCleanup" android:exported="false"/>
         <activity android:name=".PrivateActivity" android:exported="false"
             android:process=":private" android:taskAffinity="org.reddybrowser.mobile.private"

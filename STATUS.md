@@ -1,3 +1,12 @@
+## 0.8.0-alpha.8 · Site controls and mobile downloads
+
+- On Android, hold an HTTPS link or image. Linked images can present both sets of actions. Background tabs load when selected. Text selection keeps the native menu. Private sessions do not expose these download, copy or share actions.
+- Download image/link uses Android 10+ Downloads for supported direct files. Extensionless URLs require a suitable HEAD response. No automatic credential forwarding. See Downloads for HTTP and storage errors and a confirmed retry for known types.
+- Site controls and Settings → Website restrictions manage network images, Autofill and downloads. Camera, microphone and location stay blocked. Settings → Cookies and storage controls the current profile. Private sessions can expire after five minutes away.
+- On desktop, right-click an HTTPS page for Site permissions and cookies. Block or reset individual content settings and reload the site. macOS and Windows warn on common executable suffixes. These checks do not scan file contents.
+- CEF 158.0.7 (Chromium 158.0.8127.108) for macOS ARM64 and Windows x64. CI compares the pin to shared stable kits. Android uses the installed WebView provider.
+- Release checks outstanding: real image paste and sharing, authenticated downloads, native save/cancel and upgrade tests, credential-provider behavior, cache cleanup, browser engine sandbox verification, physical performance and battery. No claims of a completed external security audit or universal media saving.
+
 ## 0.8.0-alpha.6 · Mac download and clipboard hotfix
 
 - Control-click or right-click an image for Copy Image, Copy Image Address or Save Image As. Links have separate Copy Link Address and Save Link As commands. Image copying requests the decoded picture, separate from copying its URL.

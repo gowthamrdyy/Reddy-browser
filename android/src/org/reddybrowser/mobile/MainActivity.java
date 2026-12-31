@@ -38,7 +38,11 @@ public class MainActivity extends Activity {
     private SharedPreferences preferences;
     private Profile profile;
     private boolean temporary;
-    private boolean closeOnBackground;
+    private boolean closeOnBackground,expireAway;
+    private long privateLeftAt=-1;
+    private final Runnable expireSession=()->{
+        if(temporary && privateLeftAt>=0 && expireAway && !isFinishing())finishAndRemoveTask();
+    };
     private Protection protection;
     private ImageButton shield;
     private static final int UNLOCK = 401;
@@ -175,7 +179,8 @@ public class MainActivity extends Activity {
         setTitle("Reddy · "+identity());
         protection = new Protection(getResources().openRawResource(R.raw.protection));
         if(!temporary)protection.options=preferences.getInt("filters",Protection.STANDARD);
-        if (temporary) CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptCookie(temporary || preferences.getBoolean("allowCookies",true));
+        if(!temporary)new Thread(()->SharedImage.prune(this),"ExpireImages").start();
         if (!temporary) saved.addAll(preferences.getStringSet("bookmarks",Collections.emptySet()));
         folders.putAll(LibraryData.folders(preferences.getStringSet("folders",Collections.emptySet()),saved));
         if (!temporary && preferences.getBoolean("keepHistory",false))
@@ -540,6 +545,136 @@ public class MainActivity extends Activity {
     private TextView homeStatus,homeIdentity;
 
     // A tab acquires its WebView only on the first navigation.
+    private boolean imageBusy;
+    private void inspectHold(Tab tab,WebView web,boolean picture,String source,String link){
+        if(tab!=current || tab.web!=web || !resumed || clearing || fullscreen!=null)return;
+        boolean image=picture && Navigation.allowed(source), anchor=Navigation.allowed(link);
+        if(!image && !anchor){tip("No direct HTTPS address for this item");return;}
+        Sheet s=new Sheet(image?"Image":"Link");
+        if(image){
+            s.group(Navigation.origin(source));
+            s.item("Open image in new tab",R.drawable.tabs,true,()->openHeld(source,false));
+            if(!temporary){
+                s.item("Image preview",R.drawable.info,true,()->fetchHeld(web,source,"preview"));
+                s.item("Download image",R.drawable.download,true,()->heldDownload(tab,web,source,true));
+                s.item("Copy image",R.drawable.share,true,()->fetchHeld(web,source,"copy"));
+                s.item("Copy image address",R.drawable.share,true,()->copyAddress(source));
+                s.item("Share image",R.drawable.share,true,()->fetchHeld(web,source,"share"));
+            }
+        }
+        if(anchor){
+            s.group(Navigation.origin(link));
+            s.item("Open in new tab",R.drawable.tabs,true,()->openHeld(link,false));
+            s.item("Open in background tab",R.drawable.tabs,true,()->openHeld(link,true));
+            if(!temporary){
+                s.item("Download link",R.drawable.download,true,()->heldDownload(tab,web,link,false));
+                s.item("Copy link",R.drawable.share,true,()->copyAddress(link));
+                s.item("Share link",R.drawable.share,true,()->shareText(link));
+            }
+        }
+        if(temporary)s.group("Copy, sharing and downloads are off in Private");
+        s.present();
+    }
+
+    private boolean heldAllowed(String url){
+        if(current==null||clearing||!Navigation.allowed(url))return false;
+        if(siteRoutes.selected(url)){tip("Open this site in Reddy Sites");return false;}
+        if(protection.adNavigation(Protection.host(current.url),url)){tip("Ad link blocked");return false;}
+        return true;
+    }
+    private void openHeld(String url,boolean background){
+        if(!heldAllowed(url))return;
+        if(tabs.size()>=Session.LIMIT){tip("Close a tab first");return;}
+        Tab tab=new Tab();
+        tab.url=url;
+        tab.title=Navigation.origin(url);
+        tabs.add(tab);
+        if(!background)select(tab);
+        else {remember();renderControls();tip("Opened in background");}
+    }
+    private void copyAddress(String url){
+        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+            android.content.ClipData.newPlainText("Address",url));
+        tip("Address copied");
+    }
+    private void heldDownload(Tab tab,WebView web,String url,boolean picture){
+        if(!heldAllowed(url) || temporary)return;
+        if(denied(LibraryData.site(tab.url),"download") || denied(LibraryData.site(url),"download")){
+            tip("Downloads blocked in Site controls");return;
+        }
+        String type=DownloadPolicy.fromPath(url);
+        if(DownloadPolicy.dangerous(url)){tip("Blocked potentially dangerous download");return;}
+        if(type!=null && (!picture || type.startsWith("image/"))){
+            confirmDownload(tab,web,url,type,-1);
+            return;
+        }
+        // Extensionless image CDNs and document links. Never persist credentials.
+        new Thread(()->{
+            String mime=null;long length=-1;
+            try{
+                javax.net.ssl.HttpsURLConnection c=SharedImage.connection(url);
+                try{
+                    c.setRequestMethod("HEAD");
+                    if(c.getResponseCode()==200 && c.getContentType()!=null){
+                        mime=c.getContentType().split(";",2)[0].trim().toLowerCase(java.util.Locale.ROOT);
+                        length=c.getContentLengthLong();
+                    }
+                }finally{c.disconnect();}
+            }catch(java.io.IOException | RuntimeException ignored){}
+            final String kind=mime;final long bytes=length;
+            runOnUiThread(()->{
+                if(!resumed || current!=tab || tab.web!=web)return;
+                if(kind==null || (picture&&!kind.startsWith("image/")))tip("File type unavailable. Open in a new tab first.");
+                else confirmDownload(tab,web,url,kind,bytes);
+            });
+        },"FileType").start();
+    }
+    private void fetchHeld(WebView web,String url,String action){
+        if(temporary||!heldAllowed(url)||imageBusy)return;
+        if(denied(LibraryData.site(current.url),"images") ||
+           denied(LibraryData.site(url),"images")){
+            tip("Network images blocked in Site controls");return;
+        }
+        imageBusy=true;
+        String page=web.getUrl();
+        new Thread(()->{
+            try{
+                android.graphics.Bitmap bitmap=SharedImage.fetch(url);
+                android.net.Uri address="preview".equals(action)?null:SharedImage.publish(this,bitmap);
+                runOnUiThread(()->{
+                    if(!resumed||isFinishing()||current==null||current.web!=web||
+                       !java.util.Objects.equals(page,web.getUrl())||clearing)return;
+                    if(address==null){
+                        Sheet view=new Sheet("Image preview");
+                        ImageView photo=new ImageView(this);
+                        photo.setImageBitmap(bitmap);
+                        photo.setContentDescription("Image from "+Navigation.origin(url));
+                        photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        view.list.addView(photo,MATCH,dp(300));
+                        view.button("Download original",true,()->heldDownload(current,web,url,true));
+                        view.present();
+                        return;
+                    }
+                    try{
+                        android.content.ClipData clip=android.content.ClipData.newUri(getContentResolver(),"Image",address);
+                        if("copy".equals(action)){
+                            getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
+                            tip("Image copied · available for 15 minutes");
+                        }else{
+                            android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND)
+                                .setType("image/png").putExtra(android.content.Intent.EXTRA_STREAM,address)
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            send.setClipData(clip);
+                            startActivity(android.content.Intent.createChooser(send,"Share image"));
+                        }
+                    }catch(RuntimeException e){tip("Unable to share this image");}
+                });
+            }catch(java.io.IOException | RuntimeException e){
+                runOnUiThread(()->{if(resumed)tip("Image unavailable, protected or over the size limit");});
+            }finally{runOnUiThread(()->imageBusy=false);}
+        },"SharedImage").start();
+    }
+
     private WebView createBrowser(final Tab owner) {
         WebView web = new WebView(this) {
             @Override public android.view.inputmethod.InputConnection onCreateInputConnection(EditorInfo info) {
@@ -557,7 +692,7 @@ public class MainActivity extends Activity {
         options.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         options.setJavaScriptEnabled(true);
         if (temporary) options.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        configureFill(web);
+        applyPermissions(web,owner.url);
         options.setDomStorageEnabled(true);
         options.setGeolocationEnabled(false);
         options.setJavaScriptCanOpenWindowsAutomatically(false);
@@ -589,6 +724,26 @@ public class MainActivity extends Activity {
                     owner.scrollPending=web.postDelayed(owner.settledScroll,240);
                 }
             }
+        });
+        web.setOnLongClickListener(view->{
+            WebView.HitTestResult hit=web.getHitTestResult();
+            if(hit==null)return false;
+            int kind=hit.getType();
+            String value=hit.getExtra();
+            if(kind==WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE){
+                String page=web.getUrl();
+                android.os.Handler receiver=new android.os.Handler(getMainLooper(),msg->{
+                    if(java.util.Objects.equals(page,web.getUrl())){
+                        String src=msg.getData().getString("src");
+                        inspectHold(owner,web,true,src==null?value:src,msg.getData().getString("url"));
+                    }
+                    return true;
+                });
+                web.requestFocusNodeHref(receiver.obtainMessage());
+            }else if(kind==WebView.HitTestResult.IMAGE_TYPE)inspectHold(owner,web,true,value,null);
+            else if(kind==WebView.HitTestResult.SRC_ANCHOR_TYPE)inspectHold(owner,web,false,null,value);
+            else return false; // Text selection and editable fields keep WebView defaults.
+            return true;
         });
         web.setDownloadListener((url,ua,disposition,mime,size) -> {
             // Android owns the file transfer once it is queued. A dismissed prompt must not pin the tab.
@@ -648,6 +803,7 @@ public class MainActivity extends Activity {
                 if(!url.equals(owner.wakeUrl))owner.wakeUrl=null;
                 if(owner==current){playingVideo=false;leaveFullScreen();}
                 owner.url = url;
+                applyPermissions(v,url);
                 remember();
                 applyPlayerFilter(v,url);
                 owner.title = Navigation.origin(url);
@@ -721,6 +877,10 @@ public class MainActivity extends Activity {
                 viewport.addView(view,MATCH,MATCH);
             }
             @Override public void onHideCustomView(){if(current==owner)leaveFullScreen();}
+            @Override public boolean onCreateWindow(WebView view,boolean dialog,boolean gesture,android.os.Message out){
+                if(gesture && owner==current)tip("Popup blocked. Hold a link to open a new tab.");
+                return false;
+            }
             @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
             @Override public void onProgressChanged(WebView w,int value) {
                 if (owner.web != w || owner.percent==value) return;
@@ -747,6 +907,14 @@ public class MainActivity extends Activity {
             tip("Downloads require Android 10 or later.");
             return;
         }
+        if(denied(LibraryData.site(owner.url),"download") || denied(LibraryData.site(url),"download")){
+            tip("Downloads blocked in Site controls");return;
+        }
+        if (temporary || !Navigation.allowed(url)) {tip("Only regular HTTPS file downloads are available");return;}
+        if(DownloadPolicy.dangerous(url) || "application/vnd.android.package-archive".equalsIgnoreCase(mime)){
+            tip("Blocked potentially dangerous download");return;
+        }
+        final String initiatingPage=owner.url;
         String extension = DownloadPolicy.extension(url,mime);
         if (extension == null) {
             tip("Choose a supported HTTPS document, image, video or audio file.");
@@ -759,7 +927,7 @@ public class MainActivity extends Activity {
                 "\n\nOnly save files from sites you trust. Android will fetch the link separately and may follow redirects. Saved files remain after clearing site data.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Download",(dialog,index) -> {
-                if (owner != current || owner.web != source || clearing) return;
+                if (owner != current || owner.web != source || clearing || !initiatingPage.equals(owner.url)) return;
                 try {
                     android.app.DownloadManager.Request request =
                         new android.app.DownloadManager.Request(android.net.Uri.parse(url));
@@ -1005,6 +1173,7 @@ public class MainActivity extends Activity {
         current.url = url;
         current.title = Navigation.origin(url);
         select(current);
+        applyPermissions(current.web,url);
         current.web.loadUrl(url);
     }
     private void displayOrigin() {
@@ -2005,7 +2174,7 @@ public class MainActivity extends Activity {
                             switch (cursor.getInt(status)) {
                                 case android.app.DownloadManager.STATUS_SUCCESSFUL: state="Complete"; completed.add(cursor.getLong(rowId)); break;
                                 case android.app.DownloadManager.STATUS_FAILED:
-                                    state="Failed";
+                                    state="Failed · "+DownloadPolicy.reason(cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON)));
                                     long failure=cursor.getLong(rowId);
                                     failed.put(failure,cursor.getString(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_URI)));
                                     String filename=cursor.getString(title);
@@ -2140,9 +2309,13 @@ public class MainActivity extends Activity {
         TextView note = sheetText(PRIVATE_NOTE,15,GRAY);
         note.setPadding(dp(12),dp(10),dp(12),dp(14));
         sheet.list.addView(note,MATCH,WRAP);
+        sheet.item("Cookies and storage",R.drawable.protect,true,this::cookiePanel);
         sheet.item("End in background · "+(closeOnBackground ? "On":"Off"),R.drawable.tabs,true,() -> {
             closeOnBackground=!closeOnBackground;
             privateInfo();
+        });
+        sheet.item("End after 5 minutes away · "+(expireAway?"On":"Off"),R.drawable.tabs,!closeOnBackground,()->{
+            expireAway=!expireAway;privateInfo();
         });
         sheet.button("End Private",true,this::confirmEnd);
         sheet.present();
@@ -2378,6 +2551,12 @@ public class MainActivity extends Activity {
                     }).show());
             sheet.item("Clear all profile site data",R.drawable.clear,!clearing,this::clearSites);
         }
+        if(!temporary){
+            permissionRow(sheet,origin,"images","Network images");
+            permissionRow(sheet,origin,"fill","Autofill");
+            permissionRow(sheet,origin,"download","Downloads");
+        }
+        sheet.item("Cookies and storage",R.drawable.protect,true,this::cookiePanel);
         sheet.present();
     }
 
@@ -3031,6 +3210,9 @@ public class MainActivity extends Activity {
             placeAddress(!bottom);
         });
         boolean visible = preferences.getBoolean("strip",true);
+        sheet.item("Cookies and storage",R.drawable.protect,true,this::cookiePanel);
+        if(!temporary)sheet.item("Website restrictions",R.drawable.protect,true,this::manageRestrictions);
+        sheet.item("WebView version and updates",R.drawable.info,true,this::browserEngine);
         sheet.item("Tab strip · " + (visible ? "On" : "Off"),R.drawable.tabs,true,() -> {
             preferences.edit().putBoolean("strip",!visible).apply();
             renderStrip();
@@ -3205,10 +3387,13 @@ public class MainActivity extends Activity {
             preferences.edit().putBoolean("curtain",!auto).apply();scheduleCurtain();
         });
         boolean fill=preferences.getBoolean("autofill",true);
+        android.view.autofill.AutofillManager manager=getSystemService(android.view.autofill.AutofillManager.class);
+        sheet.group(manager!=null && manager.isEnabled() ? "Android Autofill service available" : "No active Autofill service");
         sheet.group("Camera, microphone and location blocked. Reddy does not read the clipboard automatically. Avoid pasting secrets into websites.");
         sheet.item("Android Autofill · "+(fill?"On":"Off"),R.drawable.check,true,()->{
             preferences.edit().putBoolean("autofill",!fill).apply();
-            for(Tab t:tabs)if(t.web!=null)configureFill(t.web);
+            if(fill)cancelFill();
+            for(Tab t:tabs)if(t.web!=null)applyPermissions(t.web,t.url);
             profileSettings();
         });
         sheet.item("Device Autofill settings",R.drawable.circle,true,()->{
@@ -3227,9 +3412,98 @@ public class MainActivity extends Activity {
         sheet.item("Review profile reset",R.drawable.clear,!clearing,this::resetProfile);
         sheet.present();
     }
-    private void configureFill(WebView web){
-        web.setImportantForAutofill(!temporary && preferences.getBoolean("autofill",true)?
+    // Only grant restrictions. Never relax a global autofill setting for a single origin.
+    private boolean denied(String origin,String permission){
+        return !temporary && !origin.isEmpty() && preferences.getBoolean("deny."+permission+"."+origin,false);
+    }
+    private void applyPermissions(WebView web,String url){
+        String origin=LibraryData.site(url);
+        boolean canFill=!temporary && !origin.isEmpty() &&
+            preferences.getBoolean("autofill",true) && !denied(origin,"fill");
+        if(!canFill && web.getImportantForAutofill()==View.IMPORTANT_FOR_AUTOFILL_AUTO && current!=null && current.web==web)
+            cancelFill();
+        web.setImportantForAutofill(canFill ?
             View.IMPORTANT_FOR_AUTOFILL_AUTO:View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        boolean hideImages=denied(origin,"images");
+        if(web.getSettings().getBlockNetworkImage()!=hideImages)web.getSettings().setBlockNetworkImage(hideImages);
+    }
+    private void permissionRow(Sheet sheet,String origin,String key,String title){
+        boolean block=denied(origin,key);
+        sheet.item(title+" · "+(block?"Blocked":"Use profile default"),R.drawable.protect,true,()->{
+            if(!origin.equals(LibraryData.site(current.url))||temporary)return;
+            String pref="deny."+key+"."+origin;
+            if(block)preferences.edit().remove(pref).apply();
+            else preferences.edit().putBoolean(pref,true).apply();
+            if(!block && key.equals("fill"))cancelFill();
+            for(Tab t:tabs)if(t.web!=null && origin.equals(LibraryData.site(t.url)))applyPermissions(t.web,t.url);
+            siteControls();
+        });
+    }
+    private void cancelFill(){
+        android.view.autofill.AutofillManager service=getSystemService(android.view.autofill.AutofillManager.class);
+        if(service!=null)service.cancel();
+    }
+    private void manageRestrictions(){
+        Sheet list=new Sheet("Website restrictions");
+        Set<String> origins=new java.util.TreeSet<>();
+        for(String key:preferences.getAll().keySet()){
+            if(!key.startsWith("deny.") || !preferences.getBoolean(key,false))continue;
+            int start=key.indexOf("https://");
+            if(start>0)origins.add(key.substring(start));
+        }
+        list.group("Block images, autofill or downloads in Site controls. Camera, microphone and location remain blocked.");
+        if(origins.isEmpty())list.group("No site exceptions");
+        for(String origin:origins){
+            String summary=(denied(origin,"fill")?" Autofill":"")+(denied(origin,"download")?" Downloads":"")+
+                (denied(origin,"images")?" Images":"");
+            list.item(origin+"\nBlocked:"+summary,R.drawable.protect,true,()->
+                new AlertDialog.Builder(this).setTitle("Reset site restrictions?")
+                .setMessage(origin+" will use your profile defaults. Cookies and history will stay.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Reset",(dialog,index)->{
+                    preferences.edit().remove("deny.fill."+origin).remove("deny.download."+origin)
+                        .remove("deny.images."+origin).apply();
+                    for(Tab tab:tabs)if(tab.web!=null && origin.equals(LibraryData.site(tab.url)))
+                        applyPermissions(tab.web,tab.url);
+                    manageRestrictions();
+                }).show());
+        }
+        list.present();
+    }
+    private void cookiePanel(){
+        Sheet sheet=new Sheet("Cookies and storage");
+        CookieManager jar=CookieManager.getInstance();
+        sheet.group("Third-party cookies blocked · "+profile.label+" only");
+        boolean allowed=jar.acceptCookie();
+        sheet.item("Cookies · "+(allowed?"On":"Off"),R.drawable.protect,true,()->{
+            jar.setAcceptCookie(!allowed);
+            if(!temporary)preferences.edit().putBoolean("allowCookies",!allowed).apply();
+            tip("Reload pages to apply. Existing cookies are kept.");
+        });
+        sheet.item("Clear session cookies",R.drawable.clear,true,()->clearJar(false));
+        sheet.item("Clear all cookies",R.drawable.clear,true,()->clearJar(true));
+        sheet.present();
+    }
+    private void clearJar(boolean all){
+        new AlertDialog.Builder(this).setTitle(all?"Clear all cookies?":"Clear session cookies?")
+            .setMessage("This can sign you out in "+profile.label+". Bookmarks and local storage stay.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Clear",(d,i)->{
+                CookieManager jar=CookieManager.getInstance();
+                ValueCallback<Boolean> done=changed->{
+                    if(!isFinishing())tip(Boolean.TRUE.equals(changed)?"Cookies removed":"No matching cookies");
+                };
+                if(all)jar.removeAllCookies(done);else jar.removeSessionCookies(done);
+            }).show();
+    }
+    private void browserEngine(){
+        android.content.pm.PackageInfo engine=WebView.getCurrentWebViewPackage();
+        if(engine==null){tip("WebView provider unavailable");return;}
+        new AlertDialog.Builder(this).setTitle("Android WebView")
+            .setMessage(engine.packageName+" · "+engine.versionName+"\nCheck for updates through the installed provider.")
+            .setNegativeButton("Close",null).setPositiveButton("Check store",(d,i)->{
+                try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("market://details?id="+engine.packageName)));}
+                catch(RuntimeException e){tip("Check your system update settings");}
+            }).show();
     }
     private android.app.Dialog curtain;
     private final Runnable coverIdle=()->{if(resumed && hasWindowFocus() && !isInPictureInPictureMode())coverProfile();};
@@ -3857,6 +4131,12 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if(root!=null)root.removeCallbacks(expireSession);
+        if(temporary && expireAway && privateLeftAt>=0 &&
+                android.os.SystemClock.elapsedRealtime()-privateLeftAt>=300000L){
+            finishAndRemoveTask();return;
+        }
+        privateLeftAt=-1;
         if(!isInPictureInPictureMode())endPipLayout();
         resumed=true;scheduleCurtain();scheduleCheck();scheduleMedia();
         if(portable() && preferences.getBoolean("releaseCheck",false))checkRelease(false);
@@ -3871,6 +4151,10 @@ public class MainActivity extends Activity {
         purgePreviews();
         if (root==null || isChangingConfigurations() || resettingProfile) return;
         if (temporary && closeOnBackground) finishAndRemoveTask();
+        else if(temporary && expireAway){
+            privateLeftAt=android.os.SystemClock.elapsedRealtime();
+            root.postDelayed(expireSession,300000L);
+        }
         else if (!temporary && preferences.getBoolean("locked",false)) {
             remember();
             finish();
@@ -3879,7 +4163,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         cancelOnline();
         suggestWorker.shutdownNow();
-        if(root!=null){root.removeCallbacks(studyDone);root.removeCallbacks(coverIdle);}
+        if(root!=null){root.removeCallbacks(expireSession);root.removeCallbacks(studyDone);root.removeCallbacks(coverIdle);}
         if(curtain!=null)curtain.dismiss();
         pendingCapture=null;
         if (temporary && root!=null && isFinishing()) {

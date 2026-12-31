@@ -40,7 +40,8 @@ function pageGuard(host, ads, strict) {
     });
     const stopSynthetic = event => {
       const anchor = event.target?.closest?.('a[href]');
-      if (!anchor || anchor.hasAttribute('download')) return;
+      if (!anchor) return;
+      if (anchor.hasAttribute('download') && anchor.origin === location.origin) return;
       if (event.isTrusted) {
         if (anchor.origin === location.origin || !event.detail) return;
         // A transparent full-window anchor over the player steals real taps.
@@ -53,7 +54,8 @@ function pageGuard(host, ads, strict) {
         }
         return;
       }
-      if (anchor.target.toLowerCase() === '_blank' && anchor.origin !== location.origin)
+      if (anchor.origin !== location.origin &&
+          (anchor.hasAttribute('download') || !['', '_self', '_parent', '_top'].includes((anchor.target || '').toLowerCase())))
         event.preventDefault();
     };
     window.addEventListener('click', stopSynthetic, true);
