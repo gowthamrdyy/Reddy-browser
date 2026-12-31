@@ -226,6 +226,15 @@ int main(int argc, char** argv) {
     assert([downloads[@17][@"running"] boolValue]);
     Download({17,"example.org","/tmp/fixture.pdf",100,100,0,false,false,true,false});
     assert([downloads[@17][@"complete"] boolValue]);
+    [shell persist];
+    NSArray* records = [defaults dictionaryForKey:key][@"downloadHistory"];
+    assert(records.count == 1 && [records.firstObject[@"name"] isEqual:@"fixture.pdf"]);
+    assert(!records.firstObject[@"path"] && records.firstObject[@"date"]);
+    Download({18,"example.org","/tmp/active.pdf",1,100,5,false,true,false,false});
+    [shell clearDownloads:nil];
+    assert(downloads.count == 1 && downloads[@18]);
+    assert(![[defaults dictionaryForKey:key][@"downloadHistory"] count]);
+    [defaults removeObjectForKey:key];
     puts("Mac window fixture passed with 12 tabs and 20 switches");
   }
 }

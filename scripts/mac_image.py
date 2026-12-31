@@ -38,6 +38,14 @@ def main():
             run("codesign", "--force", "--sign", identity, "--timestamp=none", bundle)
         run("codesign", "--force", "--sign", identity, "--timestamp=none", app)
         run("codesign", "--verify", "--deep", "--strict", app)
+        identity_report = subprocess.check_output(
+            ["codesign", "--display", "--verbose=4", str(app)], stderr=subprocess.STDOUT, text=True)
+        if "Identifier=" + info["CFBundleIdentifier"] + "\n" not in identity_report:
+            raise ValueError("Signed identifier does not match Info.plist")
+        if identity == "-":
+            print("::warning::Ad-hoc Mac build. Updates may require fresh Keychain consent.")
+        elif "Signature=adhoc" in identity_report:
+            raise ValueError("Expected an identity-signed Mac build")
         (stage / "Applications").symlink_to("/Applications")
         notes = stage / "Notices"
         notes.mkdir()

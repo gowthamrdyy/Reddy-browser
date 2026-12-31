@@ -1435,9 +1435,9 @@ public class MainActivity extends Activity {
                 View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
         // Only move the incoming surface after the previous origin is hidden.
-        if (switching && tab.web==null && animateTabs()) {
-            next.setTranslationX(direction*dp(7));
-            next.animate().translationX(0).setDuration(115)
+        if (switching && (tab.web==null || tab.committed) && animateTabs()) {
+            next.setTranslationX(direction*dp(12));
+            next.animate().translationX(0).setDuration(175)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         }
         if (tab.web != null) tab.web.onResume();
@@ -1739,7 +1739,7 @@ public class MainActivity extends Activity {
                 openingGrid=false;
                 if(!clearing && selected==current && resumed && !isFinishing() &&
                     !isDestroyed() && overview==null)showGrid(initial);
-            },100);
+            },48);
             return;
         }
         inspectPage(selected);
@@ -1798,7 +1798,22 @@ public class MainActivity extends Activity {
             body.addView(scroll,new LinearLayout.LayoutParams(MATCH,0,1));
             undo.setBackground(surface(fg,20));undo.setTextColor(bg);undo.setVisibility(View.GONE);
             body.addView(undo,MATCH,dp(48));body.addView(tools,MATCH,WRAP);
+            window.setWindowAnimations(0);
+            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));
             setContentView(body);
+            if(animateTabs()){
+                grid.setAlpha(0f);
+                grid.setTranslationY(dp(22));
+                grid.setScaleX(.94f);grid.setScaleY(.94f);
+                head.setTranslationY(-dp(10));
+                android.view.animation.PathInterpolator ease=new android.view.animation.PathInterpolator(.2f,.78f,.2f,1f);
+                setOnShowListener(dialog->{
+                    grid.setPivotY(0f);
+                    grid.animate().alpha(1f).translationY(0).scaleX(1f).scaleY(1f)
+                        .setInterpolator(ease).setDuration(245).start();
+                    head.animate().translationY(0).setInterpolator(ease).setDuration(190).start();
+                });
+            }
             setOnDismissListener(d->{if(overview==this) overview=null;});
             filter.addTextChangedListener(new android.text.TextWatcher() {
                 public void beforeTextChanged(CharSequence s,int a,int b,int c){}
@@ -1948,7 +1963,13 @@ public class MainActivity extends Activity {
             card.setOnClickListener(v->{
                 if(!tabs.contains(tab))return;
                 if(selecting){if(!picked.add(tab))picked.remove(tab);refresh();}
-                else {dismiss();select(tab);}
+                else {
+                    if(animateTabs()){
+                        v.animate().scaleX(1.035f).scaleY(1.035f).setDuration(105).withEndAction(()->{
+                            if(isShowing() && tabs.contains(tab) && resumed && !clearing){dismiss();select(tab);}
+                        }).start();
+                    }else {dismiss();select(tab);}
+                }
             });
             card.setOnLongClickListener(v->{dismiss();tabTools(tab);return true;});
             card.setOnTouchListener(new View.OnTouchListener(){
@@ -2244,6 +2265,18 @@ public class MainActivity extends Activity {
 
     private void downloads() {
         Sheet sheet = new Sheet("Downloads");
+        if(temporary){tip("Download history is unavailable in Private");return;}
+        Set<String> finishedIds=new HashSet<>();
+        sheet.button("Clear history",false,()->new AlertDialog.Builder(this)
+            .setTitle("Clear download history?")
+            .setMessage("Remove completed and failed entries from this profile. Files and active transfers stay on your device.")
+            .setNegativeButton("Cancel",(dialog,i)->downloads())
+            .setPositiveButton("Clear",(dialog,i)->{
+                Set<String> ids=new HashSet<>(preferences.getStringSet("downloadIds",Collections.emptySet()));
+                ids.removeAll(finishedIds);
+                preferences.edit().putStringSet("downloadIds",ids).apply();
+                downloads();
+            }).show());
         sheet.button("All device downloads",true,this::openDownloads);
         sheet.item("Loading downloads…",R.drawable.download,false,() -> {});
         sheet.present();
@@ -2269,7 +2302,7 @@ public class MainActivity extends Activity {
                         int status = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS);
                         int done = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR);
                         int total = cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES);
-                        while (rows.size()<50 && cursor.moveToNext()) {
+                        while (cursor.moveToNext()) {
                             if (!ids.contains(Long.toString(cursor.getLong(rowId)))) continue;
                             String state;
                             switch (cursor.getInt(status)) {
@@ -2304,8 +2337,11 @@ public class MainActivity extends Activity {
                                     }
                                 }
                             }
+                            long updated=cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP));
+                            String date=android.text.format.DateUtils.formatDateTime(MainActivity.this,updated,
+                                android.text.format.DateUtils.FORMAT_SHOW_DATE|android.text.format.DateUtils.FORMAT_SHOW_TIME);
                             rows.put(id,cursor.getString(title)+"\n"+state+" · "+size+
-                                (progress<0 || completed.contains(cursor.getLong(rowId)) ? "" : " · "+progress+"%"));
+                                (progress<0 || completed.contains(cursor.getLong(rowId)) ? "" : " · "+progress+"%")+"\n"+date);
                         }
                     } catch (RuntimeException unavailable) {
                         rows.clear();
@@ -2318,13 +2354,18 @@ public class MainActivity extends Activity {
                         if (!sheet.isShowing() || isDestroyed() || isFinishing()) return;
                         int offset=sheet.scroll.getScrollY();
                         sheet.list.removeAllViews();
+                        finishedIds.clear();
+                        for(long id:completed)finishedIds.add(Long.toString(id));
+                        for(long id:failed.keySet())finishedIds.add(Long.toString(id));
                         if (rows.isEmpty()) sheet.item("No downloads yet",R.drawable.download,false,() -> {});
                         for(String group:new String[]{"In progress","Completed","Failed"}){
                           boolean heading=false;
+                          int displayed=0;
                           for (java.util.Map.Entry<Long,String> row : rows.entrySet()) {
                             long id = row.getKey();
                             String section=completed.contains(id)?"Completed":failed.containsKey(id)?"Failed":"In progress";
                             if(!group.equals(section))continue;
+                            if(++displayed>100)break;
                             if(!heading && id>=0){sheet.group(group);heading=true;}
                             sheet.item(row.getValue(),R.drawable.download,true,() -> {
                                 if (id<0) openDownloads();
@@ -3500,8 +3541,18 @@ public class MainActivity extends Activity {
             for(Tab t:tabs)if(t.web!=null)applyPermissions(t.web,t.url);
             profileSettings();
         });
-        if(android.os.Build.VERSION.SDK_INT>=34)
-            sheet.group("Passkeys depend on WebView and your credential provider approving Reddy. Private mode disables credential filling.");
+        if(android.os.Build.VERSION.SDK_INT>=34){
+            boolean available=false;
+            try{
+                available=androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_AUTHENTICATION);
+            }catch(RuntimeException | LinkageError ignored){}
+            sheet.group(!available?"Passkeys unavailable · Update Android System WebView":
+                !fill?"Passkeys off · Enable Autofill":"WebView supports passkeys · Provider approval unverified");
+            sheet.item("Passwords and passkey providers",R.drawable.circle,true,()->{
+                try{startActivity(new android.content.Intent("android.settings.CREDENTIAL_PROVIDER"));}
+                catch(android.content.ActivityNotFoundException | SecurityException error){tip("Open Passwords in Android Settings.");}
+            });
+        }
         if(fill && manager!=null && manager.isEnabled() && current!=null && current.web!=null &&
                 current.web.getImportantForAutofill()==View.IMPORTANT_FOR_AUTOFILL_YES){
             final WebView target=current.web;

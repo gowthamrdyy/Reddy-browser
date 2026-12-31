@@ -85,3 +85,36 @@ jobs:
           path: build/tab-review/*.mp4
           if-no-files-found: ignore
           retention-days: 3
+
+  verify-alpha9:
+    name: Verify Alpha 9 APK signatures without publishing
+    needs: smoke
+    # One authorized main update only. No PR, reusable or future push can match.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'gowthamrdyy/Reddy-browser' &&
+      github.event.before == 'cd2a769fa02f247bbc06a6e2ba1d233a079f4414' &&
+      github.event.head_commit.message == 'Alpha 9 build 58 - tab motion, download history and signed APK verification'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-android
+          path: packages
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"'
+      - name: Check both signers against the pinned certificate
+        env:
+          REDDY_KEYSTORE_B64: ${{ secrets.REDDY_KEYSTORE_B64 }}
+          REDDY_KEY_PASSWORD: ${{ secrets.REDDY_KEY_PASSWORD }}
+          REDDY_CERT_SHA256: ${{ vars.REDDY_CERT_SHA256 }}
+        run: bash scripts/sign_android.sh

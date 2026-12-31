@@ -1,3 +1,11 @@
+## 0.8.0-alpha.9 · Build 58
+
+- Open the tab overview for a new animation on Android, macOS and Windows. On Mac, search two-column cards by title or host and create tabs directly from the panel.
+- Mac Downloads retains up to 100 finished entries per regular profile. Android shows dates and lets you clear finished history. Clearing history preserves files.
+- Android reports local WebView passkey support separately from provider approval. The Mac Edit menu opens Apple Passwords where installed. Automatic macOS credential filling remains pending.
+- The Android performance probe separates older builds from the newer image fixture and waits for scrolling, sleep and wake events. Performance measurements require an emulator run.
+- Manual checks remain for meeting audio and video, third-party credential providers, sharing to another app, downloaded files and signed upgrades. Use disposable accounts.
+
 ## 0.8.0-alpha.9 · Meetings and sign-in
 
 - Android and macOS ask before granting a matching HTTPS site camera or microphone access. Android also requires system permission. Windows uses Chrome-style prompts. Private sessions reject capture. Closing the tab ends access. Check calls with disposable accounts on all three platforms.

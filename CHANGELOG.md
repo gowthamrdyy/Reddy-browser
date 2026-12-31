@@ -1,3 +1,11 @@
+## 0.8.0-alpha.9 · Build 58
+
+- Open the tab overview for a new animation on Android, macOS and Windows. On Mac, search two-column cards by title or host and create tabs directly from the panel.
+- Mac Downloads retains up to 100 finished entries per regular profile. Android shows dates and lets you clear finished history. Clearing history preserves files.
+- Android reports local WebView passkey support separately from provider approval. The Mac Edit menu opens Apple Passwords where installed. Automatic macOS credential filling remains pending.
+- The Android performance probe separates older builds from the newer image fixture and waits for scrolling, sleep and wake events. Performance measurements require an emulator run.
+- Manual checks remain for meeting audio and video, third-party credential providers, sharing to another app, downloaded files and signed upgrades. Use disposable accounts.
+
 ## 0.7.0-alpha.6 · Combined Alpha 4–6 preview
 
 - Alpha 4 · Mac top tabs have one New Tab button beside the last tab. It stays at the visible edge on overflow. The selection indicator retargets during rapid switching. Native hover, tab entrance and rail transitions respect Reduce Motion. Only the controls animate. Android adds selected-chip motion. Windows and Mac share new tab page transitions.

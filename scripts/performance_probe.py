@@ -13,6 +13,19 @@ import private_probe
 
 # Test-only fixture. The ordinary APK has no intent flag or benchmarking endpoint.
 FIXTURE = '''
+    private void awaitProbe(java.util.function.BooleanSupplier ready,String step,Runnable next){
+        long deadline=android.os.SystemClock.uptimeMillis()+9000;
+        content.post(new Runnable(){
+            public void run(){
+                if(ready.getAsBoolean()){next.run();return;}
+                if(android.os.SystemClock.uptimeMillis()>=deadline){
+                    android.util.Log.e("ReddyBench","Failed step "+step);
+                    throw new AssertionError(step);
+                }
+                content.postDelayed(this,120);
+            }
+        });
+    }
     private void measureTabs() {
         final long launched=android.os.SystemClock.uptimeMillis();
         content.postOnAnimation(()->content.postOnAnimation(()->{
@@ -57,7 +70,10 @@ def instrument(text):
                             if(tabs.size()<10){report.run();return;}
                             Tab article=tabs.get(1);
                             select(article);
+                            awaitProbe(()->article.web!=null && article.committed && article.percent==100 &&
+                                article.web.getContentHeight()>600 && !masked(article), "article ready", ()->{
                             article.web.scrollTo(0,300);
+                            awaitProbe(()->article.web.getScrollY()>0,"article scrolled",()->{
                             select(tabs.get(0));
                             sleepMinutes=5;
                             tabs.get(2).transfer=true;
@@ -66,19 +82,20 @@ def instrument(text):
                             stayAwake.add(LibraryData.site(tabs.get(8).url));
                             content.postDelayed(()->{
                                 for(Tab t:tabs)t.idleAt=android.os.SystemClock.elapsedRealtime()-310000;
-                                scanIdle();
-                                content.postDelayed(()->{
-                                    if(!article.sleeping || article.web!=null)throw new AssertionError("Idle article still loaded");
+                                awaitProbe(()->{
+                                    if(article.sleeping && article.web==null)return true;
+                                    scanIdle();
+                                    return false;
+                                },"idle article asleep",()->{
                                     for(int k:new int[]{0,2,4,5,6,7,8})
                                         if(tabs.get(k).web==null)throw new AssertionError("Protected tab slept "+k);
                                     select(article);
-                                    content.postDelayed(()->{
-                                        if(article.web==null || article.sleeping || article.web.getScrollY()<=0)
-                                            throw new AssertionError("Wake position missing");
-                                        report.run();
-                                    },1800);
-                                },1200);
+                                    awaitProbe(()->article.web!=null && !article.sleeping && article.web.getScrollY()>0,
+                                        "wake position restored",report);
+                                });
                             },600);
+                            });
+                            });
         ''')
     text = text[:index] + fixture + text[index:]
     begin = text.index("        Session previous =", text.index("private void startBrowser()"))
@@ -110,9 +127,12 @@ def record(pkg, count):
     adb("shell", "am", "force-stop", pkg)
     adb("logcat", "-c")
     cold = start()
-    for _ in range(55):
+    for _ in range(130):
         time.sleep(.5)
         log = adb("logcat", "-d", "-s", "ReddyBench:I")
+        failure = re.search(r"ReddyBench\s*:\s*Failed step ([a-z ]+)",log)
+        if failure:
+            raise RuntimeError(failure[1])
         match = re.search(r"ReddyBench\s*:\s*(\d+) (\d+) (\d+) (\[.*?\])", log)
         if match:
             break
@@ -129,6 +149,7 @@ def record(pkg, count):
 
 
 def run(root, out):
+    installed = False
     previous = private_probe.ANDROID
     pkg = "org.reddybrowser.bench"+uuid.uuid4().hex[:10]
     private_probe.ANDROID = root
@@ -136,6 +157,7 @@ def run(root, out):
         with tempfile.TemporaryDirectory() as tmp:
             apk = private_probe.build(Path(tmp), pkg, transform=instrument)
             adb("install","-t",str(apk))
+            installed = True
         for count in (1,10):
             rows = [record(pkg, count) for _ in range(5)]
             medians = {k:statistics.median(row[k] for row in rows) if all(row[k] is not None for row in rows) else None
@@ -144,7 +166,8 @@ def run(root, out):
                               worst_ms=max((r["slowest_switch_ms"] for r in rows if r["slowest_switch_ms"]), default=None))
     finally:
         private_probe.ANDROID = previous
-        adb("uninstall",pkg)
+        if installed:
+            adb("uninstall",pkg)
 
 
 if __name__ == "__main__":

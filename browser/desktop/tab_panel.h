@@ -280,6 +280,31 @@ class TabButton final : public CefButtonDelegate {
   IMPLEMENT_REFCOUNTING(TabButton);
 };
 
+#if defined(OS_WIN)
+// Keep the native frame size fixed. Give control back immediately on input.
+class PanelArrival final : public CefTask {
+ public:
+  explicit PanelArrival(CefRefPtr<CefWindow> window)
+      : window_(window), target_(window->GetBounds()), start_(GetTickCount64()) {}
+  void Execute() override {
+    if (!window_->IsValid() || window_->IsClosed() || (GetKeyState(VK_LBUTTON)&0x8000)) return;
+    const auto now = window_->GetBounds();
+    if (now.x != target_.x || now.y != target_.y + offset_ ||
+        now.width != target_.width || now.height != target_.height) return;
+    const double remaining = 1.0 - static_cast<double>(GetTickCount64()-start_)/195.0;
+    offset_ = remaining <= 0 ? 0 : static_cast<int>(18*remaining*remaining*remaining + .5);
+    window_->SetPosition(CefPoint(target_.x,target_.y+offset_));
+    if (offset_) CefPostDelayedTask(TID_UI,this,8);
+  }
+ private:
+  CefRefPtr<CefWindow> window_;
+  CefRect target_;
+  ULONGLONG start_;
+  int offset_ = 0;
+  IMPLEMENT_REFCOUNTING(PanelArrival);
+};
+#endif
+
 class TabPanel final : public CefWindowDelegate {
  public:
   TabPanel(std::shared_ptr<TabState> state, bool rail, int current)
@@ -333,6 +358,13 @@ class TabPanel final : public CefWindowDelegate {
       }
     }
     window->CenterWindow(rail_ ? CefSize(292,610) : CefSize(800,500));
+#if defined(OS_WIN)
+    BOOL motion = FALSE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&motion,0) && motion) {
+      CefRefPtr<PanelArrival> arrival(new PanelArrival(window));
+      arrival->Execute();
+    }
+#endif
     window->Show();
     if (active) active->RequestFocus();
   }

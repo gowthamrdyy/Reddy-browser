@@ -69,7 +69,7 @@ def build(directory, package, transform=None):
         text = text.replace(old,new)
     import tab_probe
     text = text.replace('if (temporary) navigate("https://session.invalid/");',
-        'if (temporary) navigate("https://session.invalid/");' + tab_probe.START)
+        'if (temporary) navigate("https://session.invalid/");' + (tab_probe.START if transform is None else ''))
     text = text.replace('return new WebResourceResponse("text/html"', tab_probe.PAGE +
                         'return new WebResourceResponse("text/html"')
     if transform is None:

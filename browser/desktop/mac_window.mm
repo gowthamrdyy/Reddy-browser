@@ -322,6 +322,11 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _closed = [NSMutableArray array];
   _history = [NSMutableArray array];
   _transfers = [NSMutableDictionary dictionary];
+  NSInteger restored = -1;
+  for (NSDictionary* entry in settings[@"downloadHistory"]) {
+    if (restored < -100) break;
+    _transfers[@(restored--)] = entry;
+  }
   _tabs = [NSMutableArray array];
   NSRect screen = NSScreen.mainScreen.visibleFrame;
   NSRect frame = NSMakeRect(0,0,MIN(1380,screen.size.width*.92),MIN(900,screen.size.height*.91));
@@ -425,6 +430,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 - (void)persist {
   if (!_privateMode)
     [NSUserDefaults.standardUserDefaults setObject:@{@"saved":_saved, @"engine":@(_engine), @"googleSuggestions":@(_online),
+      @"downloadHistory":[NSUserDefaults.standardUserDefaults dictionaryForKey:_prefs][@"downloadHistory"] ?: @[],
       @"siteProfiles":_routes, @"spaces":_spaces, @"notes":_notes, @"compactTabs":@(_vertical)} forKey:_prefs];
 }
 - (void)themeFrom:(RDTab*)tab {
@@ -795,7 +801,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   for (NSView* v in [(NSView*)_scroll.documentView subviews])
     if (v.tag == _current.number) { [v scrollRectToVisible:v.bounds]; break; }
 }
-- (void)newTab:(id)sender { Perform(Action::NewTab,_current.number); }
+- (void)newTab:(id)sender { [_popover close]; Perform(Action::NewTab,_current.number); }
 - (void)closeTab:(id)sender {
   int number = [sender isKindOfClass:RDButton.class] ? (int)[sender tag] : _current.number;
   [_popover close];
@@ -811,21 +817,44 @@ static void HoverTab(RDButton* button, BOOL inside) {
 - (void)forward:(id)sender { Perform(Action::Forward,_current.number); }
 - (void)home:(id)sender { Perform(Action::Home,_current.number); }
 - (void)reload:(id)sender { Perform(_current.busy ? Action::Stop : Action::Reload,_current.number); }
+- (void)animatePanel:(NSView*)panel {
+  if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) return;
+  panel.wantsLayer = YES;
+  CABasicAnimation* expand = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
+  expand.fromValue = @0.94;
+  expand.toValue = @1;
+  CABasicAnimation* opacity = [CABasicAnimation animationWithKeyPath:@"opacity"];
+  opacity.fromValue = @0;
+  opacity.toValue = @1;
+  expand.duration = opacity.duration = .24;
+  CAAnimationGroup* arrival = [CAAnimationGroup animation];
+  arrival.animations = @[expand,opacity];
+  arrival.duration = .24;
+  arrival.timingFunction = [CAMediaTimingFunction functionWithControlPoints:.18f :.8f :.2f :1.f];
+  [panel.layer addAnimation:arrival forKey:@"panel"];
+}
 - (void)overview:(id)sender {
   [_popover close];
   _popover = [[NSPopover alloc] init];
   _popover.behavior = NSPopoverBehaviorTransient;
   _popover.animates = !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
   NSViewController* controller = [[NSViewController alloc] init];
-  CGFloat h = MIN(400., 42.*_tabs.count + 75.);
-  controller.view = [[NSView alloc] initWithFrame:NSMakeRect(0,0,330,h)];
-  NSSearchField* field = [[NSSearchField alloc] initWithFrame:NSMakeRect(14,h-45,302,30)];
+  CGFloat h = MIN(476., 92.*((_tabs.count+1)/2) + 112.);
+  controller.view = [[NSView alloc] initWithFrame:NSMakeRect(0,0,488,h)];
+  NSTextField* title = Label([NSString stringWithFormat:@"Tabs  ·  %lu",(unsigned long)_tabs.count],18,NSFontWeightSemibold);
+  title.frame = NSMakeRect(18,h-39,300,25);
+  [controller.view addSubview:title];
+  NSButton* add = [NSButton buttonWithTitle:@"+ New tab" target:self action:@selector(newTab:)];
+  add.frame = NSMakeRect(363,h-42,111,30);
+  [controller.view addSubview:add];
+  NSSearchField* field = [[NSSearchField alloc] initWithFrame:NSMakeRect(16,h-82,456,31)];
+  field.focusRingType = NSFocusRingTypeNone;
   field.placeholderString = @"Search open tabs";
   field.sendsSearchStringImmediately = YES;
   field.target = self;
   field.action = @selector(filterTabs:);
   [controller.view addSubview:field];
-  NSScrollView* list = [[NSScrollView alloc] initWithFrame:NSMakeRect(10,10,310,h-68)];
+  NSScrollView* list = [[NSScrollView alloc] initWithFrame:NSMakeRect(12,10,464,h-104)];
   list.drawsBackground = NO;
   list.hasVerticalScroller = YES;
   list.scrollerStyle = NSScrollerStyleOverlay;
@@ -834,6 +863,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _popover.contentViewController = controller;
   [self filterTabs:field];
   [_popover showRelativeToRect:_overview.bounds ofView:_overview preferredEdge:_vertical ? NSRectEdgeMaxX : NSRectEdgeMinY];
+  [self animatePanel:controller.view];
   [field.window makeFirstResponder:field];
 }
 - (void)filterTabs:(NSSearchField*)field {
@@ -849,8 +879,8 @@ static void HoverTab(RDButton* button, BOOL inside) {
     [self activate:matches.firstObject];
     return;
   }
-  CGFloat height = MAX(list.bounds.size.height,42.*matches.count);
-  NSView* doc = [[NSView alloc] initWithFrame:NSMakeRect(0,0,305,height)];
+  CGFloat height = MAX(list.bounds.size.height,92.*((matches.count+1)/2));
+  NSView* doc = [[NSView alloc] initWithFrame:NSMakeRect(0,0,460,height)];
   list.documentView = doc;
   NSInteger i = 0;
   for (RDTab* tab in matches) {
@@ -858,16 +888,31 @@ static void HoverTab(RDButton* button, BOOL inside) {
     RDButton* row = [self button:tab == _current ? @"checkmark.circle.fill" : @"globe"
                             name:name parent:doc click:@selector(choose:)];
     row.tag = tab.number;
-    row.frame = NSMakeRect(0,height-42*(++i),267,39);
+    CGFloat x = 4 + (i%2)*230, y = height-92*(i/2+1)+4;
+    ++i;
+    row.frame = NSMakeRect(x,y,222,84);
+    row.layer.cornerRadius = 14;
+    row.fill = tab == _current ? [_tint colorWithAlphaComponent:.16] :
+        [NSColor.labelColor colorWithAlphaComponent:.055];
+    row.layer.borderWidth = tab == _current ? 1.5 : 0.;
+    row.layer.borderColor = _tint.CGColor;
+    row.image = nil;
+    NSImageView* mark = [NSImageView imageViewWithImage:Symbol(tab == _current ? @"checkmark.circle.fill" : @"globe")];
+    mark.frame = NSMakeRect(12,54,18,18);
+    mark.contentTintColor = tab == _current ? _tint : NSColor.secondaryLabelColor;
+    [row addSubview:mark];
+    NSTextField* caption = Label(name,13,NSFontWeightSemibold);
+    caption.frame = NSMakeRect(12,28,198,20);
+    [row addSubview:caption];
+    NSString* host = _privateMode ? @"Private" : [NSURL URLWithString:tab.url ?: @""].host;
+    NSTextField* source = Label(host.length ? host : @"Start page",11,NSFontWeightRegular);
+    source.frame = NSMakeRect(12,9,198,17);
+    source.textColor = NSColor.secondaryLabelColor;
+    [row addSubview:source];
     RDButton* close = [self button:@"xmark" name:[@"Close " stringByAppendingString:name]
                           parent:doc click:@selector(closeTab:)];
     close.tag = tab.number;
-    close.frame = NSMakeRect(269,NSMinY(row.frame)+4,31,31);
-    row.title = [@"   " stringByAppendingString:name];
-    row.imagePosition = NSImageLeading;
-    row.alignment = NSTextAlignmentLeft;
-    [(NSCell*)row.cell setLineBreakMode:NSLineBreakByTruncatingTail];
-    if (tab == _current) row.fill = [_tint colorWithAlphaComponent:.16];
+    close.frame = NSMakeRect(x+186,y+49,30,30);
   }
   if (!matches.count) {
     NSTextField* empty = Label(@"No matching tabs",13,NSFontWeightMedium);
@@ -1124,6 +1169,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   [controller.view addSubview:field];
   _popover.contentViewController = controller;
   [_popover showRelativeToRect:_location.bounds ofView:_location preferredEdge:NSRectEdgeMinY];
+  [self animatePanel:controller.view];
   [field.window makeFirstResponder:field];
 }
 - (void)search:(NSSearchField*)field {
@@ -1214,7 +1260,41 @@ static void HoverTab(RDButton* button, BOOL inside) {
          action:Action::Read key:@""].representedObject = @"read";
   [self show:menu at:_media];
 }
+- (NSArray<NSNumber*>*)orderedTransfers {
+  return [_transfers keysSortedByValueUsingComparator:^NSComparisonResult(NSDictionary* a, NSDictionary* b) {
+    return [b[@"date"] compare:a[@"date"]];
+  }];
+}
+- (void)saveTransfers {
+  if (_privateMode) return;
+  NSMutableArray* records = [NSMutableArray array];
+  for (NSNumber* key in [self orderedTransfers]) {
+    NSDictionary* item = _transfers[key];
+    if ([item[@"running"] boolValue]) continue;
+    NSMutableDictionary* metadata = [item mutableCopy];
+    [metadata removeObjectForKey:@"path"];
+    [records addObject:metadata];
+    if (records.count == 100) break;
+  }
+  NSMutableDictionary* settings = [[NSUserDefaults.standardUserDefaults dictionaryForKey:_prefs] mutableCopy] ?: [NSMutableDictionary dictionary];
+  settings[@"downloadHistory"] = records;
+  [NSUserDefaults.standardUserDefaults setObject:settings forKey:_prefs];
+}
+- (void)hideTransfer:(NSButton*)button {
+  NSNumber* key = @(button.tag);
+  if ([_transfers[key][@"running"] boolValue]) return;
+  [_transfers removeObjectForKey:key];
+  [self saveTransfers];
+  [self renderDownloads];
+}
+- (void)clearDownloads:(id)sender {
+  for (NSNumber* key in _transfers.allKeys)
+    if (![_transfers[key][@"running"] boolValue]) [_transfers removeObjectForKey:key];
+  [self saveTransfers];
+  [self renderDownloads];
+}
 - (void)transfer:(const Transfer&)t {
+  if (_privateMode) return;
   NSString* path = Text(t.path);
   NSString* label = path.length ? path.lastPathComponent : @"Download";
   NSString* progress = t.complete ? @"Complete" : t.cancelled ? @"Cancelled" : @"Interrupted";
@@ -1230,14 +1310,20 @@ static void HoverTab(RDButton* button, BOOL inside) {
           (long long)((t.total-t.received)/t.speed)];
     }
   }
-  _transfers[@(t.id)] = @{@"name":label, @"source":Text(t.origin), @"path":path, @"progress":progress,
+  NSString* host = Text(t.origin);
+  if (!host.length) host = _transfers[@(t.id)][@"source"] ?: @"";
+  if (!path.length && _transfers[@(t.id)]) label = _transfers[@(t.id)][@"name"];
+  if (t.complete && t.received > 0)
+    progress = [@"Saved  ·  " stringByAppendingString:[NSByteCountFormatter stringFromByteCount:t.received countStyle:NSByteCountFormatterCountStyleFile]];
+  _transfers[@(t.id)] = @{@"date":NSDate.date, @"name":label, @"source":host, @"path":path, @"progress":progress,
       @"running":@(t.running), @"complete":@(t.complete), @"paused":@(t.paused),
       @"fraction":@(t.total>0 ? (double)t.received/(double)t.total : -1.)};
-  if (_transfers.count > 24) {
-    for (NSNumber* number in [_transfers.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+  if (_transfers.count > 100) {
+    for (NSNumber* number in [[self orderedTransfers] reverseObjectEnumerator]) {
       if (![_transfers[number][@"running"] boolValue]) { [_transfers removeObjectForKey:number]; break; }
     }
   }
+  if (!t.running) [self saveTransfers];
   if (_downloadList && _popover.shown && _downloadList.window && !_downloadPaintPending) {
     _downloadPaintPending = YES;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
@@ -1273,7 +1359,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   CGFloat height = 0.;
   for (NSString* group in @[@"In progress",@"Completed",@"Stopped"]) {
     BOOL started = NO;
-    for (NSNumber* key in [[_transfers.allKeys sortedArrayUsingSelector:@selector(compare:)] reverseObjectEnumerator]) {
+    for (NSNumber* key in [self orderedTransfers]) {
       NSDictionary* entry = _transfers[key];
       NSString* state = [entry[@"running"] boolValue] ? @"In progress" :
           [entry[@"complete"] boolValue] ? @"Completed" : @"Stopped";
@@ -1282,7 +1368,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
       [rows addObject:key]; height+=70;
     }
   }
-  if (!rows.count) [rows addObject:@"No downloads this session"];
+  if (!rows.count) [rows addObject:@"No downloads yet"];
   height = MAX(height,list.contentView.bounds.size.height);
   doc.frame = NSMakeRect(0,0,344,height);
   CGFloat y = height;
@@ -1297,15 +1383,21 @@ static void HoverTab(RDButton* button, BOOL inside) {
     }
     y -= 70;
     NSDictionary* entry = _transfers[key];
-    NSTextField* name = Label(entry[@"name"],13,NSFontWeightMedium);
-    name.frame = NSMakeRect(6,y+43,254,20);
+    NSView* tile = Surface(doc,12);
+    tile.frame = NSMakeRect(0,y+2,341,66);
+    tile.layer.backgroundColor = [NSColor.labelColor colorWithAlphaComponent:.055].CGColor;
+    NSTextField* name = Label(entry[@"name"],13,NSFontWeightSemibold);
+    name.toolTip = entry[@"name"];
+    name.frame = NSMakeRect(10,y+43,252,20);
     [doc addSubview:name];
-    NSTextField* origin = Label(entry[@"source"],11,NSFontWeightRegular);
-    origin.frame = NSMakeRect(6,y+25,254,17);
-    origin.textColor = _quiet;
+    NSString* stamp = [NSDateFormatter localizedStringFromDate:entry[@"date"] dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle];
+    NSString* detail = [entry[@"source"] length] ? [NSString stringWithFormat:@"%@  ·  %@",entry[@"source"],stamp] : stamp;
+    NSTextField* origin = Label(detail,11,NSFontWeightRegular);
+    origin.frame = NSMakeRect(10,y+25,252,17);
+    origin.textColor = NSColor.secondaryLabelColor;
     [doc addSubview:origin];
     NSTextField* progress = Label(entry[@"progress"],11,NSFontWeightRegular);
-    progress.frame = NSMakeRect(6,y+5,330,18);
+    progress.frame = NSMakeRect(10,y+5,326,18);
     [doc addSubview:progress];
     BOOL running = [entry[@"running"] boolValue], paused = [entry[@"paused"] boolValue];
     if (running && [entry[@"fraction"] doubleValue] >= 0.) {
@@ -1316,6 +1408,11 @@ static void HoverTab(RDButton* button, BOOL inside) {
       bar.doubleValue = MIN(1.,[entry[@"fraction"] doubleValue]);
       bar.controlSize = NSControlSizeMini;
       [doc addSubview:bar];
+    }
+    if (!running) {
+      RDButton* hide = [self button:@"xmark" name:@"Remove from history" parent:doc click:@selector(hideTransfer:)];
+      hide.tag = [key integerValue];
+      hide.frame = NSMakeRect(303,y+27,32,32);
     }
     if (running || ([entry[@"complete"] boolValue] && [entry[@"path"] length])) {
       RDButton* button = [self button:running ? (paused ? @"play" : @"pause") : @"folder"
@@ -1343,26 +1440,35 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _popover.behavior = NSPopoverBehaviorTransient;
   _popover.animates = !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
   NSViewController* controller = [[NSViewController alloc] init];
-  controller.view = [[NSView alloc] initWithFrame:NSMakeRect(0,0,380,348)];
+  controller.view = [[NSView alloc] initWithFrame:NSMakeRect(0,0,380,400)];
   NSTextField* heading = Label(@"Downloads",18,NSFontWeightSemibold);
-  heading.frame = NSMakeRect(18,304,340,26);
+  heading.frame = NSMakeRect(18,356,340,26);
   [controller.view addSubview:heading];
   if (!_privateMode && [_current.url hasPrefix:@"https://"]) {
-    heading.frame = NSMakeRect(18,304,194,26);
+    heading.frame = NSMakeRect(18,356,194,26);
     NSButton* save = [NSButton buttonWithTitle:@"Save media…" target:self action:@selector(saveCurrentMedia:)];
-    save.frame = NSMakeRect(218,300,148,34);
+    save.frame = NSMakeRect(218,352,148,34);
     [controller.view addSubview:save];
   }
-  NSScrollView* list = [[NSScrollView alloc] initWithFrame:NSMakeRect(12,12,356,284)];
+  NSScrollView* list = [[NSScrollView alloc] initWithFrame:NSMakeRect(12,58,356,284)];
   list.drawsBackground = NO;
   list.hasVerticalScroller = YES;
   list.scrollerStyle = NSScrollerStyleOverlay;
   list.documentView = [[NSView alloc] initWithFrame:NSZeroRect];
   [controller.view addSubview:list];
+  NSButton* clear = [NSButton buttonWithTitle:@"Clear history" target:self action:@selector(clearDownloads:)];
+  clear.frame = NSMakeRect(236,12,132,32);
+  clear.toolTip = @"Remove finished entries only. Files stay on disk.";
+  [controller.view addSubview:clear];
+  NSTextField* note = Label(@"Last 100 entries · This profile",11,NSFontWeightRegular);
+  note.frame = NSMakeRect(18,17,214,20);
+  note.textColor = NSColor.secondaryLabelColor;
+  [controller.view addSubview:note];
   _downloadList = list;
   _popover.contentViewController = controller;
   [self renderDownloads];
   [_popover showRelativeToRect:_downloads.bounds ofView:_downloads preferredEdge:_vertical ? NSRectEdgeMaxY : NSRectEdgeMinY];
+  [self animatePanel:controller.view];
 }
 - (void)changeEngine:(NSMenuItem*)item { _engine = item.tag; [self persist]; [self refresh]; }
 - (void)passwords:(NSMenuItem*)item {
@@ -1723,6 +1829,8 @@ static void HoverTab(RDButton* button, BOOL inside) {
   [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
   [edit addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
   [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+  if (!_privateMode && [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.Passwords"])
+    [self add:edit title:@"Open Apple Passwords" icon:@"key" click:@selector(passwords:) key:@"P"];
   [self add:edit title:@"Find…" icon:@"" click:@selector(find:) key:@"f"];
   [self add:view title:@"Privacy Screen" icon:@"" click:@selector(cover:) key:@"K"];
   [self add:view title:@"Open Location" icon:@"" click:@selector(focus:) key:@"l"];
@@ -1918,8 +2026,12 @@ void ImageResult(int number, const std::string& page, const unsigned char* bytes
   if (!save) return;
   ChooseDestination("Image.png","",[data](std::string path) {
     NSError* error = nil;
-    if (![data writeToFile:Text(path) options:NSDataWritingAtomic error:&error] && error)
-      [NSApp presentError:error];
+    if (path.empty()) return;
+    if ([data writeToFile:Text(path) options:NSDataWritingAtomic error:&error]) {
+      static uint32_t imageID = 0xffffffffu;
+      const int64_t size = static_cast<int64_t>(data.length);
+      Download({imageID--,"",path,size,size,0,false,false,true,false});
+    } else if (error) [NSApp presentError:error];
   });
 }
 void Download(const Transfer& transfer) { [shell transfer:transfer]; }
