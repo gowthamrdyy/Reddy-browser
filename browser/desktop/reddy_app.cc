@@ -12,6 +12,7 @@
 #include "tests/cefsimple/protection.h"
 #include "tests/cefsimple/network_status.h"
 #include <cstdlib>
+#include <set>
 #include "tests/cefsimple/tab_panel.h"
 #include "tests/cefsimple/profile.h"
 #include "include/cef_path_util.h"
@@ -149,8 +150,26 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
   explicit TabControls(CefRefPtr<FilterHandler> filter) : filter_(filter) {}
 
   std::shared_ptr<reddy::TabState> state = std::make_shared<reddy::TabState>();
+  // Keep download visibility preferences in this browser session only.
+  bool save_enabled = true;
+  bool save_changed = false;
+  std::set<std::string> hidden_sites;
+  void SyncSave(CefRefPtr<CefBrowser> browser) {
+    if (!browser || !browser->IsValid()) return;
+    auto frame = browser->GetMainFrame();
+    auto context = browser->GetHost()->GetRequestContext();
+    if (!frame || !context || context->GetCachePath().empty() ||
+        frame->GetURL().ToString().rfind("https://", 0) != 0) return;
+    static constexpr char script[] =
+#include "tests/cefsimple/media_save.inc"
+    ;
+    const bool show = save_enabled && !hidden_sites.count(WebHost(frame->GetURL()));
+    frame->ExecuteJavaScript(show ? std::string(script) + "(true)" :
+        "window[Symbol.for('reddy.save.media.1')]?.(false)", frame->GetURL(), 0);
+  }
   void OnGotFocus(CefRefPtr<CefBrowser> browser) override {
     state->order.Visit(browser->GetIdentifier());
+    if (save_changed) SyncSave(browser);
 #if defined(OS_MAC)
     reddy::mac::Focused(browser->GetIdentifier());
 #endif
@@ -191,6 +210,15 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       panel->SetEnabled(kStats, false);
       panel->AddItem(kNetwork, reddy::NetworkLabel(reddy::ReadLinks()));
       panel->SetEnabled(kNetwork, false);
+      if (context && !context->GetCachePath().empty()) {
+        panel->AddCheckItem(kTabMenu + 91, "Save media button (session)");
+        panel->SetChecked(kTabMenu + 91, save_enabled);
+        const auto site_host = WebHost(browser->GetMainFrame()->GetURL());
+        if (!site_host.empty() && save_enabled) {
+          panel->AddCheckItem(kTabMenu + 92, "Show on " + site_host);
+          panel->SetChecked(kTabMenu + 92, !hidden_sites.count(site_host));
+        }
+      }
       panel->AddCheckItem(kStrict,"Strict tracker blocking");
       panel->SetChecked(kStrict,guard.strict.load());
       const auto domain = WebHost(params->GetPageUrl());
@@ -249,6 +277,14 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       return true;
     }
 #endif
+    if (id == kTabMenu + 91 || id == kTabMenu + 92) {
+      const auto site_host = WebHost(browser->GetMainFrame()->GetURL());
+      save_changed = true;
+      if (id == kTabMenu + 91) save_enabled = !save_enabled;
+      else if (!site_host.empty() && !hidden_sites.erase(site_host)) hidden_sites.insert(site_host);
+      SyncSave(browser);
+      return true;
+    }
     if (id >= kGrid && id <= kRecent) return Show(browser,id);
     if (id == kPower) {
       state->saveEnergy = !state->saveEnergy;
@@ -387,7 +423,8 @@ class ReddyClient final : public SimpleHandler {
     if (frame && frame->IsMain())
       ApplyPlayerFilter(frame, filter_->protection.Paused(WebHost(frame->GetURL())));
   }
-  void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int) override {
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int) override {
+    if (frame && frame->IsMain()) controls_->SyncSave(browser);
     if (frame && frame->IsMain())
       ApplyStyle(frame, filter_->protection.Paused(WebHost(frame->GetURL())));
   }

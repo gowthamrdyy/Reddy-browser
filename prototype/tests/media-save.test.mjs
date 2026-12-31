@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const script=readFileSync('android/res/raw/media_save.js','utf8');
+const base='https://example.org/';
+function page(options={}){
+  const events={};
+  class Node {
+    constructor(tag){Object.assign(this,{tag,style:{},children:[],dataset:{},selectedIndex:0});}
+    append(child){this.children.push(child);child.parent=this;child.isConnected=true;}
+    remove(){this.isConnected=false;if(this.parent)this.parent.children=this.parent.children.filter(x=>x!==this);}
+    get firstChild(){return this.children[0];}
+    replaceChildren(){this.children=[];}
+    setAttribute(k,v){this[k]=v;}
+    removeAttribute(k){delete this[k];}
+    attachShadow(){return this.shadow=new Node('shadow');}
+    focus(){} pause(){} load(){} addEventListener(){}
+    closest(){return null;}
+    getAttribute(k){return this[k];}
+    hasAttribute(k){return k in this;}
+  }
+  class Media extends Node {}
+  const body=new Node('body'),media=new Media('video');
+  Object.assign(media,{currentSrc:base+'video.mp4',id:'film',videoHeight:720,paused:false,
+    getClientRects:()=>[1],querySelectorAll:s=>s==='source[src]'?[{src:base+'hd.mp4',dataset:{quality:'1080p'},getAttribute(){}}]:[]},options);
+  body.append(media);
+  const links=['video.mp4','hd.mp4','song.m4a','evil.apk','https://other.example/a.mp4'].map(name=>{
+    const link=new Node('a');link.href=new URL(name,base).href;link.dataset.mediaFor='film';return link;
+  });
+  const document={body,baseURI:base,createElement:t=>new Node(t),querySelectorAll:s=>s==='video,audio'?[media]:links,
+    addEventListener:(n,f)=>events[n]=f};
+  const window={addEventListener:(n,f)=>events[n]=f,matchMedia:()=>({matches:false})};
+  window.top=window;
+  const run=vm.runInNewContext(script,{window,location:new URL(base),document,HTMLMediaElement:Media,URL,
+    screen:{width:1440,height:900},innerHeight:720,innerWidth:1280,requestAnimationFrame:f=>f(),setTimeout:f=>f()});
+  const fire=type=>events[type]({type,target:media});
+  return {run,document,window,links,fire,media,root:()=>body.children[1]?.shadow};
+}
+test('only matching same-site download links, actual quality and audio, no automatic save',()=>{
+  const p=page();p.run(true);
+  const [,open,panel]=p.root().children;
+  const [,,preview,select,save]=panel.children;
+  assert.equal(preview.children.length,0);
+  open.onclick();
+  assert.deepEqual(select.children.map(c=>c.textContent),['Video · 720p · MP4','Video · 1080p · MP4','Audio · Original · M4A']);
+  select.selectedIndex=2;select.onchange();
+  assert.equal(preview.firstChild.tag,'audio');
+  assert.equal(save.href,base+'song.m4a');
+  p.links.splice(2);let stopped=false;
+  save.onclick({isTrusted:true,preventDefault(){stopped=true;}});
+  assert.ok(stopped);
+  assert.equal(preview.children.length,0);
+});
+test('fullscreen and PiP dismiss, exit leaves only the icon, session toggle is reversible',()=>{
+  const p=page();p.run(true);
+  for(const [k,ev] of [['fullscreenElement','fullscreenchange'],['pictureInPictureElement','enterpictureinpicture']]){
+    p.root().children[1].onclick();
+    p.document[k]=p.media;p.fire(ev);assert.equal(p.root(),undefined);
+    p.document[k]=null;p.fire(ev==='fullscreenchange'?ev:'leavepictureinpicture');
+    assert.ok(p.root().children[2].hidden);
+  }
+  p.run(false);assert.equal(p.root(),undefined);p.run(true);assert.ok(p.root());
+  p.fire('encrypted');assert.equal(p.root(),undefined);
+});
+test('exclude streaming, protected, credential URLs, non-downloadable and private pages',()=>{
+  for(const attrs of [{srcObject:{}},{mediaKeys:{}},{controlslist:'nodownload'},{currentSrc:'blob:1'},
+    {currentSrc:base+'index.m3u8'},{currentSrc:'https://u:p@example.org/a.mp4'}]){
+    const p=page(attrs);p.run(true);assert.equal(p.root(),undefined);
+  }
+  const p=page();p.run(false);assert.equal(p.root(),undefined);
+  p.links.length=0;p.run(true);assert.equal(p.root(),undefined);
+});

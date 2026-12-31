@@ -644,6 +644,7 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView v, String url) {
                 if (owner.web==v && owner.url.equals(url)) {
                     decorate(owner);
+                    syncSaveMedia(owner);
                     restoreScroll(owner,v,url);
                     v.postDelayed(()->{if(owner.web==v && owner.url.equals(url))inspectPage(owner);},250);
                 }
@@ -679,7 +680,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onShowCustomView(View view,CustomViewCallback callback) {
                 if(current!=owner || fullscreen!=null){callback.onCustomViewHidden();return;}
-                fullscreen=view; exitVideo=callback;
+                fullscreen=view; exitVideo=callback; syncSaveMedia(owner);
                 content.setVisibility(View.INVISIBLE);
                 viewport.addView(view,MATCH,MATCH);
             }
@@ -712,7 +713,7 @@ public class MainActivity extends Activity {
         }
         String extension = DownloadPolicy.extension(url,mime);
         if (extension == null) {
-            tip("Only HTTPS PDF, text, PNG, JPEG and WebP downloads are supported.");
+            tip("Choose a supported HTTPS document, image, video or audio file.");
             return;
         }
         String name = "Reddy-" + System.currentTimeMillis() + extension;
@@ -2372,6 +2373,18 @@ public class MainActivity extends Activity {
         }
         web.evaluateJavascript("("+playerFilter+")("+enabled+","+org.json.JSONObject.quote(host)+")",null);
     }
+    private String saveMediaScript;
+    private void syncSaveMedia(Tab tab) {
+        if(tab==null || tab.web==null || tab.url==null || !tab.url.startsWith("https://")
+            || !tab.url.equals(tab.web.getUrl()) || android.os.Build.VERSION.SDK_INT<29)return;
+        String site=Protection.host(tab.url);
+        boolean show=!restricted() && !site.isEmpty() && fullscreen==null && !isInPictureInPictureMode()
+                && preferences.getBoolean("mediaSave",true) && preferences.getBoolean("mediaSave."+site,true);
+        if(show){
+            if(saveMediaScript==null)saveMediaScript=readRaw(R.raw.media_save);
+            tab.web.evaluateJavascript(saveMediaScript+"(true)",null);
+        }else tab.web.evaluateJavascript("window[Symbol.for('reddy.save.media.1')]?.(false)",null);
+    }
     private void decorate(Tab tab){
         WebView web=tab.web;
         if(web==null || !tab.url.equals(web.getUrl()))return;
@@ -2457,6 +2470,7 @@ public class MainActivity extends Activity {
         exitVideo=null;
         content.setVisibility(View.VISIBLE);
         if(cb!=null)cb.onCustomViewHidden();
+        syncSaveMedia(current);
     }
     private String pipScript;
     private WebView pipWeb;
@@ -2521,6 +2535,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onPictureInPictureModeChanged(boolean pip,android.content.res.Configuration config){
         super.onPictureInPictureModeChanged(pip,config);
+        syncSaveMedia(current);
         if(root==null)return;
         for(View v:new View[]{addressRow,progress,strip,bottomBar})v.setVisibility(pip?View.GONE:View.VISIBLE);
         if(pip){
@@ -2915,6 +2930,22 @@ public class MainActivity extends Activity {
         sheet.group("Privacy and playback");
         sheet.item("Privacy and security · "+filterName(),R.drawable.protect,true,this::filterMode);
         sheet.item("VPN and network",R.drawable.info,true,this::networkPanel);
+        if(!restricted() && android.os.Build.VERSION.SDK_INT>=29){
+            boolean mediaSave=preferences.getBoolean("mediaSave",true);
+            sheet.item("Save media button · "+(mediaSave?"On":"Off"),R.drawable.media,true,()->{
+                preferences.edit().putBoolean("mediaSave",!mediaSave).apply();
+                for(Tab t:tabs)syncSaveMedia(t);
+            });
+            String mediaHost=current==null?"":Protection.host(current.url);
+            if(mediaSave && !mediaHost.isEmpty()){
+                String mediaKey="mediaSave."+mediaHost;
+                boolean siteSave=preferences.getBoolean(mediaKey,true);
+                sheet.item("Save media on "+mediaHost+" · "+(siteSave?"On":"Off"),R.drawable.media,true,()->{
+                    preferences.edit().putBoolean(mediaKey,!siteSave).apply();
+                    for(Tab t:tabs)syncSaveMedia(t);
+                });
+            }
+        }
         sheet.item("Background playback · "+(backgroundPlay?"On":"Off"),R.drawable.media,!restricted(),this::mediaSetting);
         sheet.item("Clear site data",R.drawable.clear,!clearing,this::clearSites);
         if(!restricted())sheet.item("Browser updates",R.drawable.refresh,true,this::updates);

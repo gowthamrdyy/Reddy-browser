@@ -21,10 +21,14 @@ with sync_playwright() as playwright:
     assert page.evaluate("document.documentElement.style.getPropertyValue('--accent')") == "#64dfd5"
     page.evaluate("document.querySelector('dialog[open]')?.close()")
     page.locator('#gallery [data-id="bundle-meadow"]').evaluate("(button) => button.click()")
-    page.wait_for_function("document.documentElement.style.getPropertyValue('--accent') === '#ff88b1'", timeout=15000)
+    expect(page.locator('#gallery [data-id="bundle-meadow"]')).to_have_attribute('aria-pressed','true',timeout=15000)
+    expect(page.locator('#customColor')).to_have_value('#ff88b1', timeout=15000)
+    assert page.evaluate("document.documentElement.style.getPropertyValue('--accent')") == "#ff88b1"
     page.reload()
     expect(page.locator('#gallery [data-id="bundle-meadow"]')).to_have_attribute('aria-pressed','true',timeout=15000)
-    page.wait_for_function("document.documentElement.style.getPropertyValue('--accent') === '#ff88b1'", timeout=15000)
+    expect(page.locator('#gallery [data-id="bundle-meadow"]')).to_have_attribute('aria-pressed','true',timeout=15000)
+    expect(page.locator('#customColor')).to_have_value('#ff88b1', timeout=15000)
+    assert page.evaluate("document.documentElement.style.getPropertyValue('--accent')") == "#ff88b1"
     private = context.new_page()
     private.goto(url+'#private')
     expect(private.locator('html')).to_have_attribute('data-private', 'true')

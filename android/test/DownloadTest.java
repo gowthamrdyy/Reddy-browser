@@ -18,6 +18,13 @@ public class DownloadTest {
         assert !DownloadPolicy.canOpen("Reddy-12.pdf","text/html");
         assert !DownloadPolicy.canOpen("Reddy-12.pdf","image/png");
         assert !DownloadPolicy.canOpen("Reddy-12.pdf",null);
+        assert ".mp4".equals(DownloadPolicy.extension(url,"video/mp4"));
+        assert ".webm".equals(DownloadPolicy.extension(url,"video/webm"));
+        assert ".m4a".equals(DownloadPolicy.extension(url,"audio/mp4"));
+        assert DownloadPolicy.canOpen("Reddy-9.mp3","audio/mpeg");
+        assert !DownloadPolicy.canOpen("Reddy-9.mp4","text/html");
+        assert DownloadPolicy.extension("blob:https://example.org/a","video/mp4")==null;
+        assert DownloadPolicy.extension(url,"application/dash+xml")==null;
         System.out.println("Download checks passed");
     }
 }

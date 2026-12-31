@@ -1,3 +1,10 @@
+## 0.7.0-alpha.9 · Alpha 8 and 9 only
+
+- Save media appears at the bottom right for eligible HTTPS media. The control uses same-origin download links matching the player, grouped links in a figure, publisher data-download or data-media-for attributes, and direct media documents. Quality labels come from the source. Audio requires a separate downloadable file. No conversion or extraction.
+- Tap to preview and choose a file. Downloads use the existing platform flow. Android 10+ requires a supported media MIME type. A server that requires session cookies or returns an unsupported type may prevent saving.
+- The panel closes on fullscreen, PiP or tab hiding. Streaming manifests, blob players, encrypted media, nodownload and private sessions are excluded. Android settings persist per profile and site. Desktop right-click → Protection controls are session-only. Hide on this page lasts until reload.
+- Native playback, real site coverage, system fullscreen and device download behaviour still require verification. Alpha 7 is separate.
+
 ### Alpha 6 appearance update
 
 The desktop search field stays horizontally centered for every wallpaper. New desktop profiles start with Lantern. Existing selections, manual accent overrides and private mode remain separate. Mac tints the native tab strip and toolbar. Windows uses the palette on the start page. Android samples the wallpaper hue for its controls.
