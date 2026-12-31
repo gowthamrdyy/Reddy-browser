@@ -74,11 +74,15 @@ int main(int argc, char** argv) {
       Address(n,n==1 ? start : "https://example.org/"+std::to_string(n));
       Title(n,"Example "+std::to_string(n));
     }
+    NSDictionary* stableRows = [[shell valueForKey:@"rows"] copy];
+    assert(stableRows.count == 12);
     for (int i=0; i<20; ++i) {
       int number = 1+(i*7)%12;
       assert(Select(number) && selected==number);
       for (RDTab* tab in shell.tabs) assert(tab.view.hidden == (tab.number!=number));
       if (i==9) [shell toggle:nil];
+      NSDictionary* currentRows = [shell valueForKey:@"rows"];
+      for (NSNumber* key in stableRows) assert(currentRows[key] == stableRows[key]);
     }
     Select(1);
     NSTextField* address = [shell valueForKey:@"address"];

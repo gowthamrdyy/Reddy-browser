@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 const controller = readFileSync("browser/desktop/start.js", "utf8");
-function launch(storage, hash = "") {
+function launch(storage, hash = "", source = controller) {
   const nodes = {};
   const walls = ["Bengal", "Twilight", "Solid"].map((value) => ({
     value,
@@ -25,7 +25,7 @@ function launch(storage, hash = "") {
     documentElement: { dataset: {}, style: { setProperty() {} } },
     body: { classList: { toggle() {} } },
   };
-  vm.runInNewContext(controller, {
+  vm.runInNewContext(source, {
     document,
     localStorage: storage,
     location: { hash },
@@ -236,4 +236,10 @@ test("profile badges stay local to each start page store and never appear in Pri
   p("#saveBadge").onclick();
   assert.equal(launch(stores[1])("#badge").textContent,"✦");
   assert.equal(launch(stores[0])("#badge").textContent,"✦  Home");
+});
+
+test("private mode never initializes wallpaper storage", () => {
+  const guarded = controller.replace("(() => {",
+    'Object.defineProperty(globalThis,"indexedDB",{get(){throw Error("private storage read")}}); (() => {');
+  launch({getItem(){throw Error("unexpected read")}}, "#private", guarded);
 });

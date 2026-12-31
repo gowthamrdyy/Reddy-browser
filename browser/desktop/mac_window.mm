@@ -162,6 +162,10 @@ static RDShell* shell;
 @implementation RDShell {
   NSView *_bar, *_rail, *_location, *_line;
   NSScrollView* _scroll;
+  NSView* _suggestions;
+  NSArray<NSString*>* _candidates;
+  NSInteger _highlight;
+  NSMutableDictionary<NSNumber*,NSArray*>* _rows;
   __weak NSScrollView* _matches;
   NSTextField *_address, *_brand, *_section, *_profileName, *_error;
   NSImageView *_logo, *_identity;
@@ -312,6 +316,9 @@ static RDShell* shell;
   _exitHint.textColor = NSColor.whiteColor;
   _exitHint.hidden = YES;
   [root addSubview:_exitHint];
+  _rows = [NSMutableDictionary dictionary];
+  _suggestions = Surface(root,13);
+  _suggestions.hidden = YES;
   [self installMenu];
   [self layout];
   [_window makeKeyAndOrderFront:nil];
@@ -333,6 +340,7 @@ static RDShell* shell;
   _active = RGB(dark ? 0x393a3d : 0xffffff);
   _window.backgroundColor = _base;
   _location.layer.backgroundColor = _tile.CGColor;
+  _suggestions.hidden = YES;
   _location.layer.borderColor = [_quiet colorWithAlphaComponent:.20].CGColor;
   _location.layer.borderWidth = 1;
   _section.textColor = _quiet;
@@ -498,40 +506,87 @@ static RDShell* shell;
   _bookmark.image = Symbol([_saved containsObject:url] ? @"bookmark.fill" : @"bookmark",14);
   _section.stringValue = [NSString stringWithFormat:@"TABS   %lu", (unsigned long)_tabs.count];
   NSView* list = _scroll.documentView;
-  for (NSView* v in [list.subviews copy]) [v removeFromSuperview];
+  for (NSNumber* key in _rows.allKeys) {
+    if ([self tab:key.intValue]) continue;
+    NSArray* parts = _rows[key];
+    [parts[0] removeFromSuperview];
+    [parts[1] removeFromSuperview];
+    [_rows removeObjectForKey:key];
+  }
   CGFloat unit = _vertical ? 40 : MAX(126,MIN(198,floor(_scroll.bounds.size.width / MAX(_tabs.count,1ul))));
   CGFloat height = _vertical ? MAX(_scroll.bounds.size.height,unit*_tabs.count) : 40;
   list.frame = NSMakeRect(0,0,_vertical ? 196 : MAX(_scroll.bounds.size.width,unit*_tabs.count),height);
   NSUInteger i = 0;
   for (RDTab* item in _tabs) {
     NSString* title = [self name:item];
-    RDButton* row = [self button:item.busy ? @"ellipsis" : [item.url isEqual:_home] ? @"house" : @"globe"
-                           name:title parent:list click:@selector(choose:)];
-    row.tag = item.number;
-    row.frame = _vertical ? NSMakeRect(3,height-40*(i+1)+2,190,36) : NSMakeRect(i*unit,3,unit-4,34);
-    row.fill = item == t ? _active : NSColor.clearColor;
-    row.image = nil;
-    NSImageView* icon = [NSImageView imageViewWithImage:Symbol(item.busy ? @"ellipsis" :
-        [item.url isEqual:_home] ? @"house.fill" : @"globe",14)];
-    icon.frame = NSMakeRect(11,9,16,16);
-    icon.contentTintColor = item == t ? _tint : _quiet;
-    [row addSubview:icon];
-    NSTextField* text = Label(title,12.5,item == t ? NSFontWeightSemibold : NSFontWeightRegular);
-    text.frame = NSMakeRect(34,8,row.bounds.size.width-65,19);
-    text.textColor = item == t ? _ink : _quiet;
-    [row addSubview:text];
-    RDButton* close = [self button:@"xmark" name:[@"Close " stringByAppendingString:title]
-                           parent:list click:@selector(closeTab:)];
-    close.image = Symbol(@"xmark",10);
-    close.contentTintColor = _quiet;
-    close.tag = item.number;
-    close.frame = NSMakeRect(NSMaxX(row.frame)-27,NSMidY(row.frame)-11,22,22);
+    NSNumber* key = @(item.number);
+    NSArray* parts = _rows[key];
+    if (!parts) {
+      RDButton* button = [self button:@"globe" name:title parent:list click:@selector(choose:)];
+      RDButton* x = [self button:@"xmark" name:@"Close" parent:list click:@selector(closeTab:)];
+      button.tag = x.tag = item.number;
+      button.image = nil;
+      x.image = Symbol(@"xmark",10);
+      NSImageView* glyph = [NSImageView imageViewWithImage:Symbol(@"globe")];
+      glyph.frame = NSMakeRect(11,9,16,16);
+      NSTextField* caption = Label(title,12.5,NSFontWeightRegular);
+      [button addSubview:glyph];
+      [button addSubview:caption];
+      parts = @[button,x,glyph,caption];
+      _rows[key] = parts;
+    }
+    RDButton* row = parts[0];
+    RDButton* close = parts[1];
+    NSImageView* icon = parts[2];
+    NSTextField* text = parts[3];
+    NSRect frame = _vertical ? NSMakeRect(3,height-40*(i+1)+2,190,36) : NSMakeRect(i*unit,3,unit-4,34);
+    if (!NSEqualRects(row.frame,frame)) {
+      row.frame = frame;
+      text.frame = NSMakeRect(34,8,frame.size.width-65,19);
+      close.frame = NSMakeRect(NSMaxX(frame)-27,NSMidY(frame)-11,22,22);
+    }
+    if (![text.stringValue isEqual:title] || !close.toolTip || [close.toolTip isEqual:@"Close"]) {
+      text.stringValue = row.toolTip = title;
+      [row setAccessibilityLabel:title];
+      close.toolTip = [@"Close " stringByAppendingString:title];
+      [close setAccessibilityLabel:close.toolTip];
+    }
+    NSColor* color = item == t ? _active : NSColor.clearColor;
+    if (![color isEqual:row.fill] || ![close.contentTintColor isEqual:_quiet]) {
+      if (row.fill && !NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+        CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"backgroundColor"];
+        fade.fromValue = (__bridge id)row.fill.CGColor;
+        fade.toValue = (__bridge id)color.CGColor;
+        fade.duration = .14;
+        [row.layer addAnimation:fade forKey:@"selection"];
+      }
+      row.fill = color;
+      icon.contentTintColor = item == t ? _tint : _quiet;
+      text.textColor = item == t ? _ink : _quiet;
+      text.font = [NSFont systemFontOfSize:12.5 weight:item == t ? NSFontWeightSemibold : NSFontWeightRegular];
+      close.contentTintColor = _quiet;
+    }
+    NSInteger state = item.busy ? 1 : [item.url isEqual:_home] ? 2 : 3;
+    if (![icon.identifier isEqual:[@(state) stringValue]]) {
+      icon.identifier = [@(state) stringValue];
+      icon.image = Symbol(state == 1 ? @"ellipsis" : state == 2 ? @"house.fill" : @"globe",14);
+    }
     ++i;
   }
 }
 
 - (void)choose:(NSButton*)button { [self activate:[self tab:(int)button.tag]]; }
-- (void)toggle:(id)sender { _vertical = !_vertical; [self persist]; [self layout]; [self activate:_current]; }
+- (void)toggle:(id)sender { _vertical = !_vertical; [self persist]; [self layout];
+  if (!NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+    CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @0.68;
+    fade.toValue = @1;
+    fade.duration = .16;
+    [_rail.layer addAnimation:fade forKey:@"rail"];
+  }
+  for (NSView* v in [(NSView*)_scroll.documentView subviews])
+    if (v.tag == _current.number) { [v scrollRectToVisible:v.bounds]; break; }
+}
 - (void)newTab:(id)sender { Perform(Action::NewTab,_current.number); }
 - (void)closeTab:(id)sender {
   int number = [sender isKindOfClass:RDButton.class] ? (int)[sender tag] : _current.number;
@@ -640,15 +695,69 @@ static RDShell* shell;
   }
   Perform(Action::Navigate,_current.number,String(dest));
 }
+- (void)acceptSuggestion:(NSButton*)sender {
+  if ((NSUInteger)sender.tag >= _candidates.count) return;
+  _address.stringValue = _candidates[(NSUInteger)sender.tag];
+  [self go:sender];
+}
+- (void)controlTextDidChange:(NSNotification*)note {
+  if (note.object != _address) return;
+  _suggestions.hidden = YES;
+  _highlight = -1;
+  NSString* term = _address.stringValue;
+  if (_privateMode || !term.length || _video) return;
+  NSMutableOrderedSet<NSString*>* matches = [NSMutableOrderedSet orderedSet];
+  for (NSString* link in [_saved arrayByAddingObjectsFromArray:_history]) {
+    NSURL* u = [NSURL URLWithString:link];
+    if (!u.host.length || u.query || u.fragment || u.user || u.password) continue;
+    if ([u.host localizedCaseInsensitiveContainsString:term] || [u.path localizedCaseInsensitiveContainsString:term])
+      [matches addObject:link];
+    if (matches.count == 5) break;
+  }
+  _candidates = matches.array;
+  if (!matches.count) return;
+  NSRect box = [_location convertRect:_location.bounds toView:_suggestions.superview];
+  CGFloat h = matches.count * 36 + 12;
+  _suggestions.frame = NSMakeRect(box.origin.x,box.origin.y-h-5,box.size.width,h);
+  _suggestions.layer.backgroundColor = _base.CGColor;
+  for (NSView* v in [_suggestions.subviews copy]) [v removeFromSuperview];
+  NSInteger i = 0;
+  for (NSString* url in _candidates) {
+    RDButton* b = [self button:[_saved containsObject:url] ? @"bookmark" : @"clock"
+                          name:url parent:_suggestions click:@selector(acceptSuggestion:)];
+    b.tag = i++;
+    b.frame = NSMakeRect(6,h-6-i*36,box.size.width-12,34);
+    b.title = [@"  " stringByAppendingString:url];
+    b.imagePosition = NSImageLeading;
+    b.alignment = NSTextAlignmentLeft;
+    [(NSCell*)b.cell setLineBreakMode:NSLineBreakByTruncatingTail];
+  }
+  _suggestions.hidden = NO;
+}
 - (void)controlTextDidBeginEditing:(NSNotification*)note {
   if (note.object == _address) _location.layer.borderColor = _tint.CGColor;
 }
 - (void)controlTextDidEndEditing:(NSNotification*)note {
   if (note.object != _address) return;
+  _suggestions.hidden = YES;
   _location.layer.borderColor = [_quiet colorWithAlphaComponent:.20].CGColor;
   dispatch_async(dispatch_get_main_queue(), ^{ [self refresh]; });
 }
 - (BOOL)control:(NSControl*)control textView:(NSTextView*)editor doCommandBySelector:(SEL)selector {
+  if (control == _address && !_suggestions.hidden) {
+    if (selector == @selector(moveDown:) || selector == @selector(moveUp:)) {
+      NSInteger count = (NSInteger)_candidates.count;
+      _highlight = selector == @selector(moveDown:) ? (_highlight+1)%count :
+          (_highlight<=0 ? count-1 : _highlight-1);
+      for (NSView* v in _suggestions.subviews)
+        ((RDButton*)v).fill = v.tag == _highlight ? _active : NSColor.clearColor;
+      return YES;
+    }
+    if (selector == @selector(insertNewline:) && _highlight >= 0) {
+      [self acceptSuggestion:(NSButton*)_suggestions.subviews[(NSUInteger)_highlight]];
+      return YES;
+    }
+  }
   if (selector != @selector(cancelOperation:)) return NO;
   [_window makeFirstResponder:nil];
   [self refresh];
@@ -825,23 +934,31 @@ static RDShell* shell;
 - (void)downloads:(id)sender {
   NSMenu* menu = [[NSMenu alloc] init];
   if (!_transfers.count) [self add:menu title:@"No downloads this session" icon:@"arrow.down.circle" click:nullptr key:@""];
-  for (NSNumber* key in [[_transfers.allKeys sortedArrayUsingSelector:@selector(compare:)] reverseObjectEnumerator]) {
+  for (NSString* group in @[@"In progress",@"Completed",@"Stopped"]) {
+    NSMenu* section = [[NSMenu alloc] initWithTitle:group];
+    for (NSNumber* key in [[_transfers.allKeys sortedArrayUsingSelector:@selector(compare:)] reverseObjectEnumerator]) {
     NSDictionary* entry = _transfers[key];
-    [self add:menu title:[NSString stringWithFormat:@"%@ · %@",entry[@"name"],entry[@"source"]]
+    NSString* category = [entry[@"running"] boolValue] ? @"In progress" :
+        [entry[@"complete"] boolValue] ? @"Completed" : @"Stopped";
+    if (![group isEqual:category]) continue;
+    [self add:section title:[NSString stringWithFormat:@"%@ · %@",entry[@"name"],entry[@"source"]]
          icon:@"doc" click:nullptr key:@""];
-    [self add:menu title:entry[@"progress"] icon:@"" click:nullptr key:@""];
+    [self add:section title:entry[@"progress"] icon:@"" click:nullptr key:@""];
     if ([entry[@"running"] boolValue]) {
       BOOL paused = [entry[@"paused"] boolValue];
-      NSMenuItem* item = [self add:menu title:paused ? @"Resume" : @"Pause" icon:paused ? @"play" : @"pause"
+      NSMenuItem* item = [self add:section title:paused ? @"Resume" : @"Pause" icon:paused ? @"play" : @"pause"
                              click:@selector(manage:) key:@""];
       item.tag = static_cast<NSInteger>(paused ? DownloadAction::Resume : DownloadAction::Pause);
       item.representedObject = key;
-      NSMenuItem* cancel = [self add:menu title:@"Cancel" icon:@"xmark" click:@selector(manage:) key:@""];
+      NSMenuItem* cancel = [self add:section title:@"Cancel" icon:@"xmark" click:@selector(manage:) key:@""];
       cancel.tag = static_cast<NSInteger>(DownloadAction::Cancel);
       cancel.representedObject = key;
     } else if ([entry[@"complete"] boolValue] && [entry[@"path"] length]) {
-      [self add:menu title:@"Show in Finder" icon:@"folder" click:@selector(reveal:) key:@""].representedObject = entry[@"path"];
+      [self add:section title:@"Show in Finder" icon:@"folder" click:@selector(reveal:) key:@""].representedObject = entry[@"path"];
     }
+  }
+    if (section.numberOfItems)
+      [self add:menu title:group icon:@"folder" click:nullptr key:@""].submenu = section;
   }
   [self show:menu at:_downloads];
 }
@@ -921,8 +1038,9 @@ static RDShell* shell;
   BOOL split = !_video && _first && _second && (_current == _first || _current == _second);
   NSRect bounds = _content.bounds;
   for (RDTab* t in _tabs) {
-    t.view.hidden = split ? (t != _first && t != _second) || t.error != 0 : t != _current;
-    if (!split && t == _current) t.view.frame = bounds;
+    BOOL hide = split ? (t != _first && t != _second) || t.error != 0 : t != _current;
+    if (t.view.hidden != hide) t.view.hidden = hide;
+    if (!split && t == _current && !NSEqualRects(t.view.frame,bounds)) t.view.frame = bounds;
   }
   _leftLabel.hidden = _rightLabel.hidden = _divider.hidden = !split;
   if (!split) return;
@@ -1162,7 +1280,7 @@ static RDShell* shell;
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.9",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.6.0-alpha.10",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {

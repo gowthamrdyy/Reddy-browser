@@ -279,9 +279,9 @@
     visible.disabled = minimal;
     format.disabled = !showClock;
     clock();
-    const wall = walls.find((el) => el.checked)?.value || "Bengal";
+    const wall = walls.find((el) => el.checked)?.value || "Twilight";
     const name = providers.has(engine.value) ? engine.value : "DuckDuckGo";
-    document.documentElement.dataset.wall = wall;
+    document.documentElement.dataset.wall = document.documentElement.dataset.photo ? "Photo" : wall;
     document.body.classList.toggle("large", large);
     syncChoices(name);
     size.setAttribute("aria-pressed", String(large));
@@ -315,7 +315,7 @@
   for (const control of [dim, blur, visible, format, accent, layout])
     control.onchange = () => update(true);
   one("#reset").onclick = () => {
-    walls[0].checked = true;
+    walls[1].checked = true;
     visible.checked = format.checked = true;
     dim.value = blur.value = 0;
     accent.value = "Amber";
@@ -360,4 +360,195 @@
   }
   setInterval(clock, 15000);
   update(false);
+  if (privateStart || !globalThis.indexedDB) return;
+  const root = document.documentElement;
+  const status = one("#galleryStatus"), gallery = one("#gallery");
+  const photoKey = key + ".photo";
+  const themes = {
+    Alpine:["a0ebe1","serif"], Summit:["ffe1a6","serif"], Ember:["ffba78","modern","right"],
+    Devotion:["ffd1db","serif"], Lotus:["ffc9d4","serif"], Canopy:["dbf594","modern"],
+    Celestial:["ffdb97","serif"], Fawn:["ffcb83","serif"], Meadow:["ffd8b8","serif"],
+    Moonlight:["ffdf9d","round"], Assemble:["8aeaf3","modern"], Eclipse:["ffdfae","mono"],
+    Guardian:["ffc178","serif"], Lantern:["ffd995","serif"], Rosarium:["ffbfce","serif"],
+    Nebula:["83e8dc","mono"], Thunder:["ffcc85","modern"], Stargaze:["a6d7ff","round"],
+    Tulips:["ffc5d5","round"]
+  };
+  const faces = {serif:'Georgia,serif',modern:'Inter,system-ui,sans-serif',
+    round:'ui-rounded,"Avenir Next",system-ui',mono:'ui-monospace,monospace'};
+  let active = "", url = "", serial = 0;
+  function clearPhoto() {
+    serial++;
+    if (url) URL.revokeObjectURL(url);
+    active = url = "";
+    delete root.dataset.photo;
+    for (const prop of ["--photo","--accent","--veil","--face","--shade"]) root.style.removeProperty(prop);
+    one("#forget").hidden = true;
+    for (const button of gallery.children) button.setAttribute("aria-pressed","false");
+    try { localStorage.removeItem(photoKey); } catch {}
+  }
+  for (const wall of walls) wall.addEventListener("click",clearPhoto);
+  one("#reset").addEventListener("click",clearPhoto);
+  for (const button of settings[1][1]) button.addEventListener("click",()=>root.style.removeProperty("--accent"));
+  const database = new Promise((resolve,reject)=>{
+    const req = indexedDB.open("reddy.wallpapers",1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore("thumbs");
+      req.result.createObjectStore("photos");
+    };
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result);
+  });
+  async function read(store,id) {
+    const db = await database;
+    return new Promise((resolve,reject)=>{
+      const table = db.transaction(store).objectStore(store);
+      const req = id ? table.get(id) : table.getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function write(id,meta,file) {
+    const db = await database;
+    await new Promise((resolve,reject)=>{
+      const tx = db.transaction(["thumbs","photos"],"readwrite");
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+      for (const [name,data] of [["thumbs",meta],["photos",file]]) {
+        const table = tx.objectStore(name);
+        if (data) table.put(data,id); else table.delete(id);
+      }
+    });
+  }
+  async function select(meta) {
+    const request = ++serial;
+    const file = await read("photos",meta.id);
+    if (!file || request !== serial) return;
+    const next = URL.createObjectURL(file);
+    const img = new Image();
+    img.src = next;
+    try { await img.decode(); } catch { URL.revokeObjectURL(next); return; }
+    if (request !== serial) { URL.revokeObjectURL(next); return; }
+    if (url) URL.revokeObjectURL(url);
+    url = next;
+    active = meta.id;
+    root.dataset.photo = "true";
+    const [color,font,align] = Object.hasOwn(themes,meta.name) ? themes[meta.name] : meta.palette;
+    root.dataset.align = align || "left";
+    root.style.setProperty("--photo",'url("'+url+'")');
+    root.style.setProperty("--face",faces[font]);
+    root.style.setProperty("--accent","#"+color);
+    root.style.setProperty("--veil","color-mix(in srgb,#"+color+" 12%,#081019ed)");
+    root.style.setProperty("--shade",meta.bright ? "#05091352" : "#05091321");
+    for (const wall of walls) wall.checked = false;
+    root.dataset.wall = "Photo";
+    one("#forget").hidden = false;
+    for (const b of gallery.children) b.setAttribute("aria-pressed",String(b.dataset.id===active));
+    try { localStorage.setItem(photoKey,active); } catch {}
+  }
+  async function renderGallery() {
+    const records = await read("thumbs");
+    gallery.replaceChildren();
+    for (const meta of records) {
+      const b = document.createElement("button"), img = new Image(), title = document.createElement("span");
+      img.src = meta.thumb;
+      img.alt = "";
+      title.textContent = meta.name;
+      b.dataset.id = meta.id;
+      b.setAttribute("aria-pressed",String(active===meta.id));
+      b.append(img,title);
+      b.onclick = () => select(meta);
+      gallery.append(b);
+    }
+    return records;
+  }
+  async function addPhoto(file) {
+    if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size>24000000) throw Error();
+    const image = await createImageBitmap(file,{resizeWidth:288,resizeQuality:"high"});
+    const canvas = document.createElement("canvas");
+    canvas.width = 288; canvas.height = 162;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image,0,0,288,162);
+    image.close();
+    const pixels = ctx.getImageData(0,0,288,162).data;
+    let rgb = [0,0,0];
+    for(let i=0;i<pixels.length;i+=4) for(let k=0;k<3;k++) rgb[k]+=pixels[i+k]/46656;
+    const hex = rgb.map(c=>Math.round(136+c*.46).toString(16)).join("");
+    const name = file.name.replace(/\.[^.]+$/,"").slice(0,45);
+    const id = file.name+"-"+file.size;
+    const meta = {id,name,thumb:canvas.toDataURL("image/webp",.82),bright:rgb[1]>120,
+      palette:[hex,rgb[0]>rgb[2]?"serif":"modern"]};
+    await write(id,meta,file);
+    return meta;
+  }
+  one("#studio").hidden = false;
+  one("#importArt").onclick = () => one("#photos").click();
+  one("#photos").onchange = async e => {
+    const files = Array.from(e.target.files);
+    e.target.value = "";
+    one("#importArt").disabled = true;
+    const ids = new Set((await read("thumbs")).map(m=>m.id));
+    let first, count = 0;
+    for (const file of files) {
+      if (ids.size>=20) break;
+      try {
+        const meta = await addPhoto(file);
+        ids.add(meta.id);
+        if (!first || meta.name==="Alpine") first=meta;
+        status.textContent = "Imported "+(++count)+" of "+files.length;
+      } catch {}
+    }
+    await renderGallery();
+    if(first) await select(first);
+    status.textContent = count+" imported · "+(files.length-count)+" skipped · "+ids.size+"/20 saved";
+    one("#importArt").disabled = false;
+  };
+  one("#forget").onclick = async () => {
+    const id = active;
+    clearPhoto();
+    walls[1].checked = true;
+    update(true);
+    await write(id);
+    await renderGallery();
+  };
+  renderGallery().then(items=>{
+    const meta = items.find(m=>m.id===localStorage.getItem(photoKey));
+    if (meta) return select(meta);
+  }).catch(()=>{status.textContent="Photo storage unavailable";one("#importArt").disabled=true;});
+  one("#exportPrefs").onclick = () => {
+    update(true);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([localStorage.getItem(key)],{type:"application/json"}));
+    a.download = "Reddy-start-settings.json";
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  };
+  one("#restorePrefs").onclick = () => one("#settingsFile").click();
+  one("#settingsFile").onchange = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      if (f.size>65536) throw Error();
+      const data = JSON.parse(await f.text());
+      if (!providers.has(data?.engine) || !Array.isArray(data.links) || data.links.length>6 ||
+          !data.links.every(safeLink)) throw Error();
+      if (!confirm("Replace this start page’s settings and shortcuts? Photos stay on this device.")) return;
+      localStorage.setItem(key,JSON.stringify(data));
+      location.reload();
+    } catch { status.textContent="Choose a valid Reddy start settings file."; }
+  };
+  field.addEventListener("input",()=>{
+    const list = one("#localMatches"), term = field.value.trim().toLowerCase();
+    list.replaceChildren();
+    if (!term || term.startsWith("!")) return;
+    for (const a of document.querySelectorAll(".shortcuts a")) {
+      if (!(a.textContent+" "+a.hostname).toLowerCase().includes(term)) continue;
+      const opt = document.createElement("option");
+      opt.value = a.hostname;
+      list.append(opt);
+    }
+  });
+  form.addEventListener("submit",event=>{
+    const match = [...document.querySelectorAll(".shortcuts a")].find(a=>a.hostname===field.value.trim());
+    if (match) { event.preventDefault(); location.assign(match.origin); }
+  });
 })();

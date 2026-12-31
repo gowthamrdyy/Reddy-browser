@@ -1,5 +1,13 @@
 # Changes
 
+## 0.6.0-alpha.10 · Personal wallpaper gallery and Mac tab performance
+
+- Desktop start page. Use Customize → Add photos. Up to 20 PNG, JPEG or WebP files stay in the local profile. Import the personal pack with unchanged names for curated typography and accents. The pack is distributed separately. Private does not open the gallery. Settings JSON includes shortcut URLs and excludes photos, passwords and history. Keep it private.
+- Mac. Reuse tab controls on loading events, respect Reduce Motion, and suggest matching HTTPS bookmarks and visited pages without queries or fragments. Downloads group by status in the current session.
+- Android. Choose a document under Background → Choose photo. Keep the original file available. The title and search surface adapt to the photo.
+- Check before release. Switch 20 times with 12 tabs and compare control identity. Test both layouts, keyboard suggestion selection, completed and cancelled downloads, and private mode. Check profile isolation and restart with photo storage disabled. Native measurements, complete browser backups and device pairing remain pending.
+- v0.7 planning targets macOS, Windows and Android. iOS and iPadOS are out of scope.
+
 ## 0.6.0-alpha.9 · Profiles and Mac video fullscreen
 
 - Hide Mac tabs, toolbar, window buttons and split controls during page fullscreen and restore the layout on exit.

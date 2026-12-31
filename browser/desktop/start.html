@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-wall="Bengal">
+<html lang="en" data-wall="Twilight">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'sha256-@digest@'; base-uri 'none'; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'sha256-@digest@'; base-uri 'none'; form-action https://duckduckgo.com https://www.google.com https://www.bing.com https://search.brave.com">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
 <title>New tab</title>
@@ -25,10 +25,10 @@
     <form role="search" method="get" action="https://duckduckgo.com/" autocomplete="off">
       <button type="button" id="engine" value="DuckDuckGo" aria-label="Choose search engine"
               aria-expanded="false" aria-controls="picker"><i id="initial" class="letter">D</i><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-      <input autofocus type="search" name="q" aria-label="Search terms" aria-describedby="hint"
+      <input autofocus type="search" name="q" list="localMatches" aria-label="Search terms" aria-describedby="hint"
              placeholder="Search the web" required maxlength="2048">
       <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-    </form>
+    </form><datalist id="localMatches"></datalist>
     <div id="picker" role="group" aria-label="Default start page search" hidden>
       <button data-provider="DuckDuckGo"><i class="letter">D</i>DuckDuckGo</button>
       <button data-provider="Google"><i class="letter">G</i>Google</button>
@@ -52,16 +52,23 @@
   <p id="privateNote" hidden>Close every private window to end this session. Downloaded files stay on your device. Sites and network providers can still see activity.</p>
 </main>
 <footer>
-  <span>Alpha 9  ·  Use sample data only</span>
+  <span>Alpha 10  ·  Use sample data only</span>
   <button class="glass" id="custom" aria-haspopup="dialog" aria-label="Customize start page"><svg viewBox="0 0 24 24"><path d="M3 7h9m4 0h5M3 17h4m4 0h10M14 4v6M9 14v6"/></svg><span>Customize</span></button>
 </footer>
 <dialog aria-labelledby="title">
   <header><h2 id="title">Customize</h2><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header>
   <div class="choices">
-    <label><input type="radio" name="wallpaper" value="Bengal" checked><i></i>Bengal</label>
-    <label><input type="radio" name="wallpaper" value="Twilight"><i></i>Twilight</label>
+    <label><input type="radio" name="wallpaper" value="Bengal"><i></i>Bengal</label>
+    <label><input type="radio" name="wallpaper" value="Twilight" checked><i></i>Twilight</label>
     <label><input type="radio" name="wallpaper" value="Solid"><i></i>Slate</label>
   </div>
+  <section id="studio" hidden>
+    <div class="line">My wallpapers<button id="importArt">＋ Add photos</button></div>
+    <input type="file" id="photos" multiple accept="image/webp,image/jpeg,image/png" hidden>
+    <div id="gallery"></div><small id="galleryStatus" role="status">Choose up to 20 photos. Stored on this profile.</small>
+    <div class="line"><button id="forget" hidden>Remove selected</button><button id="exportPrefs">Back up settings</button><button id="restorePrefs">Import settings</button></div>
+    <input type="file" id="settingsFile" accept=".json" hidden>
+  </section>
   <input type="hidden" id="layout"><input type="hidden" id="accent">
   <div class="line">Layout<div id="layouts" role="group" aria-label="Layout">
     <button value="Center">Classic</button><button value="Split">Lower</button><button value="Minimal">Focus</button>

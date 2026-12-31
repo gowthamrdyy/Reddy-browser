@@ -46,6 +46,9 @@ public class MainActivity extends Activity {
     private Tab current;
     private View home;
     private ImageView scene;
+    private TextView wallpaperTitle;
+    private int wallpaperGeneration;
+    private static final int PICK_WALL = 813;
     private boolean clearing;
     private final java.util.ArrayDeque<String> closed = new java.util.ArrayDeque<>();
 
@@ -138,6 +141,17 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request,int result,android.content.Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==PICK_WALL){
+            if(!temporary && result==RESULT_OK && data!=null && data.getData()!=null) {
+                android.net.Uri uri=data.getData();
+                if(!"content".equals(uri.getScheme())) return;
+                try {
+                    getContentResolver().takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    loadPhoto(uri,true);
+                } catch(SecurityException error) { tip("Choose an image from local storage."); }
+            }
+            return;
+        }
         if(request==SAVE_CAPTURE){finishCapture(result,data);return;}
         if (request!=UNLOCK || root!=null) return;
         if (result!=RESULT_OK) { finish(); return; }
@@ -446,6 +460,7 @@ public class MainActivity extends Activity {
         TextView name=label(temporary?"Private":"Reddy",39);
         name.setLetterSpacing(-.055f);name.setTextColor(temporary?0xff614079:0xff173f44);
         name.setTypeface(inter,android.graphics.Typeface.BOLD);
+        wallpaperTitle=name;
         mast.addView(name);
         center.addView(mast,MATCH,dp(90));
         search=pill("Search "+engine().label,R.drawable.search,()->{
@@ -2353,8 +2368,62 @@ public class MainActivity extends Activity {
         int choice = preferences.getInt("wallpaper",0);
         return choice < 0 || choice >= WALLPAPERS.length ? 0 : choice;
     }
+    private void loadPhoto(android.net.Uri uri,boolean save) {
+        int request=++wallpaperGeneration;
+        new Thread(()->{
+            try {
+                android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+                options.inJustDecodeBounds=true;
+                try(java.io.InputStream inputStream=getContentResolver().openInputStream(uri)){
+                    android.graphics.BitmapFactory.decodeStream(inputStream,null,options);
+                }
+                int longest=Math.max(options.outWidth,options.outHeight);
+                if(longest<1 || longest>32768) throw new java.io.IOException();
+                options.inJustDecodeBounds=false;
+                options.inSampleSize=1;
+                while(longest/options.inSampleSize>2048) options.inSampleSize*=2;
+                android.graphics.Bitmap image;
+                try(java.io.InputStream inputStream=getContentResolver().openInputStream(uri)){
+                    image=android.graphics.BitmapFactory.decodeStream(inputStream,null,options);
+                }
+                if(image==null) throw new java.io.IOException();
+                int red=0,green=0,blue=0;
+                for(int x=0;x<8;x++)for(int y=0;y<8;y++){
+                    int pixel=image.getPixel(image.getWidth()*x/8,image.getHeight()*y/8);
+                    red+=Color.red(pixel);green+=Color.green(pixel);blue+=Color.blue(pixel);
+                }
+                int tint=Color.rgb(185+red/240,185+green/240,185+blue/240);
+                boolean warm=red>blue;
+                runOnUiThread(()->{
+                    if(isDestroyed() || request!=wallpaperGeneration || temporary || resettingProfile)return;
+                    if(save)preferences.edit().putString("homePhoto",uri.toString()).apply();
+                    scene.setImageBitmap(image);
+                    scene.setColorFilter(0x56071118);
+                    wallpaperTitle.setTypeface(warm?android.graphics.Typeface.SERIF:inter,android.graphics.Typeface.BOLD);
+                    wallpaperTitle.setTextColor(Color.WHITE);
+                    wallpaperTitle.setShadowLayer(dp(5),0,dp(1),0xcc000000);
+                    search.setBackground(surface(tint,34));
+                });
+            } catch(Exception e){
+                runOnUiThread(()->{
+                    if(request!=wallpaperGeneration || isDestroyed())return;
+                    if(!save)preferences.edit().remove("homePhoto").apply();
+                    tip("Photo unavailable. Choose another wallpaper.");
+                });
+            }
+        },"ReddyWallpaper").start();
+    }
     private void applyWallpaper() {
         if(scene==null)return;
+        wallpaperGeneration++;
+        if(!temporary && wallpaperTitle!=null && search!=null){
+            wallpaperTitle.setShadowLayer(0,0,0,0);
+            wallpaperTitle.setTextColor(0xff173f44);
+            wallpaperTitle.setTypeface(inter,android.graphics.Typeface.BOLD);
+            search.setBackground(surface(0xffe1e6e8,34));
+        }
+        String photo=temporary?null:preferences.getString("homePhoto",null);
+        if(photo!=null)loadPhoto(android.net.Uri.parse(photo),false);
         scene.setBackgroundColor(temporary?0xffefeaf4:0xfff2f4f5);
         scene.setColorFilter(temporary?0xdcefeaf4:0xc7f2f4f5);
         scene.setImageResource(wallpaper() == 0 ? R.drawable.hills :
@@ -2372,8 +2441,16 @@ public class MainActivity extends Activity {
     }
 
     private void chooseWallpaper() {
-        choices("Start page background",WALLPAPERS,wallpaper(),i -> {
-            preferences.edit().putInt("wallpaper",i).apply();
+        String[] options=temporary?WALLPAPERS:new String[]{"Munnar","Twilight","Solid","Choose photo…"};
+        choices("Start page background",options,preferences.contains("homePhoto")?3:wallpaper(),i -> {
+            if(i==3){
+                android.content.Intent pick=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("image/*");
+                try { startActivityForResult(pick,PICK_WALL); }
+                catch(android.content.ActivityNotFoundException e){tip("No photo picker available.");}
+                return;
+            }
+            preferences.edit().remove("homePhoto").putInt("wallpaper",i).apply();
             applyWallpaper();
         });
     }
@@ -2528,7 +2605,7 @@ public class MainActivity extends Activity {
         sheet.group("Basics");
         sheet.item("Search engine · " + engine().label,R.drawable.search,true,this::chooseEngine);
         sheet.item("Website text · " + textSize() + "%",R.drawable.text,true,this::chooseSize);
-        sheet.item("Background · " + WALLPAPERS[wallpaper()],R.drawable.home,true,this::chooseWallpaper);
+        sheet.item("Background · " + (preferences.contains("homePhoto")?"Photo":WALLPAPERS[wallpaper()]),R.drawable.home,true,this::chooseWallpaper);
         boolean bottom = preferences.getBoolean("bottomAddress",false);
         sheet.item("Address bar · " + (bottom ? "Bottom" : "Top"),R.drawable.search,true,() -> {
             preferences.edit().putBoolean("bottomAddress",!bottom).apply();
