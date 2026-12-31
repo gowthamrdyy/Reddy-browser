@@ -4,7 +4,7 @@ The Android target uses native Java views and Android System WebView. The operat
 
 ## Build on macOS or Linux
 
-Install JDK 17, the Android SDK with platform 34 and Build Tools 33.0.1, Bash, zip and OpenSSL. Set `ANDROID_HOME` to the SDK root and make the JDK 17 tools available on PATH. These versions match the inspected developer build. The script uses SDK command-line tools directly and requires no Gradle dependency download.
+Install JDK 17, the Android SDK with platform 34 and Build Tools 35.0.0, Bash, zip and OpenSSL. Set `ANDROID_HOME` to the SDK root and make the JDK 17 tools available on PATH. These versions match the inspected developer build. The script uses SDK command-line tools directly and downloads a SHA-256 pinned AndroidX WebKit 1.14.0 AAR from Google Maven.
 
 ```sh
 bash android/check.sh
@@ -20,13 +20,13 @@ The second command produces `android/build/Reddy-Android-test.apk`. It signs wit
 3. Use the numbered button to select or close tabs. Up to twelve in-memory tabs share one website data store. The tiger returns the current tab to its start screen and discards that tab's navigation history.
 4. Choose **Settings → Clear site data** with disposable data only. Confirm that tabs close, bookmarks remain and session cookies disappear. Cookie and web-storage cleanup is asynchronous and needs device verification.
 
-Under Browser menu → Settings, choose DuckDuckGo (default), Google, Bing or Brave Search and adjust website text from 80% to 200%. These preferences persist across launches. Plain HTTP addresses entered into the bar are upgraded to HTTPS. Internet access is required for browsing. Network state access lets the protection panel inspect the default network for a VPN transport. It disables cleartext traffic, mixed content, third-party cookies and local content/file access. Camera, microphone and location requests remain denied. See [privacy controls](../docs/PRIVACY.md) for private sessions, WARP and request filtering. The UI, site behavior and privacy protections still require device testing. Do not enter sensitive information.
+Under Browser menu → Settings, choose DuckDuckGo (default), Google, Bing or Brave Search and adjust website text from 80% to 200%. These preferences persist across launches. Plain HTTP addresses entered into the bar are upgraded to HTTPS. Internet access is required for browsing. Network state access lets the protection panel inspect the default network for a VPN transport. It disables cleartext traffic, mixed content, third-party cookies and local content/file access. Regular HTTPS sites may ask for camera and microphone access. Site controls can block either device. Private sessions block both. Location stays blocked. See [privacy controls](../docs/PRIVACY.md) for private sessions, WARP and request filtering. The UI, site behavior and privacy protections still require device testing. Do not enter sensitive information.
 
 ## Alpha 2 and 3 checks
 
 - Enable Restore tabs from the browser menu with two sample pages. Stop and restart the app. Verify only the selected tab loads until you switch. Turn restoration off and restart to check that the list is gone.
 - Close a page and use Reopen closed tab. Clear site data and confirm the closed list is empty. Try Bookmarks → Manage, cancel once and then remove selected entries.
-- On Android 10+, test a public HTTPS PDF, plain text, JPEG, PNG or WebP attachment. Cancel and verify nothing was queued. Confirm and check Downloads. Verify APK and HTTP requests are refused. File types are based on reported MIME, not content inspection. Transfers can fail for signed-in pages. Android 8 and 9 do not queue downloads.
+- On Android 10+, test a public HTTPS PDF, plain text, JPEG, PNG or WebP attachment. Cancel and verify nothing was queued. Confirm and check Downloads. Verify APK and HTTP requests are refused. File types are based on reported MIME, not content inspection. Transfers can fail for signed-in pages. On Android 8 and 9 repeat the test in Reddy Downloads. These app-specific files are removed on uninstall.
 
 ## Automated device check
 

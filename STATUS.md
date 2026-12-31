@@ -1,3 +1,11 @@
+## 0.8.0-alpha.9 · Meetings and sign-in
+
+- Android and macOS ask before granting a matching HTTPS site camera or microphone access. Android also requires system permission. Windows uses Chrome-style prompts. Private sessions reject capture. Closing the tab ends access. Check calls with disposable accounts on all three platforms.
+- Android enables system Autofill on eligible pages. On Android 14+ browser WebAuthn also needs compatible WebView and credential-provider approval. Profile lock supports strong biometrics or device credentials on Android 11+. Windows exposes password saving and address Autofill settings if supported. Apple Passwords remains a shortcut on macOS.
+- Android 8 and 9 now queue supported direct HTTPS downloads to app-specific storage. Uninstallation removes these files. Android 10+ continues to use public Downloads. Signed-in transfers and streaming manifests remain outside this path.
+- Build Tools 35.0.0 and a digest-checked AndroidX WebKit dependency support the new APK. The performance comparison reports missing Android launch timers as unknown. The emulator probe checks read-only image handling inside the app.
+- Pending release checks include recipient-app paste/share, physical download and upgrade tests, OS permission revocation, provider enrollment, calls, sandbox checks, battery measurements and independent security review. See docs/PRIVACY.md.
+
 ## 0.8.0-alpha.8 · Site controls and mobile downloads
 
 - On Android, hold an HTTPS link or image. Linked images can present both sets of actions. Background tabs load when selected. Text selection keeps the native menu. Private sessions do not expose these download, copy or share actions.

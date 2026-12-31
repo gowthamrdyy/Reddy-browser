@@ -198,12 +198,21 @@ bool ReddyDragPoint(int& x, int& y) {
   return ([NSEvent pressedMouseButtons] & 1) != 0;
 }
 """)
-        for plist in (sample / 'mac').glob('*.plist.in'):
+        for plist in (sample / 'mac').glob('*.plist*'):
             data = plist.read_text(encoding='utf-8')
             # Keep the kit's suffixes for GPU, renderer and other helpers.
             data = re.sub(r'(<key>CFBundleIdentifier</key>\s*<string>)([^<]*)(</string>)',
                           lambda m: m[1] + 'org.reddybrowser.dev.' +
                           m[2].replace('cefsimple','reddy') + m[3], data)
+            for key, purpose in [
+                ('NSCameraUsageDescription', 'Use your camera on meeting sites you approve.'),
+                ('NSMicrophoneUsageDescription', 'Use your microphone on meeting sites you approve.'),
+            ]:
+                if '<key>' + key + '</key>' not in data:
+                    end = data.rfind('</dict>')
+                    if end < 0:
+                        raise ValueError('Unexpected CEF bundle plist template')
+                    data = data[:end] + f'<key>{key}</key><string>{purpose}</string>\n' + data[end:]
             plist.write_text(data, encoding='utf-8')
     for asset in sample.rglob('*.icns' if mac else '*.ico'):
         shutil.copyfile(ROOT / 'design' / 'icons' / ('Reddy' + asset.suffix), asset)

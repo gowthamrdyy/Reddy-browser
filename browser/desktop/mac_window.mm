@@ -1694,7 +1694,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.8.0-alpha.8",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.8.0-alpha.9",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {
@@ -1858,6 +1858,25 @@ void Loading(int number, bool busy, bool back, bool forward) {
 void DeliverHover(int id, uint64_t ticket, const unsigned char* jpeg, std::size_t length) {
   NSImage* image = [[NSImage alloc] initWithData:[NSData dataWithBytes:jpeg length:length]];
   [shell thumbnail:image number:id ticket:ticket];
+}
+void AskMedia(int id, const std::string& origin, bool camera, bool mic,
+              std::function<void(bool)> reply) {
+  NSWindow* parent = shell.window;
+  if (!parent.isKeyWindow || parent.attachedSheet || !shell.current ||
+      shell.current.number != id || (!camera && !mic)) {
+    reply(false);
+    return;
+  }
+  NSAlert* alert = [[NSAlert alloc] init];
+  NSString* devices = camera && mic ? @"camera and microphone" : (camera ? @"camera" : @"microphone");
+  alert.messageText = [NSString stringWithFormat:@"Allow %@ access?",devices];
+  alert.informativeText = [NSString stringWithFormat:
+      @"%@ requests access for this call. Close the tab to stop access. macOS may also ask for permission.",Text(origin)];
+  [alert addButtonWithTitle:@"Block"];
+  [alert addButtonWithTitle:@"Allow"];
+  [alert beginSheetModalForWindow:parent completionHandler:^(NSModalResponse result) {
+    reply(result == NSAlertSecondButtonReturn && shell.current && shell.current.number == id && NSApp.active);
+  }];
 }
 void ChooseDestination(const std::string& name, const std::string& origin,
                        std::function<void(std::string)> accept) {

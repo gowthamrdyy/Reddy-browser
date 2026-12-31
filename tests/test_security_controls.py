@@ -33,3 +33,20 @@ class SecurityControls(unittest.TestCase):
             import json
             self.assertEqual(ET.parse(ROOT/file).getroot().get('{http://schemas.android.com/apk/res/android}versionName'),
                              json.loads((ROOT/'package.json').read_text())['version'])
+
+    def test_activity_timings(self):
+        from unittest.mock import patch
+        import performance_probe as probe
+        def mock_adb(*args):
+            if "start" in args:
+                return "Status: ok" if "warm" in launches else launches.append("warm") or "Status: ok\nTotalTime: 452"
+            return "ReddyBench: 19 120 40000 [23,43]"
+        launches = []
+        with patch.object(probe, "adb", mock_adb), patch.object(probe.time, "sleep"):
+            result = probe.record("test", 10)
+            self.assertEqual(result["cold_ms"],452)
+            self.assertIsNone(result["resume_ms"])
+            self.assertEqual(result["switch_median_ms"],33)
+        with patch.object(probe, "adb", return_value="Status: error"):
+            with self.assertRaises(RuntimeError):
+                probe.record("test", 1)

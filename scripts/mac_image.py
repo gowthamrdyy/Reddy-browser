@@ -1,5 +1,6 @@
 """Create a signed test DMG from the inspected Apple Silicon build."""
 import json
+import plistlib
 import os
 import re
 from pathlib import Path
@@ -25,6 +26,11 @@ def main():
         stage.mkdir()
         app = stage / "Reddy.app"
         run("ditto", source / app.name, app)
+        with (app / "Contents/Info.plist").open("rb") as handle:
+            info = plistlib.load(handle)
+        for key in ("NSCameraUsageDescription", "NSMicrophoneUsageDescription"):
+            if not info.get(key):
+                raise ValueError(f"Missing macOS consent description: {key}")
         run("lipo", app / "Contents/MacOS/Reddy", "-verify_arch", "arm64")
         framework = app / "Contents/Frameworks/Chromium Embedded Framework.framework"
         run("codesign", "--force", "--sign", identity, "--timestamp=none", framework)

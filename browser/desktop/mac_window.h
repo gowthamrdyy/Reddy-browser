@@ -61,6 +61,8 @@ void Address(int id, const std::string& url);
 void Loading(int id, bool busy, bool back, bool forward);
 void Title(int id, const std::string& title);
 void Failure(int id, int code);
+void AskMedia(int id, const std::string& origin, bool camera, bool mic,
+              std::function<void(bool)> reply);
 void ChooseDestination(const std::string& name, const std::string& origin, std::function<void(std::string)> accept);
 void CopyText(const std::string& value);
 void ImageResult(int number, const std::string& page, const unsigned char* bytes, std::size_t size, bool save);

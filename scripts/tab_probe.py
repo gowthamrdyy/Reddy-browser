@@ -4,8 +4,23 @@ import subprocess
 import time
 
 START = '''
-        if (!temporary && getIntent().getBooleanExtra("linkFixture",false))
+        if (!temporary && getIntent().getBooleanExtra("linkFixture",false)) {
+            // Exercise the installed content provider without shipping a test entry point.
+            try {
+                android.graphics.Bitmap sample=android.graphics.Bitmap.createBitmap(2,2,android.graphics.Bitmap.Config.ARGB_8888);
+                sample.eraseColor(android.graphics.Color.BLUE);
+                android.net.Uri image=SharedImage.publish(this,sample);
+                try(java.io.InputStream stream=getContentResolver().openInputStream(image)){
+                    android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeStream(stream);
+                    if(decoded==null || decoded.getPixel(0,0)!=android.graphics.Color.BLUE)
+                        throw new AssertionError("Image round trip failed");
+                }
+                try(android.os.ParcelFileDescriptor write=getContentResolver().openFileDescriptor(image,"w")){
+                    throw new AssertionError("Image must be read only");
+                }catch(java.io.FileNotFoundException expected){}
+            }catch(java.io.IOException problem){throw new AssertionError(problem);}
             navigate("https://hold.invalid/");
+        }
         if (!temporary && getIntent().getBooleanExtra("tabFixture",false)) {
             for (int i=0;i<12;i++) {
                 if (i>0) addTab();
@@ -73,7 +88,7 @@ def run(smoke, package):
         smoke.find("Save to Downloads?")
         smoke.tap("Cancel")
         smoke.find("Test PDF")
-        print("Long press and download cancellation passed", flush=True)
+        print("Read-only image round trip, long press and download cancellation passed", flush=True)
         for theme in ("no", "yes"):
             adb("shell", "am", "force-stop", package)
             adb("shell", "cmd", "uimode", "night", theme)

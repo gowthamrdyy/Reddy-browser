@@ -4,6 +4,14 @@ import java.util.*;
 public class LibraryTest {
     public static void main(String[] args) {
         String url="https://example.org/";
+        assert LibraryData.sameMeetingSite(url,"https://EXAMPLE.org:443/room",url);
+        for(String bad:new String[]{"http://example.org","https://other.example.org","https://example.org:8443",
+                "https://attacker@example.org","file:///local","",null}){
+            assert !LibraryData.sameMeetingSite(bad,url,url);
+            assert !LibraryData.sameMeetingSite(url,bad,url);
+            assert !LibraryData.sameMeetingSite(url,url,bad);
+            assert !LibraryData.sameMeetingSite(bad,bad,bad) || org.reddybrowser.mobile.Navigation.allowed(bad);
+        }
         List<String> history = new ArrayList<>();
         for(int i=0;i<110;i++) LibraryData.visit(history,url+i);
         LibraryData.visit(history,"file:///test");

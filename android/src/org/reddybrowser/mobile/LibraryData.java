@@ -14,6 +14,11 @@ public final class LibraryData {
         return "https://"+u.getHost().toLowerCase(Locale.ROOT)+(port<0 || port==443 ? "" : ":"+port);
     }
 
+    public static boolean sameMeetingSite(String requesting, String visible, String selected) {
+        String site = site(requesting);
+        return !site.isEmpty() && site.equals(site(visible)) && site.equals(site(selected));
+    }
+
     public static void forget(Collection<String> addresses, String origin) {
         if (!origin.isEmpty()) addresses.removeIf(url -> origin.equals(site(url)));
     }

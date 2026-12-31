@@ -216,7 +216,7 @@ def main():
     find("Example Domain", timeout=60)
     tap("Browser menu")
     tap("Site controls")
-    find("Camera and microphone blocked")
+    find("Camera and microphone · Ask or block")
     tap("Pause history · Off")
     tap("Browser menu")
     tap("Site controls")

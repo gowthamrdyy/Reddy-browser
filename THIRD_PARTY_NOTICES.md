@@ -6,6 +6,8 @@ Service identifiers are illustrative shortcut labels and local vector representa
 
 ## Native targets
 
+The Android browser packages AndroidX WebKit 1.14.0 from the Android Open Source Project under Apache License 2.0. The original license is included in the APK at `assets/androidx-webkit-LICENSE.txt`.
+
 The desktop developer build obtains a versioned [CEF standard distribution](https://github.com/chromiumembedded/cef) separately. Its BSD-style license and bundled Chromium and third-party notices remain applicable. Keep the SDK's license and all required attributions with any redistributed build. The repository does not redistribute the CEF SDK. [Android WebView](https://developer.android.com/develop/ui/views/layout/webapps/webview) is supplied by the platform. Android uses project artwork derived from the SVG and wallpaper sources in design. Third-party marks are excluded from any license grant over project code.
 
 ## react

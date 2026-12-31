@@ -27,7 +27,7 @@ jobs:
         run: |
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-34;google_apis;x86_64"
-          "$tools/sdkmanager" "platforms;android-34" "build-tools;33.0.1" "platform-tools" emulator "$image"
+          "$tools/sdkmanager" "platforms;android-34" "build-tools;35.0.0" "platform-tools" emulator "$image"
           echo no | "$tools/avdmanager" create avd -n reddy-test -k "$image" -d pixel_5 -p "$ANDROID_AVD_HOME/reddy-test.avd"
           if ! test -f "$ANDROID_AVD_HOME/reddy-test.ini"; then
             test -f "$ANDROID_AVD_HOME/reddy-test.avd/config.ini"

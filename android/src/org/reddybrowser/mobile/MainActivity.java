@@ -138,6 +138,7 @@ public class MainActivity extends Activity {
         else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         if (locked || temporary) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         if (locked) {
+            if(android.os.Build.VERSION.SDK_INT>=30){unlockProfile();return;}
             android.app.KeyguardManager manager = getSystemService(android.app.KeyguardManager.class);
             android.content.Intent prompt = manager.createConfirmDeviceCredentialIntent(
                 "Unlock "+profile.label, "Confirm your screen lock to open Reddy");
@@ -148,6 +149,20 @@ public class MainActivity extends Activity {
         startBrowser();
     }
 
+    private android.os.CancellationSignal unlockSignal;
+    private void unlockProfile(){
+        unlockSignal=new android.os.CancellationSignal();
+        new android.hardware.biometrics.BiometricPrompt.Builder(this)
+            .setTitle("Unlock "+profile.label)
+            .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
+                | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            .build().authenticate(unlockSignal,getMainExecutor(),new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
+                @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result){
+                    if(!isFinishing()&&!isDestroyed()&&root==null)startBrowser();
+                }
+                @Override public void onAuthenticationError(int error,CharSequence message){finish();}
+            });
+    }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data) {
         super.onActivityResult(request,result,data);
         if(request==EXPORT_PROFILE || request==IMPORT_PROFILE){
@@ -675,6 +690,83 @@ public class MainActivity extends Activity {
         },"SharedImage").start();
     }
 
+    // A site request, the Android runtime prompt and final grant belong to one document.
+    private PendingMedia awaiting;
+    private int nextMediaCode=5000;
+    private final class PendingMedia {
+        final Tab tab;
+        final WebView web;
+        final PermissionRequest request;
+        final String origin;
+        final ArrayList<String> resources=new ArrayList<>(), permissions=new ArrayList<>();
+        int code;
+        AlertDialog dialog;
+        PendingMedia(Tab tab,WebView web,PermissionRequest request){
+            this.tab=tab;this.web=web;this.request=request;
+            origin=LibraryData.site(request.getOrigin().toString());
+        }
+        boolean valid(){
+            return awaiting==this && !temporary && !clearing && !isFinishing() && !isDestroyed()
+                && tab==current && tab.web==web && web.isShown() && !isInPictureInPictureMode()
+                && (curtain==null || !curtain.isShowing())
+                && LibraryData.sameMeetingSite(origin,web.getUrl(),tab.url)
+                && (!permissions.contains(android.Manifest.permission.CAMERA)||!denied(origin,"camera"))
+                && (!permissions.contains(android.Manifest.permission.RECORD_AUDIO)||!denied(origin,"mic"));
+        }
+        void finish(boolean allow){
+            if(awaiting!=this)return;
+            boolean ok=allow && valid();
+            for(String p:permissions)ok &= checkSelfPermission(p)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+            clear();
+            if(!ok){request.deny();return;}
+            tab.capture=true;
+            previews.remove(tab);
+            request.grant(resources.toArray(new String[0]));
+        }
+        void clear(){
+            awaiting=null;
+            if(dialog!=null)dialog.dismiss();
+        }
+        void prompt(){
+            for(String resource:request.getResources()){
+                if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)){
+                    permissions.add(android.Manifest.permission.RECORD_AUDIO);
+                    resources.add(PermissionRequest.RESOURCE_AUDIO_CAPTURE);
+                }else if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)){
+                    permissions.add(android.Manifest.permission.CAMERA);
+                    resources.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE);
+                }else{finish(false);return;}
+            }
+            if(!resumed || !valid() || resources.isEmpty()){finish(false);return;}
+            String devices=resources.size()>1?"camera and microphone":
+                permissions.contains(android.Manifest.permission.CAMERA)?"camera":"microphone";
+            dialog=new AlertDialog.Builder(MainActivity.this)
+                .setTitle("Allow "+devices+"?")
+                .setMessage(origin+" requests access in this tab. Close the tab to end access. Only allow a site you trust.")
+                .setNegativeButton("Block",(d,i)->finish(false))
+                .setOnCancelListener(d->finish(false))
+                .setPositiveButton("Allow",(d,i)->{
+                    if(!valid()){finish(false);return;}
+                    ArrayList<String> missing=new ArrayList<>();
+                    for(String p:permissions)if(checkSelfPermission(p)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        missing.add(p);
+                    if(missing.isEmpty()){finish(true);return;}
+                    code=nextMediaCode++;
+                    if(nextMediaCode>60000)nextMediaCode=5000;
+                    try{requestPermissions(missing.toArray(new String[0]),code);}
+                    catch(RuntimeException e){finish(false);}
+                }).show();
+        }
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
+        super.onRequestPermissionsResult(code,names,results);
+        if(awaiting!=null && awaiting.code==code && code>=5000){
+            boolean approved=results.length>0 && results.length==names.length;
+            for(int result:results)approved &= result==android.content.pm.PackageManager.PERMISSION_GRANTED;
+            awaiting.finish(approved);
+        }
+    }
+
     private WebView createBrowser(final Tab owner) {
         WebView web = new WebView(this) {
             @Override public android.view.inputmethod.InputConnection onCreateInputConnection(EditorInfo info) {
@@ -798,6 +890,8 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 if (owner.web != v) return;
+                if(awaiting!=null && awaiting.web==v)awaiting.finish(false);
+                owner.capture=false;
                 invalidatePage(owner);
                 if (!Navigation.allowed(url)) { v.stopLoading(); return; }
                 if(!url.equals(owner.wakeUrl))owner.wakeUrl=null;
@@ -881,7 +975,14 @@ public class MainActivity extends Activity {
                 if(gesture && owner==current)tip("Popup blocked. Hold a link to open a new tab.");
                 return false;
             }
-            @Override public void onPermissionRequest(PermissionRequest request) { request.deny(); }
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                if(awaiting!=null || temporary || owner!=current || owner.web!=web){request.deny();return;}
+                awaiting=new PendingMedia(owner,web,request);
+                awaiting.prompt();
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request){
+                if(awaiting!=null && awaiting.request==request)awaiting.clear();
+            }
             @Override public void onProgressChanged(WebView w,int value) {
                 if (owner.web != w || owner.percent==value) return;
                 owner.percent = value;
@@ -903,10 +1004,7 @@ public class MainActivity extends Activity {
 
     private void confirmDownload(Tab owner, WebView source, String url, String mime, long size) {
         if (owner != current || owner.web != source || clearing || isFinishing() || isDestroyed()) return;
-        if (android.os.Build.VERSION.SDK_INT < 29) {
-            tip("Downloads require Android 10 or later.");
-            return;
-        }
+        final boolean legacy=android.os.Build.VERSION.SDK_INT<29;
         if(denied(LibraryData.site(owner.url),"download") || denied(LibraryData.site(url),"download")){
             tip("Downloads blocked in Site controls");return;
         }
@@ -922,18 +1020,19 @@ public class MainActivity extends Activity {
         }
         String name = DownloadPolicy.filename(url,mime,System.currentTimeMillis());
         String length = size < 0 ? "Unknown size" : android.text.format.Formatter.formatFileSize(this,size);
-        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("Save to Downloads?")
+        new AlertDialog.Builder(this,android.R.style.Theme_Material_Light_Dialog_Alert).setTitle(legacy?"Save in Reddy?":"Save to Downloads?")
             .setMessage(Navigation.origin(url) + "\n" + name + " · " + length +
-                "\n\nOnly save files from sites you trust. Android will fetch the link separately and may follow redirects. Saved files remain after clearing site data.")
+                "\n\nOnly save files from sites you trust. Android will fetch the link separately and may follow redirects. Saved files remain after clearing site data."+
+                (legacy?" Open from Reddy Downloads. Uninstalling Reddy deletes these files.":""))
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Download",(dialog,index) -> {
                 if (owner != current || owner.web != source || clearing || !initiatingPage.equals(owner.url)) return;
                 try {
                     android.app.DownloadManager.Request request =
                         new android.app.DownloadManager.Request(android.net.Uri.parse(url));
-                    request.setTitle(name)
-                        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,name)
-                        .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    if(legacy)request.setDestinationInExternalFilesDir(this,android.os.Environment.DIRECTORY_DOWNLOADS,name);
+                    else request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,name);
+                    request.setTitle(name).setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                     long id = getSystemService(android.app.DownloadManager.class).enqueue(request);
                     Set<String> ids = new HashSet<>(preferences.getStringSet("downloadIds",Collections.emptySet()));
                     ids.add(Long.toString(id));
@@ -1292,6 +1391,7 @@ public class MainActivity extends Activity {
         count.setContentDescription("Show tabs, " + tabs.size() + " open");
     }
     private void select(Tab tab) {
+        if(awaiting!=null && awaiting.tab!=tab)awaiting.finish(false);
         if(current!=tab && pipWeb!=null)endPipLayout();
         leaveFullScreen();
         playingVideo=false;
@@ -1365,6 +1465,7 @@ public class MainActivity extends Activity {
         select(tab);
     }
     private void discard(Tab tab) {
+        if(awaiting!=null && awaiting.tab==tab)awaiting.finish(false);
         if(tab==lecture || tab==reference){lecture=null;reference=null;}
         if(tab==current){playingVideo=false;leaveFullScreen();}
         tab.wakeUrl=null;
@@ -1535,7 +1636,7 @@ public class MainActivity extends Activity {
     private Overview overview;
     private boolean restricted() { return temporary || preferences.getBoolean("locked",false); }
     private boolean masked(Tab t) {
-        return restricted() || (!t.url.isEmpty() && (!PreviewPolicy.ordinary(t.url) ||
+        return restricted() || t.capture || (!t.url.isEmpty() && (!PreviewPolicy.ordinary(t.url) ||
             t.sensitive || t.edited || skipHistory.contains(LibraryData.site(t.url))));
     }
     private void invalidatePage(Tab t) {
@@ -2519,7 +2620,7 @@ public class MainActivity extends Activity {
         address.setTextIsSelectable(true);
         sheet.list.addView(address,MATCH,WRAP);
         sheet.group("PERMISSIONS");
-        for (String rule : new String[]{"Camera and microphone blocked","Location blocked",
+        for (String rule : new String[]{temporary?"Camera and microphone blocked":"Camera and microphone · Ask or block","Location blocked",
                 "Third-party cookies blocked",
                 "JavaScript on"}) {
             TextView item = sheetText(rule,15,GRAY);
@@ -2552,6 +2653,9 @@ public class MainActivity extends Activity {
             sheet.item("Clear all profile site data",R.drawable.clear,!clearing,this::clearSites);
         }
         if(!temporary){
+            permissionRow(sheet,origin,"camera","Camera");
+            permissionRow(sheet,origin,"mic","Microphone");
+            if(current.capture)sheet.item("End device access and close tab",R.drawable.close,true,()->closeTab(current));
             permissionRow(sheet,origin,"images","Network images");
             permissionRow(sheet,origin,"fill","Autofill");
             permissionRow(sheet,origin,"download","Downloads");
@@ -2645,7 +2749,7 @@ public class MainActivity extends Activity {
     private void syncSaveMedia(Tab tab) {syncSaveMedia(tab,false);}
     private void syncSaveMedia(Tab tab,boolean manual) {
         if(tab==null || tab.web==null || tab.url==null || !tab.url.startsWith("https://")
-            || !tab.url.equals(tab.web.getUrl()) || android.os.Build.VERSION.SDK_INT<29)return;
+            || !tab.url.equals(tab.web.getUrl()))return;
         String site=Protection.host(tab.url);
         boolean show=!restricted() && !site.isEmpty() && fullscreen==null && !isInPictureInPictureMode()
                 && (manual || (preferences.getBoolean("mediaSave",true) && preferences.getBoolean("mediaSave."+site,true)));
@@ -3243,7 +3347,7 @@ public class MainActivity extends Activity {
             .setTitle("Filter list credits").setMessage(readRaw(R.raw.rule_credits))
             .setPositiveButton("OK",null).show());
         sheet.item("VPN and network",R.drawable.info,true,this::networkPanel);
-        if(!restricted() && android.os.Build.VERSION.SDK_INT>=29){
+        if(!restricted()){
             boolean mediaSave=preferences.getBoolean("mediaSave",true);
             sheet.item("Save media button · "+(mediaSave?"On":"Off"),R.drawable.media,true,()->{
                 preferences.edit().putBoolean("mediaSave",!mediaSave).apply();
@@ -3389,13 +3493,27 @@ public class MainActivity extends Activity {
         boolean fill=preferences.getBoolean("autofill",true);
         android.view.autofill.AutofillManager manager=getSystemService(android.view.autofill.AutofillManager.class);
         sheet.group(manager!=null && manager.isEnabled() ? "Android Autofill service available" : "No active Autofill service");
-        sheet.group("Camera, microphone and location blocked. Reddy does not read the clipboard automatically. Avoid pasting secrets into websites.");
+        sheet.group("Camera and microphone require approval. Location stays blocked. Reddy does not read the clipboard automatically. Avoid pasting secrets into websites.");
         sheet.item("Android Autofill · "+(fill?"On":"Off"),R.drawable.check,true,()->{
             preferences.edit().putBoolean("autofill",!fill).apply();
             if(fill)cancelFill();
             for(Tab t:tabs)if(t.web!=null)applyPermissions(t.web,t.url);
             profileSettings();
         });
+        if(android.os.Build.VERSION.SDK_INT>=34)
+            sheet.group("Passkeys depend on WebView and your credential provider approving Reddy. Private mode disables credential filling.");
+        if(fill && manager!=null && manager.isEnabled() && current!=null && current.web!=null &&
+                current.web.getImportantForAutofill()==View.IMPORTANT_FOR_AUTOFILL_YES){
+            final WebView target=current.web;
+            final String page=target.getUrl();
+            sheet.item("Request Autofill for focused form",R.drawable.check,true,()->target.post(()->{
+                if(current==null || current.web!=target || !resumed || temporary ||
+                    !java.util.Objects.equals(page,target.getUrl()) ||
+                    target.getImportantForAutofill()!=View.IMPORTANT_FOR_AUTOFILL_YES)return;
+                target.requestFocus();
+                manager.requestAutofill(target);
+            }));
+        }
         sheet.item("Device Autofill settings",R.drawable.circle,true,()->{
             try{startActivity(new android.content.Intent("android.settings.AUTOFILL_SETTINGS"));}
             catch(android.content.ActivityNotFoundException | SecurityException e){tip("Open Autofill in Android Settings.");}
@@ -3420,21 +3538,34 @@ public class MainActivity extends Activity {
         String origin=LibraryData.site(url);
         boolean canFill=!temporary && !origin.isEmpty() &&
             preferences.getBoolean("autofill",true) && !denied(origin,"fill");
-        if(!canFill && web.getImportantForAutofill()==View.IMPORTANT_FOR_AUTOFILL_AUTO && current!=null && current.web==web)
+        if(!canFill && web.getImportantForAutofill()==View.IMPORTANT_FOR_AUTOFILL_YES && current!=null && current.web==web)
             cancelFill();
+        if(android.os.Build.VERSION.SDK_INT>=34){
+            try{
+                if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_AUTHENTICATION)){
+                    androidx.webkit.WebSettingsCompat.setWebAuthenticationSupport(web.getSettings(),
+                        canFill ? androidx.webkit.WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER
+                                : androidx.webkit.WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_NONE);
+                }
+            }catch(UnsupportedOperationException | SecurityException | LinkageError unavailable){
+                // Older providers can still use Android Autofill.
+            }
+        }
         web.setImportantForAutofill(canFill ?
-            View.IMPORTANT_FOR_AUTOFILL_AUTO:View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+            View.IMPORTANT_FOR_AUTOFILL_YES:View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         boolean hideImages=denied(origin,"images");
         if(web.getSettings().getBlockNetworkImage()!=hideImages)web.getSettings().setBlockNetworkImage(hideImages);
     }
     private void permissionRow(Sheet sheet,String origin,String key,String title){
         boolean block=denied(origin,key);
-        sheet.item(title+" · "+(block?"Blocked":"Use profile default"),R.drawable.protect,true,()->{
+        boolean device=key.equals("camera")||key.equals("mic");
+        sheet.item(title+" · "+(block?"Blocked":device?"Ask":"Use profile default"),R.drawable.protect,true,()->{
             if(!origin.equals(LibraryData.site(current.url))||temporary)return;
             String pref="deny."+key+"."+origin;
             if(block)preferences.edit().remove(pref).apply();
             else preferences.edit().putBoolean(pref,true).apply();
             if(!block && key.equals("fill"))cancelFill();
+            if(!block && device)tip("Blocked for future requests. Close active call tabs to stop access.");
             for(Tab t:tabs)if(t.web!=null && origin.equals(LibraryData.site(t.url)))applyPermissions(t.web,t.url);
             siteControls();
         });
@@ -3451,16 +3582,16 @@ public class MainActivity extends Activity {
             int start=key.indexOf("https://");
             if(start>0)origins.add(key.substring(start));
         }
-        list.group("Block images, autofill or downloads in Site controls. Camera, microphone and location remain blocked.");
+        list.group("Use Site controls to block new camera, microphone, image, autofill or download requests.");
         if(origins.isEmpty())list.group("No site exceptions");
         for(String origin:origins){
-            String summary=(denied(origin,"fill")?" Autofill":"")+(denied(origin,"download")?" Downloads":"")+
+            String summary=(denied(origin,"camera")?" Camera":"")+(denied(origin,"mic")?" Microphone":"")+(denied(origin,"fill")?" Autofill":"")+(denied(origin,"download")?" Downloads":"")+
                 (denied(origin,"images")?" Images":"");
             list.item(origin+"\nBlocked:"+summary,R.drawable.protect,true,()->
                 new AlertDialog.Builder(this).setTitle("Reset site restrictions?")
                 .setMessage(origin+" will use your profile defaults. Cookies and history will stay.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Reset",(dialog,index)->{
-                    preferences.edit().remove("deny.fill."+origin).remove("deny.download."+origin)
+                    preferences.edit().remove("deny.camera."+origin).remove("deny.mic."+origin).remove("deny.fill."+origin).remove("deny.download."+origin)
                         .remove("deny.images."+origin).apply();
                     for(Tab tab:tabs)if(tab.web!=null && origin.equals(LibraryData.site(tab.url)))
                         applyPermissions(tab.web,tab.url);
@@ -3883,7 +4014,7 @@ public class MainActivity extends Activity {
         sheet.item("Close tab",R.drawable.close,true,this::closeTab);
         if(page && !restricted()){
             sheet.item("Picture in picture",R.drawable.media,true,this::requestMiniPlayer);
-            if(android.os.Build.VERSION.SDK_INT>=29)sheet.item("Save media",R.drawable.download,true,()->syncSaveMedia(current,true));
+            sheet.item("Save media",R.drawable.download,true,()->syncSaveMedia(current,true));
             sheet.item("Playback",R.drawable.media,true,this::playbackMenu);
         }
         if(!temporary){
@@ -4147,6 +4278,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onStop() {
         super.onStop();
+        if(awaiting!=null)awaiting.finish(false);
         ++pipGeneration;
         purgePreviews();
         if (root==null || isChangingConfigurations() || resettingProfile) return;
@@ -4162,6 +4294,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         cancelOnline();
+        if(unlockSignal!=null)unlockSignal.cancel();
         suggestWorker.shutdownNow();
         if(root!=null){root.removeCallbacks(expireSession);root.removeCallbacks(studyDone);root.removeCallbacks(coverIdle);}
         if(curtain!=null)curtain.dismiss();

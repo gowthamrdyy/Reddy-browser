@@ -23,7 +23,14 @@ class OverlayTest(unittest.TestCase):
                 config.write_text('set(CEF_TARGET "cefsimple")\nset(CEF_HELPER_OUTPUT_NAME "cefsimple Helper")')
                 entry = sample / ("cefsimple_mac.mm" if mac else "cefsimple_win.cc")
                 entry.write_text('CefSettings settings;\nif (!sandbox_info) { settings.no_sandbox = true; }')
+                plist = sample / "mac/Info.plist.in"
+                plist.write_text("<plist><dict><key>Nested</key><dict></dict></dict></plist>")
                 build.overlay(root, mac)
+                if mac:
+                    import plistlib
+                    info = plistlib.loads(plist.read_bytes())
+                    self.assertTrue(info["NSCameraUsageDescription"])
+                    self.assertTrue(info["NSMicrophoneUsageDescription"])
                 player = (ROOT / 'android/res/raw/player_filter.js').read_text()
                 self.assertEqual(json.loads((sample / 'player_filter.inc').read_text()), '(' + player + ')')
                 for generated in ("page_guard.inc", "player_filter.inc", "site_style.inc", "protection.inc"):
@@ -147,7 +154,10 @@ class OverlayTest(unittest.TestCase):
         tree = ET.parse(ROOT / 'android/AndroidManifest.xml')
         attr = '{http://schemas.android.com/apk/res/android}'
         self.assertEqual([p.get(attr+'name') for p in tree.findall('uses-permission')],
-                         ['android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE'])
+                         ['android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE',
+                          'android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.USE_BIOMETRIC',
+                          'android.permission.CREDENTIAL_MANAGER_SET_ORIGIN'])
+        self.assertTrue(all(f.get(attr+'required')=='false' for f in tree.findall('uses-feature')))
         for key in ('allowBackup', 'usesCleartextTraffic'):
             self.assertEqual(tree.find('application').get(attr+key), 'false')
         source = (ROOT / 'android/src/org/reddybrowser/mobile/MainActivity.java').read_text()

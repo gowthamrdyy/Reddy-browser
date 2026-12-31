@@ -85,3 +85,17 @@ An explicit copy or share creates a random, temporary read-only content URI. The
 The Android cookie switch applies to the current WebView profile. Session cookie deletion does not clear persistent cookies or local storage. Cookie controls do not remove existing login tokens held by a running page. Private timeout is opt-in per session. Android may suspend background timers, so the app checks the elapsed time again on return.
 
 Site image restrictions apply to WebView network images. They do not remove rendered content. Autofill preferences tell the OS whether to offer a provider for a view. Reddy does not store passwords. Desktop Private requests disabling password saving, address and card Autofill where CEF exposes writable preferences. Test the installed provider before relying on this behavior.
+
+## Classroom calls and credentials in 0.8 Alpha 9
+
+Android checks the requesting HTTPS origin against the selected tab and current WebView, including any non-default port. The browser asks before requesting a missing Android permission. The request is dropped on navigation, tab disposal or activity stop. The Android prompt covers only the requested microphone and camera. The tab stays out of previews and sleep after approval until navigation or closure. Site controls block future requests. Close an active call tab to stop capture.
+
+macOS requires an active main-frame HTTPS request and a native approval sheet. Windows delegates regular prompts to Chromium. Private profiles reject camera and microphone requests on all platforms. Embedded meetings on another origin may require opening the meeting site directly. Screen sharing has no custom grant path.
+
+Android Autofill is on by default in ordinary profiles and can be blocked per site or profile. The OS provider decides when to suggest or fill credentials. Reddy does not inject passwords into pages or submit forms. Android 14+ WebAuthn in browser mode requires a compatible WebView and a credential provider that recognizes the browser identity. Test with a disposable account and the intended signing certificate. Biometric profile unlock is independent of site sign-in.
+
+### Verification before release
+
+1. Try voice only, camera only and both on test accounts. Deny once, revoke system permission, then block in Site controls. Test switching and navigating during prompts. Check the OS capture indicator after closing the tab.
+2. Check Autofill on two unrelated origins. Try cancellation, profile switching, Private, a blocked site and a saved test passkey. Verify the provider displays the correct site. Test biometric cancellation and device-credential fallback.
+3. Share a synthetic image with a separate recipient, test copying, and retry the URI after 15 minutes. Test download success, cancel, interrupted retry and file opening on each OS. Verify no permission, form values or private URLs appear in diagnostics.

@@ -5,7 +5,7 @@ umask 077
 : "${REDDY_KEYSTORE_B64:?Configure the release PKCS12 secret}"
 : "${REDDY_KEY_PASSWORD:?Configure the release key password}"
 : "${REDDY_CERT_SHA256:?Pin the signing certificate SHA256 digest}"
-signer="$ANDROID_HOME/build-tools/33.0.1/apksigner"
+signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 printf '%s' "$REDDY_KEYSTORE_B64" | base64 --decode > "$tmp/release.p12"

@@ -24,6 +24,7 @@ jobs:
       - run: python3 -m unittest discover -s tests -v
       - run: python3 scripts/check_engine.py
       - run: c++ -std=c++17 -Wall -Wextra -Werror tests/file_url.cc -o "$RUNNER_TEMP/url-test" && "$RUNNER_TEMP/url-test"
+      - run: c++ -std=c++17 -Wall -Wextra -Werror tests/download_policy.cc -o "$RUNNER_TEMP/download-test" && "$RUNNER_TEMP/download-test"
       - run: c++ -std=c++17 -Wall -Wextra -Werror tests/network_status.cc browser/desktop/network_status.cc -o "$RUNNER_TEMP/network-test" && "$RUNNER_TEMP/network-test"
       - run: bash android/check.sh
       - run: bash scripts/verify_transfer.sh
@@ -59,7 +60,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Prepare Android SDK
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;33.0.1"'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;35.0.0"'
       - uses: actions/setup-node@v7
         with:
           node-version: 22.16.0

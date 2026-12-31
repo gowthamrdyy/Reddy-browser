@@ -5,6 +5,7 @@
 #include "tests/cefsimple/file_url.h"
 #include "include/cef_browser.h"
 #include "include/cef_cookie.h"
+#include "include/cef_permission_handler.h"
 #include "include/cef_parser.h"
 #include "include/cef_preference.h"
 #include "include/cef_request_context.h"
@@ -76,6 +77,11 @@ constexpr int kStrict = kTabMenu + 69;
 constexpr int kPage = kTabMenu + 62;
 static_assert(kTabMenu + reddy::command_count < kLibrary);
 
+#if defined(OS_WIN)
+constexpr int kFill = kTabMenu + 76;
+constexpr const char* kFillKeys[] = {"credentials_enable_service", "autofill.profile_enabled"};
+constexpr const char* kFillLabels[] = {"Offer to save passwords", "Address Autofill"};
+#endif
 constexpr int kDns = kTabMenu + 71;
 constexpr char kMode[] = "dns_over_https.mode";
 constexpr char kTemplates[] = "dns_over_https.templates";
@@ -334,6 +340,16 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       panel->AddItem(kNetwork, reddy::NetworkLabel(reddy::ReadLinks()));
       panel->SetEnabled(kNetwork, false);
       if (context && !context->GetCachePath().empty()) {
+#if defined(OS_WIN)
+        for (int i = 0; i < 2; ++i) {
+          if (!context->HasPreference(kFillKeys[i])) continue;
+          auto pref = context->GetPreference(kFillKeys[i]);
+          if (!pref || pref->GetType() != VTYPE_BOOL) continue;
+          panel->AddCheckItem(kFill+i, kFillLabels[i]);
+          panel->SetChecked(kFill+i, pref->GetBool());
+          panel->SetEnabled(kFill+i, context->CanSetPreference(kFillKeys[i]));
+        }
+#endif
         auto prefs = DnsPreferences();
         auto dns = panel->AddSubMenu(kDns, dns_failed_ ? "DNS change failed · Retry" : "Secure DNS · All profiles");
         if (dns && prefs) {
@@ -481,6 +497,22 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       state->ResetPreview();
       return true;
     }
+#if defined(OS_WIN)
+    if (id == kFill || id == kFill+1) {
+      auto context = browser->GetHost()->GetRequestContext();
+      const auto key = kFillKeys[id-kFill];
+      if (!context || context->GetCachePath().empty() ||
+          !context->HasPreference(key) || !context->CanSetPreference(key)) return true;
+      auto pref = context->GetPreference(key);
+      if (pref && pref->GetType() == VTYPE_BOOL) {
+        auto value = CefValue::Create();
+        value->SetBool(!pref->GetBool());
+        CefString error;
+        context->SetPreference(key,value,error);
+      }
+      return true;
+    }
+#endif
     if (id > kDns && id <= kDns + 4) {
       if (!browser->GetHost()->GetRequestContext()->GetCachePath().empty())
         dns_failed_ = !ChooseDns(id - kDns - 1);
@@ -604,6 +636,74 @@ class WindowsDownloads final : public CefDownloadHandler {
   IMPLEMENT_REFCOUNTING(WindowsDownloads);
 };
 #endif
+#if defined(OS_WIN)
+class MeetingPermissions final : public CefPermissionHandler {
+ public:
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
+      const CefString&, uint32_t, CefRefPtr<CefMediaAccessCallback> callback) override {
+    CEF_REQUIRE_UI_THREAD();
+    if (browser && browser->IsValid()) {
+      const auto context = browser->GetHost()->GetRequestContext();
+      if (context && !context->GetCachePath().empty()) return false;  // Chrome prompt.
+    }
+    callback->Cancel();
+    return true;
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(MeetingPermissions);
+};
+#elif defined(OS_MAC)
+std::string MeetingOrigin(const CefString& url) {
+  CefURLParts parts;
+  if (!CefParseURL(url,parts) || parts.username.length || parts.password.length ||
+      CefString(&parts.scheme) != "https" || !parts.host.length) return {};
+  std::string origin = "https://" + CefString(&parts.host).ToString();
+  const std::string port = CefString(&parts.port).ToString();
+  if (!port.empty() && port != "443") origin += ":" + port;
+  return origin;
+}
+
+class MeetingPermissions final : public CefPermissionHandler {
+ public:
+  std::map<int,uint64_t> documents;
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+      const CefString& requesting, uint32_t requested, CefRefPtr<CefMediaAccessCallback> callback) override {
+    CEF_REQUIRE_UI_THREAD();
+    constexpr uint32_t camera = CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
+    constexpr uint32_t mic = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE;
+    const auto origin = MeetingOrigin(requesting);
+    if (!browser || !browser->IsValid() || !frame || !frame->IsMain() || origin.empty() ||
+        !requested || (requested & ~(camera | mic)) || origin != MeetingOrigin(frame->GetURL())) {
+      callback->Cancel();
+      return true;
+    }
+    const auto context = browser->GetHost()->GetRequestContext();
+    if (!context || context->GetCachePath().empty() ||
+        ((requested & camera) && context->GetContentSetting(requesting,requesting,
+          CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA)==CEF_CONTENT_SETTING_VALUE_BLOCK) ||
+        ((requested & mic) && context->GetContentSetting(requesting,requesting,
+          CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC)==CEF_CONTENT_SETTING_VALUE_BLOCK)) {
+      callback->Cancel();
+      return true;
+    }
+    const int id = browser->GetIdentifier();
+    const auto generation = documents[id];
+    const auto page = frame->GetURL().ToString();
+    CefRefPtr<MeetingPermissions> self(this);
+    reddy::mac::AskMedia(id,origin,(requested & camera)!=0,(requested & mic)!=0,
+        [self,id,generation,page,frame,browser,callback,requested](bool allowed) {
+          const auto found = self->documents.find(id);
+          if (allowed && found!=self->documents.end() && found->second==generation &&
+              browser->IsValid() && frame->IsValid() && frame->IsMain() &&
+              frame->GetURL().ToString()==page) callback->Continue(requested);
+          else callback->Cancel();
+        });
+    return true;
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(MeetingPermissions);
+};
+#endif
 class ReddyClient final : public SimpleHandler {
  public:
   ReddyClient() : SimpleHandler(kEmbedded), filter_(new FilterHandler()), controls_(new TabControls(filter_)) {}
@@ -612,6 +712,7 @@ class ReddyClient final : public SimpleHandler {
   TabControls* tabs() { return controls_.get(); }
   Downloads* downloads() { return downloads_.get(); }
 #endif
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return meetings_; }
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return downloads_; }
   bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
                      const CefString& url, const CefString&, WindowOpenDisposition,
@@ -645,6 +746,7 @@ class ReddyClient final : public SimpleHandler {
   }
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading,
                             bool back, bool forward) override {
+    if (loading) ++meetings_->documents[browser->GetIdentifier()];
     reddy::mac::Loading(browser->GetIdentifier(), loading, back, forward);
   }
   void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -683,6 +785,7 @@ class ReddyClient final : public SimpleHandler {
     controls_->state->ClosePanel();
     controls_->state->order.Remove(browser->GetIdentifier());
 #if defined(OS_MAC)
+    meetings_->documents.erase(browser->GetIdentifier());
     reddy::mac::Removed(browser->GetIdentifier());
 #endif
     SimpleHandler::OnBeforeClose(browser);
@@ -708,6 +811,7 @@ class ReddyClient final : public SimpleHandler {
  private:
   CefRefPtr<FilterHandler> filter_;
   CefRefPtr<TabControls> controls_;
+  CefRefPtr<MeetingPermissions> meetings_{new MeetingPermissions()};
 #if defined(OS_MAC)
   CefRefPtr<Downloads> downloads_{new Downloads()};
 #else

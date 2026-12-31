@@ -101,7 +101,12 @@ def adb(*args):
 def record(pkg, count):
     def start():
         log = adb("shell", "am", "start", "-W", "-n", pkg+"/.MainActivity", "--ei", "tabs", str(count))
-        return int(re.search(r"TotalTime:\s*(\d+)", log)[1])
+        if not re.search(r"Status:\s*ok\b",log):
+            raise RuntimeError("Android activity launch did not report success")
+        # Android may bring an existing task forward without TotalTime. Never
+        # mix WaitTime, process startup and unknown values in the same median.
+        timing = re.search(r"TotalTime:\s*(\d+)", log)
+        return int(timing[1]) if timing else None
     adb("shell", "am", "force-stop", pkg)
     adb("logcat", "-c")
     cold = start()
@@ -133,7 +138,7 @@ def run(root, out):
             adb("install","-t",str(apk))
         for count in (1,10):
             rows = [record(pkg, count) for _ in range(5)]
-            medians = {k:statistics.median(row[k] for row in rows) if rows[0][k] is not None else None
+            medians = {k:statistics.median(row[k] for row in rows) if all(row[k] is not None for row in rows) else None
                        for k in rows[0]}
             out[count] = dict(runs=rows, medians=medians,
                               worst_ms=max((r["slowest_switch_ms"] for r in rows if r["slowest_switch_ms"]), default=None))
@@ -151,6 +156,8 @@ if __name__ == "__main__":
         try:
             run(path, data[key])
         except Exception as exc:
+            import traceback
+            traceback.print_exc()
             data[key]["error"] = str(exc)
         Path("performance.json").write_text(json.dumps(data,indent=2))
     if any("error" in data[group] for group in ("before","after")):
@@ -162,7 +169,9 @@ if __name__ == "__main__":
         first,second = data["before"][count],data["after"][count]
         for key,base in first["medians"].items():
             value=second["medians"][key]
-            if base is not None and value is not None:
+            if base is None or value is None:
+                report.append(f"| {count} | {key} | {base if base is not None else 'unknown'} | {value if value is not None else 'unknown'} | — |")
+            else:
                 report.append(f"| {count} | {key} | {base} | {value} | {value-base:+.1f} |")
         if count==10:
             report.append(f"| 10 | worst switch (ms) | {first['worst_ms']} | {second['worst_ms']} | — |")
