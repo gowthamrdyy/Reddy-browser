@@ -1151,7 +1151,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
         protection.paused ? @"Resume" : @"Pause",name] icon:@"hand.raised" action:Action::ToggleHost key:@""];
     item.representedObject = name;
   }
-  NSMenuItem* strict = [self command:menu title:@"Strict tracker blocking" icon:@""
+  NSMenuItem* strict = [self command:menu title:@"Strict · trackers, fingerprint limits, HTTPS only" icon:@""
       action:Action::Strict key:@""];
   strict.state = protection.strict ? NSControlStateValueOn : NSControlStateValueOff;
   [menu addItem:NSMenuItem.separatorItem];
@@ -1668,7 +1668,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.7.0-alpha.15",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.8.0-alpha.3",NSAboutPanelOptionVersion:@"",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {

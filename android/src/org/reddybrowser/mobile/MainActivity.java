@@ -617,6 +617,8 @@ public class MainActivity extends Activity {
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String url=request.getUrl().toString();
+                if(request.isForMainFrame() && rules.adNavigation(Protection.host(owner.url),url))
+                    return true;
                 if(request.isForMainFrame() && siteRoutes.selected(url)){
                     if(owner==current && request.hasGesture() && "GET".equals(request.getMethod()))openSite(url);
                     else if(owner==current)tip("Automatic redirect stopped. Open this address in Selected sites.");
@@ -2226,6 +2228,9 @@ public class MainActivity extends Activity {
         sheet.group("Connection");
         sheet.item("VPN and network",R.drawable.info,true,this::networkPanel);
         sheet.item("1.1.1.1 with WARP",R.drawable.protect,true,() -> NetworkTools.warp(this));
+        sheet.item("Filter list credits",R.drawable.info,true,()->new AlertDialog.Builder(this)
+            .setTitle("Filter list credits").setMessage(readRaw(R.raw.rule_credits))
+            .setPositiveButton("OK",null).show());
         sheet.present();
     }
 
@@ -2264,6 +2269,16 @@ public class MainActivity extends Activity {
         sheet.item("Android VPN settings",R.drawable.settings,true,()->NetworkTools.settings(this));
         sheet.item("WireGuard",R.drawable.protect,true,()->NetworkTools.wireGuard(this));
         sheet.item("1.1.1.1 with WARP",R.drawable.protect,true,()->NetworkTools.warp(this));
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            sheet.item("Private DNS settings",R.drawable.settings,true,()->{
+                try {startActivity(new android.content.Intent("android.settings.PRIVATE_DNS_SETTINGS"));}
+                catch(android.content.ActivityNotFoundException | SecurityException unavailable){
+                    try {startActivity(new android.content.Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));}
+                    catch(android.content.ActivityNotFoundException | SecurityException ignored){tip("Search Android Settings for Private DNS");}
+                }
+            });
+            networkRow(sheet,"System-wide Private DNS · Choose provider hostname in Android Settings. Cloudflare · one.one.one.one   Google · dns.google   Quad9 · dns.quad9.net   Or use your own hostname.");
+        }
         sheet.group("What this check covers");
         networkRow(sheet,"Android reports the network used by Reddy. Routes do not prove traffic or DNS coverage. App totals are shared across profiles, including Private. They are not VPN usage.\n\nReddy VPN is not connected. No gateway is configured. Endpoint health and latency are unknown.");
         Runnable refresh=new Runnable(){
@@ -2412,7 +2427,7 @@ public class MainActivity extends Activity {
     private View fullscreen;
     private WebChromeClient.CustomViewCallback exitVideo;
     private String css;
-    private String playerFilter, timingScript;
+    private String playerFilter, timingScript, pageGuard;
     private String readRaw(int resource) {
         try(java.util.Scanner scanner=new java.util.Scanner(getResources().openRawResource(resource),"UTF-8")){
             return scanner.useDelimiter("\\A").next();
@@ -2420,8 +2435,12 @@ public class MainActivity extends Activity {
     }
     private void applyPlayerFilter(WebView web,String url){
         String host=Protection.host(url);
-        if(!SiteFilters.youtube(host))return;
+        if(host.isEmpty())return;
         boolean enabled=protection.adsEnabled(host);
+        boolean strict=protection.enabled(Protection.STRICT) && !protection.paused(host);
+        if(pageGuard==null)pageGuard=readRaw(R.raw.page_guard);
+        web.evaluateJavascript("("+pageGuard+")("+org.json.JSONObject.quote(host)+","+enabled+","+strict+")",null);
+        if(!SiteFilters.youtube(host))return;
         if(playerFilter==null)playerFilter=readRaw(R.raw.player_filter);
         if(!restricted()){
             if(timingScript==null)timingScript=readRaw(R.raw.video_timing);
@@ -2468,14 +2487,14 @@ public class MainActivity extends Activity {
         sheet.item("Standard",R.drawable.protect,true,()->setFilters(Protection.STANDARD));
         sheet.item("Strict",R.drawable.protect,true,()->setFilters(Protection.ALL));
         sheet.group("Custom");
-        String[] labels={"Ad requests","Trackers","Hide ad placements","Extra tracking endpoints"};
+        String[] labels={"Ad requests","Trackers","Hide ad placements","Strict tracking and fingerprint controls"};
         for(int i=0;i<labels.length;i++){
             int bit=1<<i;
             sheet.item(labels[i]+(protection.enabled(bit)?" · On":" · Off"),R.drawable.check,true,()->{
                 setFilters(protection.options^bit);filterMode();
             });
         }
-        sheet.list.addView(sheetText("Strict blocks extra analytics requests. Reload after changing network rules. Embedded video ads can still play.",14,GRAY),MATCH,WRAP);
+        sheet.list.addView(sheetText("Strict limits canvas exports, GPU identification and direct WebRTC connections. Some calls and editors may need a site exception. Reload after changing network rules.",14,GRAY),MATCH,WRAP);
         if(current.web!=null)sheet.button("Reload",true,()->{if(current.web!=null)current.web.reload();});
         sheet.present();
     }
@@ -2692,8 +2711,8 @@ public class MainActivity extends Activity {
     }
     private int wallpaper() {
         if(WALLPAPERS==null)WALLPAPERS=backgrounds();
-        int lantern=java.util.Arrays.asList(WALLPAPERS).indexOf("Lantern");
-        int choice = preferences.getInt("wallpaper",temporary?0:Math.max(0,lantern));
+        int meadow=java.util.Arrays.asList(WALLPAPERS).indexOf("Meadow");
+        int choice = preferences.getInt("wallpaper",temporary?0:Math.max(0,meadow));
         return choice < 0 || choice >= WALLPAPERS.length ? 0 : choice;
     }
     private void loadPhoto(android.net.Uri uri,boolean save) {
@@ -3023,6 +3042,9 @@ public class MainActivity extends Activity {
         sheet.item("Performance",R.drawable.tabs,true,this::performance);
         sheet.group("Privacy and playback");
         sheet.item("Privacy and security · "+filterName(),R.drawable.protect,true,this::filterMode);
+        sheet.item("Filter list credits",R.drawable.info,true,()->new AlertDialog.Builder(this)
+            .setTitle("Filter list credits").setMessage(readRaw(R.raw.rule_credits))
+            .setPositiveButton("OK",null).show());
         sheet.item("VPN and network",R.drawable.info,true,this::networkPanel);
         if(!restricted() && android.os.Build.VERSION.SDK_INT>=29){
             boolean mediaSave=preferences.getBoolean("mediaSave",true);

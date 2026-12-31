@@ -48,6 +48,12 @@ class Protection {
     }
     return false;
   }
+  bool AdNavigation(const std::string& top, const std::string& target) {
+    if (top.empty() || top == target || Match(target) != Category::ad || Paused(top)) return false;
+    ++ads;
+    return true;
+  }
+
   bool Block(const std::string& top, const std::string& target, bool main_frame,
              const std::string& path = {}) {
     if (main_frame || target.empty()) return false;

@@ -26,7 +26,7 @@ class OverlayTest(unittest.TestCase):
                 build.overlay(root, mac)
                 player = (ROOT / 'android/res/raw/player_filter.js').read_text()
                 self.assertEqual(json.loads((sample / 'player_filter.inc').read_text()), '(' + player + ')')
-                for generated in ("player_filter.inc", "site_style.inc", "protection.inc"):
+                for generated in ("page_guard.inc", "player_filter.inc", "site_style.inc", "protection.inc"):
                     self.assertTrue((sample / generated).read_bytes().endswith(b"\n"))
                 text = entry.read_text()
                 self.assertIn("settings.root_cache_path", text)

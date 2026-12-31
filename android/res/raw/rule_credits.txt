@@ -1,0 +1,5 @@
+Reddy's local filters include a modified AdAway default blocklist by Kicelo,
+Dominik Schuermann and contributors, under Creative Commons Attribution 3.0.
+https://github.com/AdAway/adaway.github.io/blob/master/hosts.txt
+https://creativecommons.org/licenses/by/3.0/
+Reddy removes redundant hosts, classifies domains and adds local rules.

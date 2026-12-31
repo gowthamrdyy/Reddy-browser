@@ -87,7 +87,7 @@ int main() {
   std::string kind, host;
   while (source >> kind >> host)
     rules[host] = kind == "ad" ? reddy::Category::ad : reddy::Category::tracker;
-  assert(rules.size() >= 90);
+  assert(rules.size() >= 2000);
   reddy::Protection filter(rules);
   const std::string ad = "ads.doubleclick.net";
   const std::string top = "news.example";
@@ -104,6 +104,11 @@ int main() {
   filter.Toggle(top);
   assert(filter.Block(top,ad,false));
   assert(filter.ads.load()==3 && filter.trackers.load()==2);
+  assert(filter.AdNavigation(top,"cdn.popcash.net"));
+  assert(!filter.AdNavigation(top,"popcash.net.example"));
+  assert(!filter.AdNavigation("","popcash.net"));
+  filter.Toggle(top);
+  assert(!filter.AdNavigation(top,"popcash.net"));
   const std::string yt="m.youtube.com";
   assert(filter.Block(yt,yt,false,"/api/stats/ads"));
   assert(!filter.Block(yt,yt,true,"/api/stats/ads"));

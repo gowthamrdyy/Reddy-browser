@@ -125,3 +125,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## AdAway hosts
+
+Reddy's local filters include a modified AdAway default blocklist by Kicelo,
+Dominik Schuermann and contributors, under Creative Commons Attribution 3.0.
+https://github.com/AdAway/adaway.github.io/blob/master/hosts.txt
+https://creativecommons.org/licenses/by/3.0/
+Reddy removes redundant hosts, classifies domains and adds local rules.
+
+Source SHA256 `ab12df220d2c20e659b66e65f8a015cb4c6eafa863d7312c605d7efefbe93d55`.
+Refresh with `python3 scripts/refresh_rules.py /path/to/hosts.txt` and review before merging.

@@ -16,14 +16,15 @@ public final class Protection {
     public final AtomicLong ads = new AtomicLong();
     public final AtomicLong trackers = new AtomicLong();
 
+    private static final java.util.regex.Pattern RULE = java.util.regex.Pattern.compile("(ad|tracker) [a-z0-9-]+(\\.[a-z0-9-]+)+");
     public Protection(InputStream source) {
         try (BufferedReader input = new BufferedReader(new InputStreamReader(source,StandardCharsets.US_ASCII))) {
             String row;
             while ((row=input.readLine())!=null) {
-                if (!row.matches("(ad|tracker) [a-z0-9-]+(\\.[a-z0-9-]+)+"))
+                if (!RULE.matcher(row).matches())
                     throw new IllegalArgumentException("Malformed protection rule");
-                String[] parts = row.split(" ");
-                if (rules.put(parts[1],Kind.valueOf(parts[0].toUpperCase(Locale.ROOT)))!=null)
+                int split = row.indexOf(' ');
+                if (rules.put(row.substring(split+1),split==2 ? Kind.AD : Kind.TRACKER)!=null)
                     throw new IllegalArgumentException("Duplicate protection rule");
             }
         } catch (IOException e) {
@@ -78,6 +79,15 @@ public final class Protection {
             candidate = candidate.substring(dot+1);
         }
         return null;
+    }
+
+    // Only for page-initiated top-level navigations. Keep typed URLs separate.
+    public boolean adNavigation(String top,String url) {
+        if (top.isEmpty() || !adsEnabled(top)) return false;
+        String target=host(url);
+        if (top.equals(target) || match(target)!=Kind.AD) return false;
+        ads.incrementAndGet();
+        return true;
     }
 
     public boolean block(String top,String url,boolean mainFrame) {

@@ -112,7 +112,7 @@ def main():
     tap("125%")
     tap("Browser menu")
     tap("Settings")
-    tap("Background · Lantern")
+    tap("Background · Meadow")
     tap("Dusk")
     tap("Search DuckDuckGo")
     find("Address and search", focused=True)

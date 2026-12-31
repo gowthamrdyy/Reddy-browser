@@ -1,3 +1,11 @@
+## 0.8.0-alpha.3 · Combined Alpha 1–3
+
+- Standard ships 3,850 local domain rules and blocks listed ad redirects, scripted cross-site windows without a matching click, and transparent full-window ad links. The per-site pause remains available for sign-in and other compatibility issues. Rules are refreshed at build review, with attribution in THIRD_PARTY_NOTICES.md. No remote code runs.
+- Strict adds main-page limits on canvas export, WebGL renderer disclosure and direct WebRTC connections. These are best-effort page scripts. Earlier scripts, subframes and other APIs can still fingerprint. Pause and reload if a call or editor fails.
+- Desktop Strict rejects HTTP navigations and mixed HTTP requests. The page context menu offers DNS-over-HTTPS presets only where CEF exposes writable global preferences outside private mode. Checkmarks describe configured preferences, not verified resolver traffic. Android retains HTTPS-only browsing and opens system Private DNS settings on supported devices.
+- Meadow is the initial wallpaper for fresh regular profiles. Existing choices and private backgrounds are preserved.
+- Native checks pending for real ads and playback, DNS behavior, login windows, calls and all three installers. Cookie consent stays user-controlled. No automatic rule subscription or custom desktop resolver editor yet.
+
 ## 0.7.0-alpha.15 · Combined Alpha 7, 13, 14 and 15
 
 - Scrolling uses native trackpad momentum and vertical mouse wheels can move overflowing Mac tab rows. Android coalesces preview work after a scroll and requests an available same-resolution higher cadence while interacting, subject to OS policy and power settings. The desktop start gallery supports keyboard travel, contained scrolling and reduced motion.

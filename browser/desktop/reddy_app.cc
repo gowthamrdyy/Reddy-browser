@@ -6,6 +6,7 @@
 #include "include/cef_browser.h"
 #include "include/cef_cookie.h"
 #include "include/cef_parser.h"
+#include "include/cef_preference.h"
 #include "include/cef_request_context.h"
 #include "include/cef_request_handler.h"
 #include "include/cef_resource_request_handler.h"
@@ -62,6 +63,34 @@ constexpr int kStrict = kTabMenu + 69;
 constexpr int kPage = kTabMenu + 62;
 static_assert(kTabMenu + reddy::command_count < kLibrary);
 
+constexpr int kDns = kTabMenu + 71;
+constexpr char kMode[] = "dns_over_https.mode";
+constexpr char kTemplates[] = "dns_over_https.templates";
+constexpr const char* kResolvers[] = {"", "https://cloudflare-dns.com/dns-query",
+    "https://dns.google/dns-query", "https://dns.quad9.net/dns-query"};
+
+CefRefPtr<CefPreferenceManager> DnsPreferences() {
+  auto prefs = CefPreferenceManager::GetGlobalPreferenceManager();
+  if (!prefs || !prefs->HasPreference(kMode) || !prefs->HasPreference(kTemplates) ||
+      !prefs->CanSetPreference(kMode) || !prefs->CanSetPreference(kTemplates)) return nullptr;
+  return prefs;
+}
+
+bool ChooseDns(int index) {
+  auto prefs = DnsPreferences();
+  if (!prefs || index < 0 || index > 3) return false;
+  const auto previous = prefs->GetPreference(kTemplates);
+  auto value = CefValue::Create();
+  CefString error;
+  if (index) value->SetString(kResolvers[index]);
+  if (!prefs->SetPreference(kTemplates, index ? value : CefRefPtr<CefValue>(), error)) return false;
+  auto mode = CefValue::Create();
+  if (index) mode->SetString("secure");
+  if (prefs->SetPreference(kMode, index ? mode : CefRefPtr<CefValue>(), error)) return true;
+  prefs->SetPreference(kTemplates, previous, error);
+  return false;
+}
+
 std::string WebHost(const CefString& url) {
   CefURLParts parts;
   if (!CefParseURL(url, parts)) return {};
@@ -79,6 +108,18 @@ void ApplyPlayerFilter(CefRefPtr<CefFrame> frame, bool paused) {
   ;
   frame->ExecuteJavaScript(std::string(filter) + (paused ? "(false,'" : "(true,'") + host + "')",
                            frame->GetURL(), 0);
+}
+
+void ApplyGuard(CefRefPtr<CefFrame> frame, const reddy::Protection& guard) {
+  if (!frame || !frame->IsMain()) return;
+  const auto host = WebHost(frame->GetURL());
+  if (host.empty() || host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-") != std::string::npos) return;
+  static constexpr char script[] =
+#include "tests/cefsimple/page_guard.inc"
+  ;
+  const bool paused = guard.Paused(host);
+  frame->ExecuteJavaScript(std::string(script) + "('" + host + "'," +
+      (paused ? "false,false)" : guard.strict.load() ? "true,true)" : "true,false)"), frame->GetURL(), 0);
 }
 
 void ApplyStyle(CefRefPtr<CefFrame> frame, bool paused) {
@@ -107,9 +148,28 @@ class CancelLoad final : public CefResourceRequestHandler {
 
 class FilterHandler final : public CefRequestHandler {
  public:
-  FilterHandler() : protection(reddy::Rules{
+  static reddy::Rules LoadRules() {
+    static constexpr struct { const char* host; reddy::Category kind; } entries[] = {
 #include "tests/cefsimple/protection.inc"
-  }) {}
+    };
+    reddy::Rules rules;
+    rules.reserve(sizeof(entries) / sizeof(entries[0]));
+    for (const auto& entry : entries) rules.emplace(entry.host, entry.kind);
+    return rules;
+  }
+  FilterHandler() : protection(LoadRules()) {}
+
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                      CefRefPtr<CefRequest> request, bool, bool redirect) override {
+    if (!frame || !frame->IsMain()) return false;
+    const auto top = WebHost(frame->GetURL());
+    const auto target = WebHost(request->GetURL());
+    if (target.empty()) return false;
+    if (protection.strict.load() && request->GetURL().ToString().rfind("http://",0)==0 &&
+        !protection.Paused(top) && !protection.Paused(target)) return true;
+    if (!redirect && (request->GetTransitionType() & TT_SOURCE_MASK) == TT_EXPLICIT) return false;
+    return protection.AdNavigation(top, target);
+  }
 
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
       CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
@@ -122,6 +182,8 @@ class FilterHandler final : public CefRequestHandler {
     const std::string scheme = CefString(&parts.scheme).ToString();
     if (scheme != "http" && scheme != "https") return nullptr;
     const auto target = reddy::CanonicalHost(CefString(&parts.host).ToString());
+    if (scheme == "http" && top->GetURL().ToString().rfind("https://",0)==0 &&
+        protection.strict.load() && !protection.Paused(WebHost(top->GetURL()))) return new CancelLoad();
     if (!protection.Block(WebHost(top->GetURL()), target, false,
                           CefString(&parts.path).ToString()))
       return nullptr;
@@ -129,9 +191,11 @@ class FilterHandler final : public CefRequestHandler {
   }
 
 #if defined(OS_MAC)
-  bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                         const CefString& url, WindowOpenDisposition, bool user_gesture) override {
-    if (user_gesture && !WebHost(url).empty())
+    auto main = browser->GetMainFrame();
+    if (main && user_gesture && !WebHost(url).empty() &&
+        !protection.AdNavigation(WebHost(main->GetURL()), WebHost(url)))
       reddy::mac::Open(SimpleHandler::GetInstance(), url.ToString());
     return true;
   }
@@ -146,6 +210,7 @@ constexpr int kRail = kGrid + 1;
 constexpr int kRecent = kGrid + 2;
 constexpr int kPower = kGrid + 3;
 class TabControls final : public CefContextMenuHandler, public CefKeyboardHandler, public CefFocusHandler {
+  bool dns_failed_ = false;
  public:
   explicit TabControls(CefRefPtr<FilterHandler> filter) : filter_(filter) {}
 
@@ -221,6 +286,23 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       panel->AddItem(kNetwork, reddy::NetworkLabel(reddy::ReadLinks()));
       panel->SetEnabled(kNetwork, false);
       if (context && !context->GetCachePath().empty()) {
+        auto prefs = DnsPreferences();
+        auto dns = panel->AddSubMenu(kDns, dns_failed_ ? "DNS change failed · Retry" : "Secure DNS · All profiles");
+        if (dns && prefs) {
+          const auto mode = prefs->GetPreference(kMode);
+          const auto urls = prefs->GetPreference(kTemplates);
+          const char* names[] = {"Reset to browser defaults", "Cloudflare", "Google", "Quad9"};
+          for (int i = 0; i < 4; ++i) {
+            dns->AddCheckItem(kDns + i + 1, names[i]);
+            dns->SetChecked(kDns + i + 1, i && mode && urls && mode->GetString() == "secure" &&
+                urls->GetString() == kResolvers[i]);
+          }
+        } else {
+          panel->SetLabel(kDns, "Secure DNS · Managed by system or browser");
+          panel->SetEnabled(kDns, false);
+        }
+      }
+      if (context && !context->GetCachePath().empty()) {
         panel->AddCheckItem(kTabMenu + 91, "Save media button (session)");
         panel->SetChecked(kTabMenu + 91, save_enabled);
         const auto site_host = WebHost(browser->GetMainFrame()->GetURL());
@@ -229,7 +311,7 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
           panel->SetChecked(kTabMenu + 92, !hidden_sites.count(site_host));
         }
       }
-      panel->AddCheckItem(kStrict,"Strict tracker blocking");
+      panel->AddCheckItem(kStrict,"Strict · trackers, fingerprint limits, HTTPS only");
       panel->SetChecked(kStrict,guard.strict.load());
       const auto domain = WebHost(params->GetPageUrl());
       if (!domain.empty()) {
@@ -315,8 +397,14 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       state->ResetPreview();
       return true;
     }
+    if (id > kDns && id <= kDns + 4) {
+      if (!browser->GetHost()->GetRequestContext()->GetCachePath().empty())
+        dns_failed_ = !ChooseDns(id - kDns - 1);
+      return true;
+    }
     if (id==kStrict) {
       filter_->protection.strict = !filter_->protection.strict.load();
+      ApplyGuard(browser->GetMainFrame(),filter_->protection);
       return true;
     }
     if (id == kToggle) {
@@ -324,6 +412,7 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
       const auto domain = WebHost(params->GetPageUrl());
       if (main && domain == WebHost(main->GetURL())) {
         filter_->protection.Toggle(domain);
+        ApplyGuard(main,filter_->protection);
         ApplyStyle(main, filter_->protection.Paused(domain));
       }
       return true;
@@ -410,16 +499,28 @@ class ReddyClient final : public SimpleHandler {
   TabControls* tabs() { return controls_.get(); }
   Downloads* downloads() { return downloads_.get(); }
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return downloads_; }
-  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
+#endif
+  bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
                      const CefString& url, const CefString&, WindowOpenDisposition,
                      bool gesture, const CefPopupFeatures&, CefWindowInfo& window,
                      CefRefPtr<CefClient>&, CefBrowserSettings&,
                      CefRefPtr<CefDictionaryValue>&, bool*) override {
     if (!gesture || (!url.empty() && url != "about:blank" && WebHost(url).empty()))
       return true;
+    const auto main = browser->GetMainFrame();
+    if (!main) return true;
+    const auto top = WebHost(main->GetURL());
+    auto& guard = filter_->protection;
+    if (guard.AdNavigation(top, WebHost(url))) return true;
+    if (!top.empty() && !guard.Paused(top) && (url.empty() || url == "about:blank")) return true;
+#if defined(OS_MAC)
     reddy::mac::Embed(window, reddy::mac::Content());
+#else
+    (void)window;
+#endif
     return false;
   }
+#if defined(OS_MAC)
   void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override {
     reddy::mac::PageFullscreen(browser->GetIdentifier(), fullscreen);
   }
@@ -444,10 +545,12 @@ class ReddyClient final : public SimpleHandler {
   }
 #endif
   void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, cef_transition_type_t) override {
+    ApplyGuard(frame,filter_->protection);
     if (frame && frame->IsMain())
       ApplyPlayerFilter(frame, filter_->protection.Paused(WebHost(frame->GetURL())));
   }
   void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int) override {
+    ApplyGuard(frame,filter_->protection);
     if (frame && frame->IsMain()) controls_->SyncSave(browser);
     if (frame && frame->IsMain())
       ApplyStyle(frame, filter_->protection.Paused(WebHost(frame->GetURL())));

@@ -113,7 +113,10 @@ void Perform(Action action, int id, const std::string& value) {
         browser->Reload();
       }
       break;
-    case Action::Strict: client->guard().strict = !client->guard().strict.load(); break;
+    case Action::Strict:
+      client->guard().strict = !client->guard().strict.load();
+      ApplyGuard(frame, client->guard());
+      break;
     case Action::Read:
     case Action::Media:
       if (frame && !WebHost(frame->GetURL()).empty()) {

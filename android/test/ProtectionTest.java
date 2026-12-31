@@ -9,7 +9,14 @@ import java.util.stream.Stream;
 public class ProtectionTest {
     public static void main(String[] args) throws Exception {
         Protection p = new Protection(new FileInputStream("res/raw/protection.txt"));
-        assert p.size()>=90;
+        assert p.size()>=2000;
+        Protection nav = new Protection(new FileInputStream("res/raw/protection.txt"));
+        assert nav.adNavigation("video.example","https://a.popads.net/click");
+        assert !nav.adNavigation("video.example","https://popads.net.safe.example/");
+        assert !nav.adNavigation("","https://popads.net/");
+        nav.setAds("video.example",false);
+        assert !nav.adNavigation("video.example","https://popcash.net/");
+        assert nav.ads.get()==1;
         String top = "news.example";
         String ad = "https://ads.doubleclick.net/a";
         assert !p.block(top,ad,true);

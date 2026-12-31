@@ -7,3 +7,8 @@ ytd-banner-promo-renderer,ytm-companion-ad-renderer,ytd-companion-slot-renderer,
  display:none!important
 }
 ytd-rich-item-renderer:has(ytd-ad-slot-renderer),ytm-rich-item-renderer:has(ytm-ad-slot-renderer){display:none!important}
+/* Hide ad placements, leaving cookie consent and playback controls accessible. */
+[data-ad-unit],iframe[id^="google_ads_iframe_"],iframe[src*="//ads.exoclick.com/"],
+.advertisement-banner,.popunder-ad,.adsbyexoclick,.adsterra-banner,
+ytd-promoted-sparkles-text-search-renderer,ytm-promoted-sparkles-text-search-renderer,
+ytd-in-feed-ad-layout-renderer,ytm-promoted-sparkles-web-renderer{display:none!important}
