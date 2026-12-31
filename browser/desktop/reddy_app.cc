@@ -593,6 +593,12 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
 
  private:
 #if defined(OS_WIN)
+  static constexpr int kGoogle = kTabMenu + 170;
+  static constexpr const char* google_urls[] = {
+    "https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmail.google.com%2F",
+    "https://accounts.google.com/AddSession?continue=https%3A%2F%2Fmail.google.com%2F",
+    "https://mail.google.com/", "https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fdrive.google.com%2F",
+    "https://classroom.google.com/", "https://meet.google.com/"};
   bool QuickActions(CefRefPtr<CefBrowser> browser) {
     auto host = browser->GetHost();
     HWND owner = GetAncestor(host->GetWindowHandle(), GA_ROOT);
@@ -606,6 +612,17 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
     AppendMenuW(menu, MF_STRING, kAudio, host->IsAudioMuted() ? L"&Unmute tab" : L"&Mute tab");
     AppendMenuW(menu, MF_STRING | (state->saveEnergy ? MF_CHECKED : MF_UNCHECKED),
                 kPower, L"&Energy Saver");
+    if (!host->GetRequestContext()->GetCachePath().empty()) {
+      HMENU accounts = CreatePopupMenu();
+      if (accounts) {
+        int id = kGoogle;
+        for (auto title : {L"Choose Gmail account", L"Sign in or add account", L"Gmail",
+                           L"Choose Drive account", L"Classroom", L"Meet"})
+          AppendMenuW(accounts, MF_STRING, static_cast<UINT_PTR>(id++), title);
+        if (!AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(accounts),
+                         L"&Google accounts (current tab)")) DestroyMenu(accounts);
+      }
+    }
     HMENU commands = nullptr;
     for (int i = 0; i < reddy::command_count; ++i) {
       if (i == reddy::action_count || i == reddy::page_start) commands = nullptr;
@@ -628,6 +645,12 @@ class TabControls final : public CefContextMenuHandler, public CefKeyboardHandle
                                       rect.left+(rect.right-rect.left)/2, rect.top+64, 0, owner, nullptr);
     DestroyMenu(menu);
     if (!choice || !browser->IsValid() || !IsWindow(owner) || GetForegroundWindow()!=owner) return true;
+    if (choice >= kGoogle && choice < kGoogle+6) {
+      auto frame = browser->GetMainFrame();
+      if (frame && !host->GetRequestContext()->GetCachePath().empty())
+        frame->LoadURL(google_urls[choice-kGoogle]);
+      return true;
+    }
     if (choice >= kGrid && choice <= kRecent) Show(browser,choice);
     else if (choice == kAudio) host->SetAudioMuted(!host->IsAudioMuted());
     else if (choice == kPower) {

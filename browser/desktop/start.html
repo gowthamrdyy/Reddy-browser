@@ -12,12 +12,11 @@
 <body>
 <header>
   <div class="time"><time id="clock"></time><div id="date"></div></div>
-  <div class="tools glass">
-    <button id="connect" aria-label="Protection and connection" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6"/></svg><span>Protection</span></button>
-    <button id="study" aria-haspopup="dialog" hidden>Study</button>
-    <button id="badge" aria-haspopup="dialog" aria-label="Personalize this profile" hidden>●</button>
-    <button id="size" aria-label="Large start page text" aria-pressed="false">Aa</button>
-  </div>
+  <nav class="accountNav" aria-label="Google apps">
+    <a href="https://mail.google.com/" rel="noreferrer">Gmail</a>
+    <button id="campus" aria-label="Student apps" title="Student apps" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></button>
+    <button id="account" class="glass" aria-label="Google accounts" aria-haspopup="dialog" title="Sign in or switch Google account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg></button>
+  </nav>
 </header>
 <main>
   <h1 class="brand"><img alt="" src="@mark@">Reddy<span id="privateLabel" hidden>Private</span></h1>
@@ -52,18 +51,25 @@
   <p id="privateNote" hidden>Close every private window to end this session. Downloaded files stay on your device. Sites and network providers can still see activity.</p>
 </main>
 <footer>
-  <span>0.7 Alpha 6  ·  Use sample data only</span>
+  <span>Reddy 0.9  ·  Test build</span>
   <button class="glass" id="custom" aria-haspopup="dialog" aria-label="Customize start page"><svg viewBox="0 0 24 24"><path d="M3 7h9m4 0h5M3 17h4m4 0h10M14 4v6M9 14v6"/></svg><span>Customize</span></button>
 </footer>
 <dialog aria-labelledby="title">
   <header><h2 id="title">Customize</h2><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button></header>
   <input id="filterSettings" type="search" placeholder="Find a setting" aria-label="Find a setting">
   <section id="looks">
+  <div class="tools">
+    <button id="connect" aria-label="Protection and connection" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6"/></svg><span>Protection</span></button>
+    <button id="study" aria-haspopup="dialog" hidden>Study</button>
+    <button id="badge" aria-haspopup="dialog" aria-label="Personalize this profile" hidden>●</button>
+    <button id="size" aria-label="Large start page text" aria-pressed="false">Aa</button>
+  </div>
+
     <div class="line">Finish<div id="finish"><button>Glass</button><button>Light</button><button>Dark</button><button>AMOLED</button></div></div>
     <label class="line">Custom accent<input id="customColor" type="color" value="#9de1bb"></label>
     <label class="line">Save energy on new tabs<input id="eco" type="checkbox"></label>
     <label class="line">Follow wallpaper<input id="follow" type="checkbox" checked></label>
-    <div class="line" id="toolRow">Toolbar<button id="arrange">Reorder tools</button></div>
+    <div class="line" id="toolRow">Start page tools<button id="arrange">Reorder tools</button></div>
     <div id="sortTools" hidden></div>
   </section>
   <div class="choices">
@@ -190,6 +196,29 @@
     </section>
   </div>
   <div id="deskStatus" role="status"></div>
+</dialog>
+<dialog id="accountPanel" class="launcher" aria-labelledby="accountsTitle">
+  <header><h2 id="accountsTitle">Google accounts</h2><button aria-label="Close accounts" data-dismiss>✕</button></header>
+  <p>Choose an account on Google. Your Reddy profile stays the same.</p>
+  <a class="primary" href="https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmail.google.com%2F" rel="noreferrer">Choose Gmail account <span>→</span></a>
+  <a href="https://accounts.google.com/AddSession?continue=https%3A%2F%2Fmail.google.com%2F" rel="noreferrer">Sign in or add account <span>＋</span></a>
+  <a href="https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fdrive.google.com%2F" rel="noreferrer">Choose Drive account <span>→</span></a>
+  <a href="https://myaccount.google.com/" rel="noreferrer">Manage Google account <span>↗</span></a>
+  <small>If Google blocks sign-in, use a supported browser. Sessions stay separate.</small>
+</dialog>
+<dialog id="campusPanel" class="launcher" aria-labelledby="campusTitle">
+  <header><h2 id="campusTitle">Student apps</h2><button aria-label="Close apps" data-dismiss>✕</button></header>
+  <div class="appGrid">
+    <a href="https://classroom.google.com/" rel="noreferrer">Classroom</a>
+    <a href="https://drive.google.com/" rel="noreferrer">Drive</a>
+    <a href="https://meet.google.com/" rel="noreferrer">Meet</a>
+    <a href="https://calendar.google.com/" rel="noreferrer">Calendar</a>
+    <a href="https://docs.google.com/" rel="noreferrer">Docs</a>
+    <a href="https://swayam.gov.in/" rel="noreferrer">SWAYAM</a>
+    <a href="https://nptel.ac.in/" rel="noreferrer">NPTEL</a>
+    <a href="https://scholar.google.com/" rel="noreferrer">Scholar</a>
+  </div>
+  <button id="pinPortal">＋ Pin your college portal</button>
 </dialog>
 <script>@controller@</script>
 </body></html>

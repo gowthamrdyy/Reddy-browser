@@ -101,17 +101,29 @@ int main(int argc, char** argv) {
     NSDictionary* stableRows = [[shell valueForKey:@"rows"] copy];
     assert(stableRows.count == 12);
     assert(NSMinX(shell.content.frame) == 8);
+    NSView* toggle = [shell valueForKey:@"side"];
+    NSView* accounts = [shell valueForKey:@"accounts"];
+    NSRect toggleBox = [toggle convertRect:toggle.bounds toView:nil];
+    NSRect accountBox = [accounts convertRect:accounts.bounds toView:nil];
     for (int i=0; i<20; ++i) {
       int number = 1+(i*7)%12;
       assert(Select(number) && selected==number);
       for (RDTab* tab in shell.tabs) assert(tab.view.hidden == (tab.number!=number));
       if (i==9) {
         [shell toggle:nil];
-        assert(NSMinX(shell.content.frame) == 56);
+        assert(NSMinX(shell.content.frame) == 212);
       }
       NSDictionary* currentRows = [shell valueForKey:@"rows"];
       NSView* indicator = [shell valueForKey:@"selectionMark"];
       NSView* selectedRow = [currentRows[@(number)] firstObject];
+      NSButton* closeButton = currentRows[@(number)][1];
+      assert(!closeButton.hidden && closeButton.tag == number);
+      assert(NSWidth(closeButton.frame)>=32 && NSHeight(closeButton.frame)>=32);
+      assert(NSContainsRect(selectedRow.frame,closeButton.frame));
+      assert(NSEqualRects(toggleBox,[toggle convertRect:toggle.bounds toView:nil]));
+      assert(NSEqualRects(accountBox,[accounts convertRect:accounts.bounds toView:nil]));
+      NSView* addTab = [shell valueForKey:@"add"];
+      assert(!NSIntersectsRect(toggleBox,[addTab convertRect:addTab.bounds toView:nil]));
       assert(!indicator.hidden);
       if (i < 9) assert(NSMidX(indicator.frame) == NSMidX(selectedRow.frame));
       else assert(NSMidY(indicator.frame) == NSMidY(selectedRow.frame));

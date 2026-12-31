@@ -824,3 +824,26 @@
     if (match) { event.preventDefault(); location.assign(match.origin); }
   });
 })();
+
+;(() => {
+  const byId = id => document.getElementById(id);
+  if (!document.getElementById || !byId('account') || location.hash === '#private') return;
+  for (const id of ['account','campus']) {
+    const dialog = byId(id+'Panel');
+    byId(id).onclick = () => {
+      byId('pinPortal').hidden = byId('add').hidden;
+      dialog.showModal();
+    };
+    dialog.querySelector('[data-dismiss]').onclick = () => dialog.close();
+    dialog.addEventListener('click', event => {
+      if (event.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right ||
+          event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+    });
+  }
+  byId('pinPortal').onclick = () => {
+    byId('campusPanel').close();
+    byId('add').click();
+  };
+})();

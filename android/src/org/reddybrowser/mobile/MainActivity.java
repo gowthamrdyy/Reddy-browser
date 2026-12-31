@@ -250,6 +250,10 @@ public class MainActivity extends Activity {
             return false;
         });
         top.addView(input,new LinearLayout.LayoutParams(0,dp(43),1));
+        if(!temporary){
+            ImageButton accounts=icon(R.drawable.account_circle,"Google accounts and profiles",v->accounts());
+            top.addView(accounts,dp(48),dp(48));
+        }
         shield = icon(R.drawable.protect,"Protection",v -> protectionPanel());
         top.addView(shield,dp(48),dp(48));
         star = icon(R.drawable.star,"Bookmark",v -> bookmark());
@@ -542,6 +546,7 @@ public class MainActivity extends Activity {
         homeIdentity=identity;
         identity.setTextColor(GRAY);
         if(temporary)identity.setOnClickListener(v->privateInfo());
+        else identity.setOnClickListener(v->accounts());
         center.addView(identity,MATCH,dp(48));
         if(!temporary && !preferences.getBoolean("setup11",false)){
             LinearLayout setup=row(false);
@@ -4243,12 +4248,42 @@ public class MainActivity extends Activity {
         return super.onKeyShortcut(key,event);
     }
 
+    private void googlePage(String address){
+        if(temporary || clearing || current==null)return;
+        if(current.url.isEmpty() && current.web==null)navigate(address);
+        else openHeld(address,false);
+    }
+    private void accounts(){
+        if(temporary)return;
+        Sheet panel=new Sheet("Accounts");
+        String chooser="https://accounts.google.com/AccountChooser?continue=";
+        String mail=android.net.Uri.encode("https://mail.google.com/");
+        panel.group("Google · choose on Google's page");
+        panel.item("Choose Gmail account",R.drawable.account_circle,true,()->googlePage(chooser+mail));
+        panel.item("Sign in or add account",R.drawable.add,true,()->googlePage("https://accounts.google.com/AddSession?continue="+mail));
+        panel.item("Gmail",R.drawable.forward,true,()->googlePage("https://mail.google.com/"));
+        panel.item("Choose Drive account",R.drawable.folder,true,()->googlePage(chooser+android.net.Uri.encode("https://drive.google.com/")));
+        panel.item("Classroom",R.drawable.tabs,true,()->googlePage("https://classroom.google.com/"));
+        panel.item("Meet",R.drawable.media,true,()->googlePage("https://meet.google.com/"));
+        panel.item("Open Gmail in Chrome · separate sign-in",R.drawable.forward,true,()->{
+            try {
+                startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(chooser+mail)).setPackage("com.android.chrome"));
+            }catch(android.content.ActivityNotFoundException | SecurityException unavailable){
+                tip("Open Gmail in a supported external browser");
+            }
+        });
+        panel.group("Browser · separate tabs and site data");
+        panel.item("Switch Reddy profile",R.drawable.account_circle,true,this::profiles);
+        panel.present();
+    }
     private void quickActions(){
         Sheet s=new Sheet("Quick Actions");
         s.item("New tab",R.drawable.add,true,this::addTab);
         s.item("Search tabs",R.drawable.tabs,true,this::listTabs);
         if(!restricted()){
             s.item("Reopen closed tab",R.drawable.refresh,!closed.isEmpty(),this::reopen);
+            s.item("Google accounts and profiles",R.drawable.account_circle,true,this::accounts);
             s.item("Session Spaces",R.drawable.folder,true,this::spaces);
             boolean islands=preferences.getBoolean("islands",false);
             s.item("Tab Islands · "+(islands?"On":"Off"),R.drawable.tabs,true,()->{

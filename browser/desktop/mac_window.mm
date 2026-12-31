@@ -159,7 +159,12 @@ static void HoverTab(RDButton* button, BOOL inside);
 }
 - (void)mouseEntered:(NSEvent*)event {
   if (self.action == NSSelectorFromString(@"choose:")) HoverTab(self,YES);
-  if (self.enabled) [self shade:[NSColor.labelColor colorWithAlphaComponent:.12]];
+  if (self.enabled) {
+    BOOL close = self.action == NSSelectorFromString(@"closeTab:");
+    NSColor* tint = close ? NSColor.systemRedColor : NSColor.labelColor;
+    NSColor* base = self.fill ?: NSColor.clearColor;
+    [self shade:[base blendedColorWithFraction:(close ? .19 : .10) ofColor:tint] ?: base];
+  }
 
 }
 - (void)mouseExited:(NSEvent*)event { if (self.action == NSSelectorFromString(@"choose:")) HoverTab(self,NO); [self shade:self.fill ?: NSColor.clearColor]; }
@@ -249,6 +254,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   NSImageView* _thumb;
   __weak RDButton* _hoverButton;
   uint64_t _ticket;
+  NSTimeInterval _lastPreview;
   NSString* _finish;
   NSColor* _accent;
   __weak NSScrollView* _downloadList;
@@ -268,7 +274,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   NSTextField *_address, *_brand, *_section, *_profileName, *_error;
   NSImageView *_logo, *_identity;
   RDButton *_side, *_back, *_forward, *_refresh, *_homeButton, *_bookmark, *_shield,
-           *_more, *_add, *_overview, *_library, *_downloads, *_media;
+           *_more, *_add, *_overview, *_library, *_downloads, *_media, *_accounts;
   NSPopover* _popover;
   NSMutableArray<NSString*> *_saved, *_closed, *_history;
   NSMutableDictionary<NSNumber*, NSDictionary*>* _transfers;
@@ -371,6 +377,9 @@ static void HoverTab(RDButton* button, BOOL inside) {
   for (NSView* v in @[_brand,_section,_profileName]) [_rail addSubview:v];
   _scroll = [[RDTabScroll alloc] initWithFrame:NSZeroRect];
   _scroll.drawsBackground = NO;
+  _scroll.contentView.postsBoundsChangedNotifications = YES;
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(stripScrolled:)
+      name:NSViewBoundsDidChangeNotification object:_scroll.contentView];
   _scroll.scrollerStyle = NSScrollerStyleOverlay;
   _scroll.documentView = [[NSView alloc] initWithFrame:NSZeroRect];
   [_rail addSubview:_scroll];
@@ -390,6 +399,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _divider.onMove = ^(CGFloat position) { [weakShell resizeSplit:position]; };
   [root addSubview:_divider];
   _media = [self button:@"play.rectangle" name:@"Media and reading" parent:_bar click:@selector(media:)];
+  _accounts = [self button:@"person.crop.circle" name:@"Google accounts and browser profiles" parent:_bar click:@selector(accounts:)];
   _more = [self button:@"ellipsis.circle" name:@"Reddy menu" parent:_bar click:@selector(menu:)];
   _bookmark = [self button:@"bookmark" name:@"Save or remove bookmark" parent:_location click:@selector(save:)];
   _add = [self button:@"plus" name:@"New tab" parent:_rail click:@selector(newTab:)];
@@ -457,10 +467,13 @@ static void HoverTab(RDButton* button, BOOL inside) {
       [NSAppearance appearanceNamed:[_finish isEqual:@"Light"] ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
   [self layout];
 }
+- (void)stripScrolled:(NSNotification*)note { [self hideHover]; }
 - (void)hideHover {
   if (!_hoverButton && _hoverCard.hidden) return;
   ++_ticket;
   _hoverButton = nil;
+  if (!_hoverCard.hidden) _lastPreview = NSProcessInfo.processInfo.systemUptime;
+  [_hoverCard.layer removeAnimationForKey:@"arrival"];
   _hoverCard.hidden = YES;
   _thumb.image = nil;
   RequestHover(0,0);
@@ -473,7 +486,9 @@ static void HoverTab(RDButton* button, BOOL inside) {
       button.tag == _current.number || !_window.isKeyWindow) return;
   _hoverButton = button;
   uint64_t ticket = ++_ticket;
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 280*NSEC_PER_MSEC),dispatch_get_main_queue(), ^{
+  // Wait on first entry, shorten the delay when scanning adjacent tabs.
+  int64_t delay = NSProcessInfo.processInfo.systemUptime - _lastPreview < .42 ? 60 : 190;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay*NSEC_PER_MSEC),dispatch_get_main_queue(), ^{
     if (ticket == self->_ticket && self->_hoverButton == button && button.window == self->_window && self->_window.isKeyWindow)
       RequestHover((int)button.tag,ticket);
   });
@@ -483,12 +498,13 @@ static void HoverTab(RDButton* button, BOOL inside) {
   if (!image || _privateMode || !button || button.tag != number || ticket != _ticket ||
       _video || button.window != _window || !_window.isKeyWindow || ![self tab:number]) return;
   NSRect rect = [button convertRect:button.bounds toView:_window.contentView];
-  CGFloat x = _vertical ? NSMaxX(rect)+12 : MIN(NSMinX(rect),_window.contentView.bounds.size.width-234);
+  CGFloat x = _vertical ? NSMaxX(rect)+12 : MAX(8.,MIN(NSMinX(rect),_window.contentView.bounds.size.width-234));
   CGFloat y = _vertical ? MAX(12.,NSMidY(rect)-69) : NSMinY(rect)-147;
   _hoverCard.frame = NSMakeRect(x,y,224,138);
   _hoverCard.layer.backgroundColor = _tile.CGColor;
   _thumb.image = image;
   _hoverCard.hidden = NO;
+  RevealControl(_hoverCard,4);
 }
 - (void)windowDidResignKey:(NSNotification*)notification { [self hideHover]; [self forgetSuggestions]; [self cancelOnline]; _suggestions.hidden = YES; }
 - (void)layout {
@@ -519,15 +535,17 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _location.layer.borderWidth = 1;
   _section.textColor = _quiet;
   _profileName.textColor = _tint;
+  _accounts.contentTintColor = _tint;
   _add.fill = [_tint colorWithAlphaComponent:.12];
   _add.contentTintColor = _tint;
   _shield.contentTintColor = _tint;
   for (RDButton* b in @[_side,_back,_forward,_refresh,_homeButton,_more,_bookmark,
                           _overview,_library,_downloads,_media]) b.contentTintColor = _ink;
   CGFloat w = _window.contentView.bounds.size.width, h = _window.contentView.bounds.size.height;
-  CGFloat left = _vertical ? 56 : 8, top = _vertical ? 56 : 97;
-  _rail.frame = _vertical ? NSMakeRect(0,0,left,h) : NSMakeRect(0,h-44,w,44);
-  _bar.frame = NSMakeRect(left,h-top,w-left-8,54);
+  // The toolbar never moves under the pointer. Only the tab rail changes orientation.
+  CGFloat left = _vertical ? 212 : 8, top = _vertical ? 54 : 98;
+  _rail.frame = _vertical ? NSMakeRect(0,0,left,h-54) : NSMakeRect(0,h-98,w,44);
+  _bar.frame = NSMakeRect(84,h-54,w-92,54);
   NSRect viewport = _video ? _window.contentView.bounds : NSMakeRect(left,8,w-left-8,h-top-8);
   if (!NSEqualRects(_content.frame,viewport)) _content.frame = viewport;
   _bar.hidden = _rail.hidden = _video != nil;
@@ -543,29 +561,35 @@ static void HoverTab(RDButton* button, BOOL inside) {
   _brand.frame = NSMakeRect(52,h-79,140,26);
   _profileName.frame = _vertical ? NSMakeRect(20,20,100,19) : NSMakeRect(w-238,10,77,20);
   _section.frame = NSMakeRect(20,h-174,120,16);
-  if (_vertical) _add.frame = NSMakeRect(10,h-84,36,36);
+  if (_vertical) _add.frame = NSMakeRect(164,h-98,36,36);
+  _side.toolTip = _vertical ? @"Show horizontal tabs" : @"Show sidebar";
+  [_side setAccessibilityLabel:_side.toolTip];
+  _side.fill = _vertical ? [_tint colorWithAlphaComponent:.16] : NSColor.clearColor;
+  _section.hidden = !_vertical;
+  _section.frame = NSMakeRect(14,h-89,96,18);
   _add.title = @"";
   _add.imagePosition = NSImageOnly;
-  _overview.frame = _vertical ? NSMakeRect(12,h-120,32,32) : NSMakeRect(w-48,6,32,32);
-  _library.frame = _vertical ? NSMakeRect(12,52,32,32) : NSMakeRect(w-126,6,32,32);
-  _downloads.frame = _vertical ? NSMakeRect(12,12,32,32) : NSMakeRect(w-87,6,32,32);
-  _scroll.frame = _vertical ? NSMakeRect(5,90,46,h-216) : NSMakeRect(88,2,w-377,40);
+  _overview.frame = _vertical ? NSMakeRect(122,h-96,32,32) : NSMakeRect(w-48,6,32,32);
+  _library.frame = _vertical ? NSMakeRect(12,12,32,32) : NSMakeRect(w-126,6,32,32);
+  _downloads.frame = _vertical ? NSMakeRect(54,12,32,32) : NSMakeRect(w-87,6,32,32);
+  _scroll.frame = _vertical ? NSMakeRect(6,54,200,h-160) : NSMakeRect(8,2,w-305,40);
   _scroll.hasVerticalScroller = _vertical;
   _scroll.hasHorizontalScroller = !_vertical;
   CGFloat width = _bar.bounds.size.width;
-  CGFloat x = _vertical ? 36 : 0;
+  CGFloat x = 0;
   for (NSButton* b in @[_side,_back,_forward,_refresh,_homeButton]) {
     b.frame = NSMakeRect(x,11,31,32);
     x += 33;
   }
-  _location.frame = NSMakeRect(x+6,9,width-x-157,36);
+  _location.frame = NSMakeRect(x+6,9,width-x-193,36);
   _identity.frame = NSMakeRect(11,10,16,16);
   _address.frame = NSMakeRect(34,8,_location.bounds.size.width-72,19);
   _bookmark.frame = NSMakeRect(_location.bounds.size.width-33,3,30,30);
-  _study.frame = NSMakeRect(width-143,11,32,32);
+  _study.frame = NSMakeRect(width-179,11,32,32);
   _study.contentTintColor = _tint;
-  _shield.frame = NSMakeRect(width-107,11,32,32);
-  _media.frame = NSMakeRect(width-71,11,32,32);
+  _shield.frame = NSMakeRect(width-143,11,32,32);
+  _accounts.frame = NSMakeRect(width-71,11,32,32);
+  _media.frame = NSMakeRect(width-107,11,32,32);
   _more.frame = NSMakeRect(width-35,11,32,32);
   _line.frame = NSMakeRect(x+16,6,_location.bounds.size.width-20,2);
   _line.layer.backgroundColor = _tint.CGColor;
@@ -701,7 +725,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
     _add.frame = NSMakeRect(NSMinX(_scroll.frame) + end + 8,6,32,32);
   }
   CGFloat height = _vertical ? MAX(_scroll.bounds.size.height,unit*_tabs.count) : 40;
-  NSRect listFrame = NSMakeRect(0,0,_vertical ? 46 : MAX(_scroll.bounds.size.width,unit*_tabs.count),height);
+  NSRect listFrame = NSMakeRect(0,0,_vertical ? 200 : MAX(_scroll.bounds.size.width,unit*_tabs.count),height);
   if (!NSEqualRects(list.frame,listFrame)) list.frame = listFrame;
   NSUInteger i = 0;
   for (RDTab* item in _tabs) {
@@ -714,7 +738,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
       RDButton* x = [self button:@"xmark" name:@"Close" parent:list click:@selector(closeTab:)];
       button.tag = x.tag = item.number;
       button.image = nil;
-      x.image = Symbol(@"xmark",10);
+      x.image = Symbol(@"xmark",12);
       NSImageView* glyph = [NSImageView imageViewWithImage:Symbol(@"globe")];
       glyph.frame = NSMakeRect(11,9,16,16);
       NSTextField* caption = Label(title,12.5,NSFontWeightRegular);
@@ -727,13 +751,13 @@ static void HoverTab(RDButton* button, BOOL inside) {
     RDButton* close = parts[1];
     NSImageView* icon = parts[2];
     NSTextField* text = parts[3];
-    NSRect frame = _vertical ? NSMakeRect(3,height-40*(i+1)+2,38,36) : NSMakeRect(i*unit,3,unit-4,34);
+    NSRect frame = _vertical ? NSMakeRect(3,height-40*(i+1)+2,194,36) : NSMakeRect(i*unit,3,unit-4,34);
 
     if (!NSEqualRects(row.frame,frame)) {
       row.frame = frame;
-      text.hidden = close.hidden = _vertical;
-      text.frame = NSMakeRect(34,8,MAX(0.,frame.size.width-65),19);
-      close.frame = NSMakeRect(NSMaxX(frame)-27,NSMidY(frame)-11,22,22);
+      text.hidden = close.hidden = NO;
+      text.frame = NSMakeRect(34,8,MAX(0.,frame.size.width-73),19);
+      close.frame = NSMakeRect(NSMaxX(frame)-34,NSMidY(frame)-16,32,32);
     }
     if (item == t) {
       // Retarget from the visible position on rapid keyboard or pointer switches.
@@ -794,6 +818,8 @@ static void HoverTab(RDButton* button, BOOL inside) {
 
 - (void)choose:(NSButton*)button { [self activate:[self tab:(int)button.tag]]; }
 - (void)toggle:(id)sender { _vertical = !_vertical; [self persist]; [self layout];
+  [_rail.layer removeAnimationForKey:@"slide"];
+  [_rail.layer removeAnimationForKey:@"rail"];
   if (!ReducedMotion()) {
     CABasicAnimation* fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
     fade.fromValue = @(_rail.layer.presentationLayer ? _rail.layer.presentationLayer.opacity : 0.84f);
@@ -801,7 +827,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
     fade.duration = MotionTime(_rail,.18);
     CABasicAnimation* slide = [CABasicAnimation animationWithKeyPath:
         (_vertical ? @"transform.translation.x" : @"transform.translation.y")];
-    slide.fromValue = _vertical ? @(-12) : @8;
+    slide.fromValue = _vertical ? @(-8) : @5;
     slide.toValue = @0;
     slide.timingFunction = [CAMediaTimingFunction functionWithControlPoints:.2f :.8f :.2f :1.f];
     slide.duration = MotionTime(_rail,.21);
@@ -815,6 +841,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 - (void)closeTab:(id)sender {
   int number = [sender isKindOfClass:RDButton.class] ? (int)[sender tag] : _current.number;
   [_popover close];
+  [self hideHover];
   Perform(Action::Close,number);
 }
 - (void)reopen:(id)sender {
@@ -1825,6 +1852,40 @@ static void HoverTab(RDButton* button, BOOL inside) {
   [NSPasteboard.generalPasteboard clearContents];
   [NSPasteboard.generalPasteboard setString:result forType:NSPasteboardTypeString];
 }
+- (void)externalMail:(id)sender {
+  if (_privateMode) return;
+  NSURL* safari = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.Safari"];
+  if (!safari) { NSBeep(); return; }
+  NSURL* mail = [NSURL URLWithString:@"https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmail.google.com%2F"];
+  [NSWorkspace.sharedWorkspace openURLs:@[mail] withApplicationAtURL:safari
+      configuration:[NSWorkspaceOpenConfiguration configuration] completionHandler:nil];
+}
+- (void)accounts:(id)sender {
+  [self hideHover];
+  [_popover close];
+  NSMenu* menu = [[NSMenu alloc] init];
+  if (!_privateMode) {
+    for (NSArray<NSString*>* row in @[
+      @[@"Choose Gmail account…",@"person.2",@"https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmail.google.com%2F"],
+      @[@"Sign in or add account…",@"person.badge.plus",@"https://accounts.google.com/AddSession?continue=https%3A%2F%2Fmail.google.com%2F"],
+      @[@"Gmail",@"envelope",@"https://mail.google.com/"],
+      @[@"Choose Drive account…",@"folder",@"https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fdrive.google.com%2F"],
+      @[@"Classroom",@"graduationcap",@"https://classroom.google.com/"],
+      @[@"Meet",@"video",@"https://meet.google.com/"]]) {
+      [self add:menu title:row[0] icon:row[1] click:@selector(openSaved:) key:@""].representedObject = row[2];
+    }
+    [self add:menu title:@"Open Gmail in Safari (separate sign-in)" icon:@"safari" click:@selector(externalMail:) key:@""];
+    [menu addItem:NSMenuItem.separatorItem];
+  }
+  [self add:menu title:@"Browser profiles · separate site data" icon:@"" click:nullptr key:@""];
+  NSInteger index = 0;
+  for (NSString* name in @[@"Personal",@"Work",@"Study",@"Private"]) {
+    NSMenuItem* item = [self add:menu title:name icon:@"person.crop.circle" click:@selector(openProfile:) key:@""];
+    item.tag = index++;
+    if ([name isEqual:_profile]) { item.action = nullptr; item.state = NSControlStateValueOn; }
+  }
+  [self show:menu at:_accounts];
+}
 - (void)toggleIslands:(id)sender {
   _islands = !_islands;
   [self persist];
@@ -1871,7 +1932,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   [self add:menu title:@"Privacy Screen" icon:@"eye.slash" click:@selector(cover:) key:@"K"];
   [self add:menu title:@"Reopen closed tab" icon:@"arrow.uturn.backward" click:@selector(reopen:) key:@"T"];
   [self add:menu title:@"Floating tab list" icon:@"list.bullet" click:@selector(overview:) key:@""];
-  [self add:menu title:_vertical ? @"Use horizontal tabs" : @"Use compact vertical tabs" icon:@"sidebar.left"
+  [self add:menu title:_vertical ? @"Use horizontal tabs" : @"Show sidebar" icon:@"sidebar.left"
          click:@selector(toggle:) key:@""];
   [menu addItem:NSMenuItem.separatorItem];
   [self add:menu title:@"Bookmarks and history" icon:@"book" click:@selector(library:) key:@""];
@@ -1895,7 +1956,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
 }
 - (void)about:(id)sender {
   [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionApplicationName:@"Reddy",
-      NSAboutPanelOptionApplicationVersion:@"0.9.0",NSAboutPanelOptionVersion:@"",
+      NSAboutPanelOptionApplicationVersion:@"0.9.0",NSAboutPanelOptionVersion:@"60",
       @"Copyright":@"Developer preview · Use sample data only"}];
 }
 - (void)installMenu {
@@ -1927,6 +1988,7 @@ static void HoverTab(RDButton* button, BOOL inside) {
   if (!_privateMode && [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:@"com.apple.Passwords"])
     [self add:edit title:@"Open Apple Passwords" icon:@"key" click:@selector(passwords:) key:@"P"];
   [self add:edit title:@"Find…" icon:@"" click:@selector(find:) key:@"f"];
+  [self add:view title:@"Accounts and Profiles" icon:@"" click:@selector(accounts:) key:@"G"];
   [self add:view title:@"Quick Actions" icon:@"" click:@selector(quickActions:) key:@"k"];
   [self add:view title:@"Privacy Screen" icon:@"" click:@selector(cover:) key:@"K"];
   [self add:view title:@"Open Location" icon:@"" click:@selector(focus:) key:@"l"];
