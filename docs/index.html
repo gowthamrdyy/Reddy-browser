@@ -14,10 +14,12 @@
 <meta property="og:description" content="Take the interactive tour for Mac, Windows and Android.">
 <meta name="twitter:card" content="summary_large_image">
 <script>
-  // Mark the first visit before paint. Never leave a blocking cover on script failure.
+  // Play on every refresh, but let direct section links open immediately.
   try {
-    if (!location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches &&
-        localStorage.getItem('reddy:reduce')!=='true' && !navigator.connection?.saveData && !sessionStorage.getItem('reddy:flight:1')) {
+    const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    if ((reload || !location.hash || location.hash === '#home') &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        localStorage.getItem('reddy:reduce')!=='true' && !navigator.connection?.saveData) {
       document.documentElement.classList.add('opening');
       setTimeout(() => document.documentElement.classList.remove('opening'), 6600);
     }

@@ -199,7 +199,6 @@
       limit=setTimeout(finish,5500);
       prepare();started=performance.now();
       draw(started);
-      try{sessionStorage.setItem('reddy:flight:1','seen')}catch{}
     }catch{finish()}
   }
   if(!ctx||!dialog.showModal){replay.hidden=true;finish();return}
@@ -213,5 +212,5 @@
   addEventListener('pagehide',finish);
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&dialog.open)finish()});
   reduce.addEventListener('change',()=>{if(reduce.matches&&dialog.open)finish()});
-  if(root.contains('opening')&&scrollY<4)play();else finish();
+  if(root.contains('opening'))play();else finish();
 })();

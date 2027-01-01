@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 url = Path('docs/index.html').resolve().as_uri()
 with sync_playwright() as p:
     browser = p.chromium.launch(channel='chrome', chromium_sandbox=True)
-    # Check first entry separately from repeat visits and reduced motion.
+    # Check automatic playback on entry and refresh, separately from manual replay.
     for width, height in [(1440, 900), (390, 844)]:
         page = browser.new_page(viewport=dict(width=width, height=height), reduced_motion='no-preference',
                                 is_mobile=width==390, has_touch=width==390)
@@ -31,6 +31,9 @@ with sync_playwright() as p:
         assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         assert page.locator('#watch').bounding_box()['y'] < height
         page.reload()
+        expect(cover).to_be_visible()
+        expect(page.locator('.sound')).to_have_attribute('aria-pressed', 'false')
+        page.locator('#skip').click()
         expect(cover).to_be_hidden()
         page.locator('#replay').click()
         expect(cover).to_be_visible()
@@ -45,6 +48,13 @@ with sync_playwright() as p:
         expect(page.locator('#replay')).to_be_focused()
         page.locator('#replay').click()
         page.keyboard.press('Escape')
+        expect(cover).to_be_hidden()
+        page.goto('about:blank')
+        page.goto(url + '#download')
+        expect(cover).to_be_hidden()
+        page.reload()
+        expect(cover).to_be_visible()
+        page.locator('#skip').click()
         expect(cover).to_be_hidden()
         assert not errors, errors
         page.close()
@@ -68,10 +78,16 @@ with sync_playwright() as p:
         release['assets'] = [dict(name=name, size=100, state='uploaded')
             for name in ['SHA256SUMS.txt','Reddy-Mac-arm64.dmg','Reddy-Windows-x64-Setup.exe','Reddy-Android.apk']]
         page.reload()
+        if w >= 500:
+            page.locator('#skip').click()
+        else:
+            expect(page.locator('#flight')).to_be_hidden()
         page.wait_for_timeout(350)
         assert not page.locator('[data-file][href]').count()
         release['prerelease'] = False
         page.reload()
+        if w >= 500:
+            page.locator('#skip').click()
         expect(page.locator('[data-file][href]')).to_have_count(4)
         page.wait_for_timeout(1100)
         page.screenshot(path=f'build/start-site-{w}.png', full_page=True)
