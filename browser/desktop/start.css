@@ -211,7 +211,7 @@ html[data-photo] body:after{background:linear-gradient(#0006,transparent 23%,tra
 [data-photo] #clock{color:var(--accent);font-size:1.8em}
 [data-photo] form{background:var(--veil);border-color:color-mix(in srgb,var(--accent) 62%,transparent)}
 [data-photo] main{text-shadow:0 2px 6px #0009}
-[data-photo] .brand img{display:none}
+[data-photo] .brand img{filter:drop-shadow(0 3px 9px #0004)}
 [data-photo] :is(.shortcuts i,.glass){background:var(--veil)}
 /* Layout belongs to the user. Wallpaper metadata never moves the search field. */
 html[data-layout] body main{width:min(668px,100%);margin:0 auto;text-align:center;justify-self:center}

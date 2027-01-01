@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#c12b49" fill-rule="evenodd" d="M6 25Q0 -2 27 13L43 10 50 34 57 10 73 13Q100 -2 94 25L89 35 95 55 78 52 92 67 Q83 82 56 93H44Q16 81 8 67L22 52 5 55 11 35Z M15 37Q31 35 42 47Q23 53 15 37 M85 37Q69 35 58 47Q77 53 85 37 M35 62Q50 58 65 62L50 76Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+<defs>
+ <linearGradient id="dusk" x2="0.23" y2="1"><stop stop-color="#232554"/><stop offset=".55" stop-color="#100e2b"/><stop offset="1" stop-color="#080719"/></linearGradient>
+ <linearGradient id="rim" x2=".2" y2="1"><stop stop-color="#828ac4"/><stop offset=".5" stop-color="#413d70"/><stop offset="1" stop-color="#161633"/></linearGradient>
+ <linearGradient id="sun" x1=".24" x2=".64" y1=".07" y2="1"><stop stop-color="#fff6b8"/><stop offset=".42" stop-color="#ffb065"/><stop offset=".82" stop-color="#ff674b"/><stop offset="1" stop-color="#fa407c"/></linearGradient>
+ <linearGradient id="sky" x1=".04" y1=".53" x2=".82" y2=".35"><stop stop-color="#3934f7"/><stop offset=".28" stop-color="#547bff"/><stop offset=".54" stop-color="#a3cdff"/><stop offset=".81" stop-color="#fff"/><stop offset="1" stop-color="#ffe9e7"/></linearGradient>
+ <linearGradient id="dawn" x1=".1" y1=".85" x2=".77" y2=".14"><stop stop-color="#5e39eb"/><stop offset=".42" stop-color="#b054f9"/><stop offset=".76" stop-color="#ff9474"/><stop offset="1" stop-color="#ffde96"/></linearGradient>
+</defs>
+<rect x="1" y="1" width="126" height="126" rx="30" fill="url(#dusk)" stroke="url(#rim)" stroke-width="1.1"/>
+<g>
+<path fill="url(#sky)" d="M16 87C3 44 52 -1 97 27C70 20 39 39 33 65C51 63 97 35 109 20C99 50 49 86 16 87Z"/>
+<path fill="url(#dawn)" d="M112 41C125 84 76 129 31 101C58 108 89 89 95 63C77 65 31 93 19 108C29 78 79 42 112 41Z"/>
+<path fill="url(#sun)" d="M44 56C45 36 68 26 84 39C72 47 57 54 44 56Z"/>
+</g></svg>

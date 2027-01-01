@@ -42,7 +42,10 @@ jobs:
           ditto -x -k archive/Reddy-macosarm64.zip build/macosarm64
           echo "ready=yes" >> "$GITHUB_OUTPUT"
       - if: steps.source.outputs.ready == 'yes'
-        run: python3 scripts/mac_image.py
+        run: |
+          python3 -m venv "$RUNNER_TEMP/reddy-dmg"
+          "$RUNNER_TEMP/reddy-dmg/bin/python" -m pip install dmgbuild==1.6.7 ds-store==1.3.1 mac-alias==2.2.2
+          "$RUNNER_TEMP/reddy-dmg/bin/python" scripts/mac_image.py
       - uses: actions/upload-artifact@v7
         if: steps.source.outputs.ready == 'yes'
         with:

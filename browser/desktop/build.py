@@ -45,7 +45,7 @@ def landing():
     html = (HERE / 'start.html').read_text(encoding='utf-8')
     html = html.replace('@style@', (HERE / 'start.css').read_text(encoding='utf-8'))
     for key, file, mime in [
-        ('mark', 'design/branding/reverse.svg', 'svg+xml'),
+        ('mark', 'design/branding/orbit.svg', 'svg+xml'),
     ]:
         encoded = base64.b64encode((ROOT / file).read_bytes()).decode('ascii')
         html = html.replace('@' + key + '@', 'data:image/' + mime + ';base64,' + encoded)
@@ -204,7 +204,7 @@ bool ReddyDragPoint(int& x, int& y) {
             data = re.sub(r'(<key>CFBundleIdentifier</key>\s*<string>)([^<]*)(</string>)',
                           lambda m: m[1] + 'org.reddybrowser.dev.' +
                           m[2].replace('cefsimple','reddy') + m[3], data)
-            for key, value in [('CFBundleShortVersionString', '1.0.0'), ('CFBundleVersion', '61')]:
+            for key, value in [('CFBundleShortVersionString', '1.0.0'), ('CFBundleVersion', '62')]:
                 field = f'<key>{key}</key><string>{value}</string>'
                 data, found = re.subn(rf'<key>{key}</key>\s*<string>[^<]*</string>', field, data)
                 if not found:

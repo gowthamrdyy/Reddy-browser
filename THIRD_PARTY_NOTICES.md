@@ -2,7 +2,7 @@
 
 Prototype-only dependencies are pinned in package-lock.json. The runtime includes [React and React DOM](https://github.com/facebook/react) and Scheduler under MIT, plus [Lucide](https://lucide.dev/license) under ISC with MIT-covered Feather-derived icons. Their license texts follow below and are embedded in the standalone file. Development uses [TypeScript](https://github.com/microsoft/TypeScript) under Apache-2.0, [esbuild](https://github.com/evanw/esbuild) under MIT, and type declarations under their respective package licenses. Development packages are excluded from the archive.
 
-Service identifiers are illustrative shortcut labels and local vector representations. No sponsorship or affiliation is implied. Review brand permissions before wider use. The tiger SVGs are original project designs. The landscape images are generated illustrations. No Chromium sources, ad-block engine, filter subscriptions, proprietary codecs, Widevine binary or API keys ship in this preview. Consult docs/ARCHITECTURE.md before introducing them.
+Service identifiers are illustrative shortcut labels and local vector representations. No sponsorship or affiliation is implied. Review brand permissions before wider use. The orbit symbol and original tiger SVGs are original project designs. The landscape images are generated illustrations. No Chromium sources, ad-block engine, filter subscriptions, proprietary codecs, Widevine binary or API keys ship in this preview. Consult docs/ARCHITECTURE.md before introducing them.
 
 ## Native targets
 

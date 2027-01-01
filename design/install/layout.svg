@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 720 460" width="1440" height="920">
+ <image href="../../out/dawn-source.jpg" xlink:href="../../out/dawn-source.jpg" width="720" height="460" preserveAspectRatio="xMidYMid slice"/>
+ <defs>
+ <linearGradient id="frost" x2=".35" y2="1"><stop stop-color="#fbfcff" stop-opacity=".96"/><stop offset="1" stop-color="#e7e7ff" stop-opacity=".79"/></linearGradient>
+ <linearGradient id="veil" x2="0" y2="1"><stop stop-color="#090a1e" stop-opacity=".5"/><stop offset=".64" stop-color="#120e38" stop-opacity="0"/><stop offset="1" stop-color="#090518" stop-opacity=".92"/></linearGradient>
+ <linearGradient id="streak"><stop stop-color="#ffffff" stop-opacity=".1"/><stop offset=".68" stop-color="#ffe5c9"/><stop offset="1" stop-color="#fff"/></linearGradient>
+ </defs>
+ <rect width="720" height="460" fill="url(#veil)"/>
+ <g fill="#fff" text-anchor="middle" font-family="Inter,sans-serif">
+ <text x="360" y="48" font-size="11" letter-spacing="3" fill="#bebee3">REDDY BROWSER</text>
+ <text x="360" y="97" font-size="38" letter-spacing="-1.7" font-weight="700">Welcome to Reddy.</text>
+ <text x="360" y="130" font-size="16" fill="#e2e3ff">Drag Reddy into Applications to install.</text>
+ <g fill="url(#frost)" stroke="#fff" stroke-opacity=".75">
+ <rect x="90" y="166" width="180" height="176" rx="38"/>
+ <rect x="450" y="166" width="180" height="176" rx="38"/>
+ </g>
+ <g fill="none" stroke-linecap="round" stroke-width="4"><path stroke="url(#streak)" d="M294 236H415"/><path stroke="white" stroke-linejoin="round" d="m398 219 18 17-18 17"/></g>
+ <text x="360" y="403" font-size="14">Once copied, eject the disk and open Reddy from Applications.</text>
+ <text x="360" y="431" font-size="11" fill="#d2cfee" letter-spacing="1.3">APPLE SILICON  ·  1.0.0</text>
+ </g>
+</svg>

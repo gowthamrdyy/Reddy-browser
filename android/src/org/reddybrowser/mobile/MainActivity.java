@@ -207,8 +207,8 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(chrome);
         LinearLayout top = addressRow = row(false);
         top.setPadding(dp(6),dp(5),dp(6),dp(5));
-        ImageButton logo = icon(R.drawable.tiger_white,"Show start page",v -> showHome());
-        logo.setColorFilter(temporary?0xff614079:RED);
+        ImageButton logo = icon(R.drawable.orbit_glyph,"Show start page",v -> showHome());
+        logo.setColorFilter(temporary?0xff614079:0xff503edf);
         logo.setOnLongClickListener(v -> { profiles(); return true; });
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setPadding(dp(9),dp(9),dp(9),dp(9));
@@ -507,6 +507,13 @@ public class MainActivity extends Activity {
         name.setLetterSpacing(-.055f);name.setTextColor(temporary?0xff614079:0xff173f44);
         name.setTypeface(inter,android.graphics.Typeface.BOLD);
         wallpaperTitle=name;
+        if(!temporary){
+            ImageView symbol=new ImageView(this);
+            symbol.setImageResource(R.drawable.orbit_tile);
+            LinearLayout.LayoutParams badge=new LinearLayout.LayoutParams(dp(42),dp(42));
+            badge.setMarginEnd(dp(9));
+            mast.addView(symbol,badge);
+        }
         mast.addView(name);
         center.addView(mast,MATCH,dp(90));
         search=pill("Search "+engine().label,R.drawable.search,()->{

@@ -20,8 +20,8 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.repository == 'gowthamrdyy/Reddy-browser' &&
-       github.event.before == '5846ccab5344f99ee0f53a3f994fd6eebfe837e8' &&
-       github.event.head_commit.message == 'Release Reddy Browser 1.0.0 stable (build 61)'))
+       github.event.before == '5173174c959b52cf13f10c0681f5baa63398e1b1' &&
+       github.event.head_commit.message == 'Refresh Reddy 1.0.0 stable with Orbit icons and guided Mac installation (build 62)'))
     steps:
       - run: echo "Stable release checks authorized"
   checks:
@@ -79,9 +79,15 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           grep -F "versionName=\"$version\"" android/AndroidManifest.xml
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then [[ "$version" == 1.0.0 ]]; fi
+          tag="v$version"
+          if [[ "$version" == 1.0.0 ]]; then
+            grep -F 'versionCode="62"' android/AndroidManifest.xml
+            grep -F 'versionCode="62"' android/sites/AndroidManifest.xml
+            tag="v1.0.0-build.62"
+          fi
           cd packages
           mv "Reddy-$version-arm64.dmg" Reddy-Mac-arm64.dmg
           files=(Reddy-Android.apk Reddy-Sites.apk Reddy-Mac-arm64.dmg Reddy-Windows-x64-Setup.exe Reddy-macosarm64.zip Reddy-windows64.zip Reddy-Preview.html)
           sha256sum "${files[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
-          gh release create "v$version" --target "$GITHUB_SHA" --latest --title "Reddy Browser $version" --notes-file ../RELEASE.md "${files[@]}" SHA256SUMS.txt
+          gh release create "$tag" --target "$GITHUB_SHA" --latest --title "Reddy Browser $version · Build $(node -p "require('../package.json').buildNumber")" --notes-file ../RELEASE.md "${files[@]}" SHA256SUMS.txt

@@ -1,6 +1,7 @@
 [Setup]
 AppId=ReddyBrowserDesktop
 AppName=Reddy Browser
+SetupIconFile=..\design\icons\Reddy.ico
 AppVersion={#ReleaseVersion}
 DefaultDirName={localappdata}\Programs\Reddy Browser
 PrivilegesRequired=lowest

@@ -14,7 +14,7 @@ const assets = Object.fromEntries(
   ]),
 );
 for (const [k, file] of Object.entries({
-  tiger: "01-crimson",
+  tiger: "orbit",
   small: "16px",
   white: "reverse",
 }))

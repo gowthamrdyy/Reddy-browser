@@ -514,7 +514,7 @@ export function SettingsPage(
       [
         "Reddy Browser",
         <div className="about">
-          <img src={art.tiger} width="64" alt="Crimson tiger" />
+          <img src={art.tiger} width="64" alt="Reddy Browser" />
           <h2>Reddy</h2>
           <p>Simple. Private. Yours.</p>
           <p>0.1.0 · Offline design prototype</p>
