@@ -8,7 +8,7 @@
 
 **1.0.0 Stable · Build 63**　 /　 Created by [Gowtham Sree Charan Reddy](https://gowthamrdyy.me/)
 
-[Try the interactive tour](https://reddy-browser.vercel.app/#features)　 ·　 [Download](#download)　 ·　 [First launch on Mac](#install-on-mac)　 ·　 [Contribute](#contribute)
+[Try the interactive tour](https://reddy-browser.vercel.app/#features)　 ·　 [Download](#download)　 ·　 [▶ Mac install video · 0:42](#install-on-mac)　 ·　 [Contribute](#contribute)
 
 </div>
 
@@ -23,7 +23,7 @@ Use the package and checksum list from **the same build**. This revision keeps t
 
 | Device | Package | What you get |
 | --- | --- | --- |
-| Apple silicon Mac | [Reddy-Mac-arm64.dmg](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.63/Reddy-Mac-arm64.dmg) | A drag-to-Applications installer |
+| Apple silicon Mac | [Reddy-Mac-arm64.dmg](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.63/Reddy-Mac-arm64.dmg) | [Watch setup](#install-on-mac) · [Mac warning at 0:16](https://reddy-browser.vercel.app/mac-first-launch.mp4#t=16) |
 | Windows x64 | [Reddy-Windows-x64-Setup.exe](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.63/Reddy-Windows-x64-Setup.exe) | A per-user installer |
 | Android 8 or later | [Reddy-Android.apk](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.63/Reddy-Android.apk) | The signed browser APK for a device with an up-to-date WebView |
 
