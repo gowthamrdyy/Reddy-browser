@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Reddy Browser — Your day, one tab at a time.</title>
+<title>Reddy Browser — Keep your tabs together.</title>
 <meta name="description" content="Take a hands-on tour of Reddy Browser 1.0.0. Group tabs, switch accounts and keep lectures in view. Open source for Mac, Windows and Android.">
-<meta name="theme-color" content="#060616">
+<meta name="theme-color" content="#040c1a">
 <link rel="icon" href="mark.svg">
 <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
@@ -13,42 +13,77 @@
 <meta property="og:title" content="Reddy Browser 1.0.0">
 <meta property="og:description" content="Take the interactive tour for Mac, Windows and Android.">
 <meta name="twitter:card" content="summary_large_image">
-<script defer src="orbit.js"></script>
+<script>
+  // Mark the first visit before paint. Never leave a blocking cover on script failure.
+  try {
+    if (!location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+        localStorage.getItem('reddy:reduce')!=='true' && !navigator.connection?.saveData && !sessionStorage.getItem('reddy:flight:1')) {
+      document.documentElement.classList.add('opening');
+      setTimeout(() => document.documentElement.classList.remove('opening'), 6600);
+    }
+  } catch {}
+</script>
+<script defer src="flight.js"></script>
+<script defer src="kingfisher.js"></script>
 <script defer src="site.js"></script>
 </head>
 <body id="home">
+<dialog id="flight" aria-label="Sunrise over the mountains">
+  <canvas id="valley" aria-hidden="true"></canvas>
+  <div class="flight-tools wrap">
+    <button class="sound" aria-pressed="false">Sound off</button>
+    <button id="skip" autofocus>Skip intro <span aria-hidden="true">→</span></button>
+  </div>
+</dialog>
 <div id="cursor" aria-hidden="true"></div>
 <header><div class="bar wrap">
 <a class="brand" href="#home"><img width="40" height="40" src="mark.svg" alt="">Reddy</a>
 <nav id="links"><a href="#features">Experience</a><a href="#compare">Compare</a><a href="#about">Creator</a><a href="#faq">FAQ</a></nav>
 <button id="find" title="Quick Actions (Ctrl or Command + K)" aria-label="Quick Actions"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><kbd>⌘ K</kbd></button>
 <a class="btn ink" href="#download">Download <span>↓</span></a>
-<button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false">☰</button>
+<button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2"><path d="M2 8H22M2 16H22"/></svg></button>
 </div><div id="progress"></div></header>
 <main>
-<section class="hero">
-<img src="dawn.webp" alt="" fetchpriority="high" class="sky">
-<div class="stars" aria-hidden="true"></div>
-<div class="composition wrap">
-<div class="intro">
-<a href="#download" class="version"><i></i>Version 1.0.0 <span>/</span> Stable ↗</a>
-<h1><span>Reddy</span> <span>Browser</span></h1>
-<p>Group your tabs, switch Google accounts and keep a lecture playing while you take notes.</p>
-<div class="actions"><a class="btn violet" href="#download">Get Reddy <span>↓</span></a><button class="watch" id="watch"><b>▶</b> Play tour</button></div>
-</div>
-<div class="object">
-<div class="aura"></div>
-<div class="orbitLine first"><i></i></div><div class="orbitLine last"><i></i></div>
-<img src="orbit.webp" class="backup" alt="">
-<canvas id="orbit" width="720" height="720" tabindex="0" aria-label="Reddy Orbit. Drag or use arrow keys to rotate. Home resets."></canvas>
-<div class="drag" aria-hidden="true">↔　Drag to spin</div>
-</div>
-</div>
-<div class="horizon wrap">
-<a href="#preview" class="more"><span>↓</span> Scroll to explore</a>
-<small>Open source　 /　 macOS　 Windows　 Android</small>
-<button class="motion" aria-pressed="false" aria-label="Reduce motion"><i></i> <span>Motion on</span></button>
-</div>
+<section class="hero" aria-labelledby="headline">
+  <img src="dawn.webp" alt="" fetchpriority="high" class="sky">
+  <div class="stars" aria-hidden="true"></div>
+  <div class="composition wrap">
+    <div class="intro">
+      <a class="version" href="#download"><i></i>Open source <span>/</span> v1.0.0</a>
+      <h1 id="headline"><span>Reddy</span> <em>Browser</em></h1>
+      <p>Group research tabs, switch inboxes and keep a lecture in view while you write.</p>
+      <div class="actions">
+        <a class="btn violet" href="#download">Get Reddy <span aria-hidden="true">↓</span></a>
+        <button class="watch" id="watch"><b aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M7 4.8a1 1 0 0 1 1.54-.84l11 7.2a1 1 0 0 1 0 1.68l-11 7.2A1 1 0 0 1 7 19.2Z"/></svg></b>Play tour</button>
+      </div>
+      <div class="systems">macOS <i></i> Windows <i></i> Android</div>
+    </div>
+    <div class="object">
+      <div class="aura"></div>
+      <svg class="slipstream" viewBox="0 0 900 640" fill="none" aria-hidden="true">
+        <defs><linearGradient id="wake" x1="0%" y1="90%" x2="100%" y2="5%">
+          <stop stop-color="#ffb966" stop-opacity="0"/><stop offset=".32" stop-color="#ffecc7"/>
+          <stop offset=".6" stop-color="#b5fcff"/><stop offset="1" stop-color="#189ef8" stop-opacity="0"/>
+        </linearGradient></defs>
+        <g stroke="url(#wake)" stroke-width="1.1">
+          <path d="M-120 700Q 170 530 326 335 T 1010 -48"/>
+          <path d="M-200 676Q 135 550 282 380 T 970 -25"/>
+          <path d="M-100 743Q 205 525 350 359 T 1120 -59"/>
+          <path d="M-80 690Q150 588 364 335 T1100 -35"/>
+        </g>
+      </svg>
+      <img src="mark.svg" class="backup" alt="Kingfisher in the shape of an R">
+      <canvas id="bird" width="680" height="680" tabindex="0" role="img" aria-label="Three-dimensional Kingfisher R. Drag or use arrow keys to turn. Press Home to reset."></canvas>
+      <div class="drag" aria-hidden="true"><span>↔</span> Drag to rotate</div>
+    </div>
+  </div>
+  <div class="horizon wrap">
+    <a href="#preview" class="more"><span>↓</span> Explore</a>
+    <div>
+      <button id="replay" aria-label="Replay intro with sound" title="Replay intro with sound"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg> Replay intro</button>
+      <button class="motion" aria-pressed="false" aria-label="Reduce motion"><i></i> <span>Motion on</span></button>
+    </div>
+  </div>
 </section>
 <section id="preview">
 <div class="wrap previewTitle reveal"><div><div class="label">01　/　New tab</div><h2>Start <em>somewhere.</em></h2></div><p>Change the wallpaper or run a real search. This interactive preview sends searches to DuckDuckGo in a new tab.</p></div>

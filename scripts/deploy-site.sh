@@ -5,7 +5,9 @@ cd "$(dirname "$0")/.."
 target="$PWD/build/reddy-browser"
 mkdir -p "$target"
 node --check docs/site.js
-for file in index.html site.js site.css mark.svg orbit.js orbit.webp social.jpg dawn.webp lantern.webp meadow.webp zenith.webp gowtham-3.jpg pointer.svg inter.woff2 Inter-LICENSE.txt; do
+node --check docs/flight.js
+node --check docs/kingfisher.js
+for file in index.html site.js site.css mark.svg flight.js kingfisher.js flight.mp3 social.jpg dawn.webp lantern.webp meadow.webp zenith.webp gowtham-3.jpg pointer.svg inter.woff2 Inter-LICENSE.txt; do
     cp "docs/$file" "$target/"
 done
 cd "$target"
