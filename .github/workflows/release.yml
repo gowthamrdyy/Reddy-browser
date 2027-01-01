@@ -2,7 +2,7 @@ name: Publish stable
 on:
   push:
     branches: [main]
-    paths: [package.json]
+    paths: [browser/desktop/build.py]
   workflow_dispatch:
     inputs:
       publish:
@@ -20,8 +20,8 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.repository == 'gowthamrdyy/Reddy-browser' &&
-       github.event.before == '7d7c750eb02301febd0efa452bd8fa7548d26212' &&
-       github.event.head_commit.message == 'Apply the Kingfisher R to Reddy 1.0.0 stable (build 63)'))
+       github.event.before == '2cd4197b03706943b69737a4b73480a9d1f69875' &&
+       github.event.head_commit.message == 'Generate icons at native build time and verify Reddy 1.0.0 build 63 again'))
     steps:
       - run: echo "Stable release checks authorized"
   checks:

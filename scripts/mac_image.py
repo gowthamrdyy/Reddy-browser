@@ -62,11 +62,15 @@ def main():
         for edge, name in [(720, background), (1440, stage / "window@2x.png")]:
             run("sips", "-s", "format", "png", "--resampleWidth", str(edge),
                 "design/install/window.jpg", "--out", name)
+        # Repacking a verified ZIP must use its own app icon, even on a clean runner.
+        icon = Path("build/icons/Reddy.icns")
+        if not icon.is_file():
+            icon, = (app / "Contents/Resources").glob("*.icns")
         locations = {"Reddy.app": (180, 236), "Applications": (540, 236)}
         build_dmg(str(output), "Reddy Browser", settings={
             "format": "UDZO", "filesystem": "HFS+",
             "files": [str(app)], "symlinks": {"Applications": "/Applications"},
-            "background": str(background), "icon": str(Path("build/icons/Reddy.icns").resolve()),
+            "background": str(background), "icon": str(icon.resolve()),
             "icon_locations": locations, "window_rect": ((120, 96), (720, 460)),
             "arrange_by": None, "default_view": "icon-view", "grid_spacing": 80,
             "show_status_bar": False, "show_toolbar": False, "show_tab_view": False,

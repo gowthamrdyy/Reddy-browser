@@ -220,7 +220,6 @@ bool ReddyDragPoint(int& x, int& y) {
                         raise ValueError('Unexpected CEF bundle plist template')
                     data = data[:end] + f'<key>{key}</key><string>{purpose}</string>\n' + data[end:]
             plist.write_text(data, encoding='utf-8')
-    subprocess.run(['node', 'scripts/desktop-icons.cjs'], cwd=ROOT, check=True)
     for asset in sample.rglob('*.icns' if mac else '*.ico'):
         shutil.copyfile(ROOT / 'build' / 'icons' / ('Reddy' + asset.suffix), asset)
 
@@ -242,6 +241,7 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     if not args.fetch:
         parser.error('Pass --fetch to allow retrieval and extraction of the CEF SDK')
+    subprocess.run(['node', 'scripts/desktop-icons.cjs'], cwd=ROOT, check=True)
     archive = download(work, name)
     source = work / name
     # Restore inputs before each overlay. Never patch the archive itself.
