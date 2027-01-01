@@ -72,7 +72,7 @@ if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const assets = [
     ["Twilight.png", "wallpapers/Twilight.png"],
     ["Munnar.png", "wallpapers/Munnar.png"],
-    ["tiger.svg", "branding/orbit.svg"],
+    ["tiger.svg", "branding/kingfisher.svg"],
     ["16px.svg", "branding/16px.svg"],
   ];
   let cards = panels

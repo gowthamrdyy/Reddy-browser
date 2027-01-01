@@ -509,7 +509,7 @@ public class MainActivity extends Activity {
         wallpaperTitle=name;
         if(!temporary){
             ImageView symbol=new ImageView(this);
-            symbol.setImageResource(R.drawable.orbit_tile);
+            symbol.setImageResource(R.drawable.kingfisher_tile);
             LinearLayout.LayoutParams badge=new LinearLayout.LayoutParams(dp(42),dp(42));
             badge.setMarginEnd(dp(9));
             mast.addView(symbol,badge);

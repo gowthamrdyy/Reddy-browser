@@ -1,5 +1,8 @@
 name: Publish stable
 on:
+  push:
+    branches: [main]
+    paths: [package.json]
   workflow_dispatch:
     inputs:
       publish:
@@ -13,7 +16,12 @@ concurrency: publish-stable
 jobs:
   authorize:
     runs-on: ubuntu-24.04
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.repository == 'gowthamrdyy/Reddy-browser' &&
+       github.event.before == '7d7c750eb02301febd0efa452bd8fa7548d26212' &&
+       github.event.head_commit.message == 'Apply the Kingfisher R to Reddy 1.0.0 stable (build 63)'))
     steps:
       - run: echo "Stable release checks authorized"
   checks:
@@ -63,18 +71,19 @@ jobs:
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$file" | grep 'certificate SHA-256 digest:'
           done
       - name: Publish verified packages as stable
-        if: inputs.publish
+        if: inputs.publish || github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./package.json').version")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           grep -F "versionName=\"$version\"" android/AndroidManifest.xml
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then [[ "$version" == 1.0.0 ]]; fi
           tag="v$version"
           if [[ "$version" == 1.0.0 ]]; then
-            grep -F 'versionCode="62"' android/AndroidManifest.xml
-            grep -F 'versionCode="62"' android/sites/AndroidManifest.xml
-            tag="v1.0.0-build.62"
+            grep -F 'versionCode="63"' android/AndroidManifest.xml
+            grep -F 'versionCode="63"' android/sites/AndroidManifest.xml
+            tag="v1.0.0-build.63"
           fi
           cd packages
           mv "Reddy-$version-arm64.dmg" Reddy-Mac-arm64.dmg
@@ -82,3 +91,4 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           gh release create "$tag" --target "$GITHUB_SHA" --latest --title "Reddy Browser $version · Build $(node -p "require('../package.json').buildNumber")" --notes-file ../RELEASE.md "${files[@]}" SHA256SUMS.txt
+

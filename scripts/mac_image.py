@@ -66,7 +66,7 @@ def main():
         build_dmg(str(output), "Reddy Browser", settings={
             "format": "UDZO", "filesystem": "HFS+",
             "files": [str(app)], "symlinks": {"Applications": "/Applications"},
-            "background": str(background), "icon": str(Path("design/icons/Reddy.icns").resolve()),
+            "background": str(background), "icon": str(Path("build/icons/Reddy.icns").resolve()),
             "icon_locations": locations, "window_rect": ((120, 96), (720, 460)),
             "arrange_by": None, "default_view": "icon-view", "grid_spacing": 80,
             "show_status_bar": False, "show_toolbar": False, "show_tab_view": False,

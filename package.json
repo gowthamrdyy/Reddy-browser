@@ -1,7 +1,7 @@
 {
   "name": "reddy-browser",
   "version": "1.0.0",
-  "buildNumber": 62,
+  "buildNumber": 63,
   "private": true,
   "description": "Reddy Browser • desktop, Android and interactive design preview",
   "scripts": {

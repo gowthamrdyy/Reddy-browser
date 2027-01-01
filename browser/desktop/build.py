@@ -45,7 +45,7 @@ def landing():
     html = (HERE / 'start.html').read_text(encoding='utf-8')
     html = html.replace('@style@', (HERE / 'start.css').read_text(encoding='utf-8'))
     for key, file, mime in [
-        ('mark', 'design/branding/orbit.svg', 'svg+xml'),
+        ('mark', 'design/branding/kingfisher.svg', 'svg+xml'),
     ]:
         encoded = base64.b64encode((ROOT / file).read_bytes()).decode('ascii')
         html = html.replace('@' + key + '@', 'data:image/' + mime + ';base64,' + encoded)
@@ -204,7 +204,7 @@ bool ReddyDragPoint(int& x, int& y) {
             data = re.sub(r'(<key>CFBundleIdentifier</key>\s*<string>)([^<]*)(</string>)',
                           lambda m: m[1] + 'org.reddybrowser.dev.' +
                           m[2].replace('cefsimple','reddy') + m[3], data)
-            for key, value in [('CFBundleShortVersionString', '1.0.0'), ('CFBundleVersion', '62')]:
+            for key, value in [('CFBundleShortVersionString', '1.0.0'), ('CFBundleVersion', '63')]:
                 field = f'<key>{key}</key><string>{value}</string>'
                 data, found = re.subn(rf'<key>{key}</key>\s*<string>[^<]*</string>', field, data)
                 if not found:
@@ -220,8 +220,9 @@ bool ReddyDragPoint(int& x, int& y) {
                         raise ValueError('Unexpected CEF bundle plist template')
                     data = data[:end] + f'<key>{key}</key><string>{purpose}</string>\n' + data[end:]
             plist.write_text(data, encoding='utf-8')
+    subprocess.run(['node', 'scripts/desktop-icons.cjs'], cwd=ROOT, check=True)
     for asset in sample.rglob('*.icns' if mac else '*.ico'):
-        shutil.copyfile(ROOT / 'design' / 'icons' / ('Reddy' + asset.suffix), asset)
+        shutil.copyfile(ROOT / 'build' / 'icons' / ('Reddy' + asset.suffix), asset)
 
 
 def main():
