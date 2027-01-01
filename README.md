@@ -6,7 +6,7 @@
 
 # Reddy Browser
 
-**1.0.0 Stable · Build 62**　 /　 Created by [Gowtham Sree Charan Reddy](https://gowthamrdyy.me/)
+**1.0.0 Stable · Build 63**　 /　 Created by [Gowtham Sree Charan Reddy](https://gowthamrdyy.me/)
 
 [Try the interactive tour](https://reddy-browser.vercel.app/#features)　 ·　 [Download](#download)　 ·　 [First launch on Mac](#install-on-mac)　 ·　 [Contribute](#contribute)
 
@@ -19,15 +19,15 @@ Keep your lecture playing while you write notes. Pull a reading list back togeth
 
 ## Download
 
-Use the package and checksum list from **the same build**. This revision keeps the public version at 1.0.0 and gives the updated binaries their own release tag. If you have Build 61, back up your profile and install Build 62 manually.
+Use the package and checksum list from **the same build**. This revision keeps the public version at 1.0.0 and gives the updated binaries their own release tag. If you have Build 61 or 62, back up your profile and install Build 63 manually.
 
 | Device | Package | What you get |
 | --- | --- | --- |
-| Apple silicon Mac | [Reddy-Mac-arm64.dmg](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.62/Reddy-Mac-arm64.dmg) | A drag-to-Applications installer |
-| Windows x64 | [Reddy-Windows-x64-Setup.exe](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.62/Reddy-Windows-x64-Setup.exe) | A per-user installer |
-| Android 8 or later | [Reddy-Android.apk](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.62/Reddy-Android.apk) | The signed browser APK for a device with an up-to-date WebView |
+| Apple silicon Mac | [Reddy-Mac-arm64.dmg](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.63/Reddy-Mac-arm64.dmg) | A drag-to-Applications installer |
+| Windows x64 | [Reddy-Windows-x64-Setup.exe](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.63/Reddy-Windows-x64-Setup.exe) | A per-user installer |
+| Android 8 or later | [Reddy-Android.apk](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.63/Reddy-Android.apk) | The signed browser APK for a device with an up-to-date WebView |
 
-[All Build 62 files and release notes](https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v1.0.0-build.62) · [SHA-256 checksums](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.62/SHA256SUMS.txt) · [Earlier builds](https://github.com/gowthamrdyy/Reddy-browser/releases)
+[All Build 63 files and release notes](https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v1.0.0-build.63) · [SHA-256 checksums](https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.63/SHA256SUMS.txt) · [Earlier builds](https://github.com/gowthamrdyy/Reddy-browser/releases)
 
 The desktop ZIPs include profile launchers. **Reddy-Sites.apk** is a separate Android companion. **Reddy-Preview.html** is an offline design prototype with sample pages.
 
@@ -39,7 +39,7 @@ The desktop ZIPs include profile launchers. **Reddy-Sites.apk** is a separate An
 2. Open the disk image. Drag **Reddy** onto **Applications**, wait for the copy to finish, then eject the Reddy Browser disk.
 3. Open **Finder → Applications → Reddy**. Launch the installed copy when testing updates and Keychain access.
 
-<p align="center"><img src="design/install/drag.svg" width="720" alt="Illustrated installation guide showing the Orbit icon being dragged to Applications"></p>
+<p align="center"><img src="design/install/drag.svg" width="720" alt="Illustrated installation guide showing the Kingfisher icon being dragged to Applications"></p>
 
 ### If macOS cannot verify the developer
 
@@ -69,7 +69,7 @@ You can check the public signing identity with the Android SDK Build Tools.
 apksigner verify --print-certs Reddy-Android.apk
 ```
 
-Both published Android packages in Build 62 have the same signer. Match the certificate SHA-256 digest below as well as the individual file checksum above. Repackaged or locally built APKs can use a different identity.
+Both published Android packages in Build 63 have the same signer. Match the certificate SHA-256 digest below as well as the individual file checksum above. Repackaged or locally built APKs can use a different identity.
 
 ```text
 fda777cb2ddba5fc5e6219d3c6b70b9c7646d05aa5256a3ee0f0ff3b592cb7c2
@@ -108,17 +108,17 @@ For a practice exam or a video call, test your actual provider first. Check the 
 - On Android 9 and newer, choose **Private** from the profile menu. In a desktop ZIP, use the **Reddy Private** launcher. Close all private windows to end the session. Files you saved remain on disk. Sites and network operators can still observe activity.
 - Install new releases manually. Check the [release notes](RELEASE.md), [privacy boundaries](docs/PRIVACY.md) and [security policy](SECURITY.md) before you rely on a feature.
 
-## What we tested for Build 62
+## What we tested for Build 63
 
-The [release run](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53095886744) records the checks for the [source used for the installers](https://github.com/gowthamrdyy/Reddy-browser/tree/8cfbbade298f677510f5af74cd424d8d9cdb35c7).
+The [release run](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53105109975) records the checks for the [source used for the installers](https://github.com/gowthamrdyy/Reddy-browser/tree/b2120f4220f12f52239bac3c01d50cf25a001c73).
 
 | Check | What passed |
 | --- | --- |
-| [Mac window](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53095886744/job/164417672064) | Tab lifecycle with twelve local views |
-| [Mac disk image](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53095886744/job/164417672075) | Mounted the image and checked the app, background, icon locations and Applications link |
-| [Windows](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53095886744/job/164417672036) | Built the native x64 host and packaged the installer |
-| [Android](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53095886744/job/164417671942) | Launched the browser and exercised controls on an Android 14 emulator |
-| [Release files](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53095886744/job/164421857406) | Checked the Android signing identity and verified SHA-256 checksums for all seven packages |
+| [Mac window](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53105109975/job/164450486535) | Tab lifecycle with twelve local views |
+| [Mac disk image](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53105109975/job/164450486926) | Mounted the image and checked the app, background, icon locations and Applications link |
+| [Windows](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53105109975/job/164450486589) | Built the native x64 host and packaged the installer |
+| [Android](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53105109975/job/164450486500) | Launched the browser and exercised controls on an Android 14 emulator |
+| [Release files](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53105109975/job/164454803096) | Checked the Android signing identity and verified SHA-256 checksums for all seven packages |
 
 Physical device coverage, account sign-in, meeting providers and independent security review are still open. See [project status](STATUS.md) for limits and past results.
 
@@ -174,7 +174,7 @@ Open [the local prototype](http://127.0.0.1:4177/). To view the public site loca
 python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 ```
 
-Open [the local website](http://127.0.0.1:8080/). Try dragging the Orbit symbol, the keyboard launcher, the product tour and the reduced-motion control. The site’s sample inbox and tab examples use fictional data.
+Open [the local website](http://127.0.0.1:8080/). Use Replay intro to hear the flight sound. Try dragging the Kingfisher symbol, the keyboard launcher, the product tour and the reduced-motion control. The site’s sample inbox and tab examples use fictional data.
 
 ## Contribute
 
@@ -182,6 +182,6 @@ Pick a small change, say how to reproduce it, and include device details and a b
 
 [Tab motion and accessibility](https://github.com/gowthamrdyy/Reddy-browser/issues/4) · [Campus workflows](https://github.com/gowthamrdyy/Reddy-browser/issues/5) · [Signing and upgrades](https://github.com/gowthamrdyy/Reddy-browser/issues/6) · [Downloads and transfer](https://github.com/gowthamrdyy/Reddy-browser/issues/7)
 
-[Contribution guide](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Orbit design notes](design/ORBIT.md) · [Project status](STATUS.md) · [Change history](CHANGELOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Contribution guide](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Kingfisher design notes](design/KINGFISHER.md) · [Project status](STATUS.md) · [Change history](CHANGELOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 Built in India by [Gowtham Sree Charan Reddy](https://gowthamrdyy.me/). Original project code is available under the [MIT License](LICENSE). Third-party software and marks retain their respective terms.

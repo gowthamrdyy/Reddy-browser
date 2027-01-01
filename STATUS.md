@@ -1,10 +1,10 @@
-# Reddy Browser 1.0.0 · Stable · Build 62
+# Reddy Browser 1.0.0 · Stable · Build 63
 
 Created by [Gowtham Sree Charan Reddy](https://gowthamrdyy.me/).
 
-This update keeps version 1.0.0 and ships under its own tag so that the earlier files and checksums remain available. Build 61 users should download this revision manually.
+This update keeps version 1.0.0 and ships under its own tag so that the earlier files and checksums remain available. Users of Builds 61 and 62 should download this revision manually.
 
-- The Orbit icon replaces the tiger on desktop and Android. Android 13+ launchers can use a themed monochrome version.
+- The blue and turquoise Kingfisher R is the new app and installer icon on desktop and Android. Android 13+ launchers can use a themed monochrome version.
 - The Apple silicon disk image now opens with a two-icon Finder layout. Drag Reddy to Applications and eject the disk. Find the bundled notices in the app under Contents/Resources/Notices.
 - Reach Google’s account chooser, Gmail and study tools from the desktop start page. Google handles account selection. Signing in to a website does not sync browser data.
 - Open Quick Actions with Command+K on Mac or Ctrl+K on Windows and Android. Commands vary by platform.
@@ -24,33 +24,23 @@ Compare the file digest against SHA256SUMS.txt. Keep OS security protections ena
 
 Stable identifies the release channel. There is no automatic security patch installation. Independent security review, real-device account and meeting tests, and full credential integration remain open. Use sample data and a maintained browser for sensitive activity. Browser data transfer is manual.
 
-## Build 62 checks
+## Build 63 checks
 
-[The release workflow](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53095886744) passed the desktop builds, Mac window test, disk image verification, Android 14 emulator test, both signing identity checks and checksum verification. [Download the release](https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v1.0.0-build.62) or see the [Mac installation guide](README.md#install-on-mac).
+The [release workflow](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53105109975) covers Mac tab switching and disk image checks, Windows packaging, the Android 14 emulator, APK signing and package checksums.
+
+The app, website and [Mac install guide](README.md#install-on-mac) use the Kingfisher R. The [website](https://reddy-browser.vercel.app/) has a skippable opening, an SVG fallback and a product tour with sample data. Audio requires a gesture. The [website checks](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53107693111) exercise Chrome at 320, 390, 900 and 1440 pixels, including touch emulation, reduced motion and keyboard navigation.
+
+[Download Build 63](https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v1.0.0-build.63)
 
 ## Earlier builds
 
+### Reddy Browser 1.0.0 · Stable · Build 62
+
+This build used the Orbit icon and the two-icon Mac disk image. The [release workflow](https://github.com/gowthamrdyy/Reddy-browser/actions/runs/53095886744) passed the desktop builds, Mac window test, disk image verification, Android 14 emulator test, both signing identity checks and checksum verification. [Download Build 62](https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v1.0.0-build.62).
+
 ### Reddy Browser 1.0.0 · Stable · Build 61
 
-Created by [Gowtham Sree Charan Reddy](https://gowthamrdyy.me/).
-
-- Reach Google’s account chooser, Gmail and study tools from the desktop start page. Google handles account selection. Signing in to a website does not sync browser data.
-- Open Quick Actions with Command+K on Mac or Ctrl+K on Windows and Android. Commands vary by platform.
-- On Mac, switch sidebar layouts, group related tabs by host and reopen recently closed links.
-- On Android, save Session Spaces, set site text zoom and float supported videos over other tabs. Spaces share profile cookies. Use separate profiles for separate sign-ins.
-- Android update checks now skip prereleases.
-
-## Installing
-
-Choose Reddy-Android.apk for the browser. Reddy-Sites.apk is a separate companion. Both release APKs use the project's pinned signing identity. Back up local data before upgrading. If Android reports a signature conflict, stop and check which build you installed.
-
-Reddy-Mac-arm64.dmg is for Apple silicon. The app is ad-hoc signed and lacks Apple notarization. Reddy-Windows-x64-Setup.exe is unsigned. ZIP packages include profile launchers. Reddy-Preview.html is an offline design demo.
-
-Compare the file digest against SHA256SUMS.txt. Keep OS security protections enabled. If installation is blocked, wait for a trusted signed build.
-
-## Known limits
-
-Stable identifies the release channel. There is no automatic security patch installation. Independent security review, real-device account and meeting tests, and full credential integration remain open. Use sample data and a maintained browser for sensitive activity. Browser data transfer is manual.
+This build included Google account shortcuts, Quick Actions, Mac tab groups and Android Session Spaces. See the [change history](CHANGELOG.md) for details.
 
 ## Previous releases
 

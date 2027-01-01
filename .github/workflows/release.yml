@@ -1,8 +1,5 @@
 name: Publish stable
 on:
-  push:
-    branches: [main]
-    paths: [browser/desktop/build.py]
   workflow_dispatch:
     inputs:
       publish:
@@ -16,12 +13,7 @@ concurrency: publish-stable
 jobs:
   authorize:
     runs-on: ubuntu-24.04
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-      (github.repository == 'gowthamrdyy/Reddy-browser' &&
-       github.event.before == '2cd4197b03706943b69737a4b73480a9d1f69875' &&
-       github.event.head_commit.message == 'Generate icons at native build time and verify Reddy 1.0.0 build 63 again'))
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     steps:
       - run: echo "Stable release checks authorized"
   checks:
@@ -71,14 +63,13 @@ jobs:
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$file" | grep 'certificate SHA-256 digest:'
           done
       - name: Publish verified packages as stable
-        if: inputs.publish || github.event_name == 'push'
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./package.json').version")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           grep -F "versionName=\"$version\"" android/AndroidManifest.xml
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then [[ "$version" == 1.0.0 ]]; fi
           tag="v$version"
           if [[ "$version" == 1.0.0 ]]; then
             grep -F 'versionCode="63"' android/AndroidManifest.xml

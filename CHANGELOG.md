@@ -1,3 +1,9 @@
+# Reddy Browser 1.0.0 · Stable · Build 63
+
+- New blue and turquoise Kingfisher R for Android launchers, Mac and Windows, the website and the illustrated installation guide.
+- Added a mountain sunrise and an interactive Kingfisher to the public homepage. Skipping the intro, opening a direct link or preferring reduced motion takes visitors straight to the site.
+- Refreshed screenshots, keyboard controls, touch interactions and the release links. Manual installation is required. Build 62 remains available.
+
 # Reddy Browser 1.0.0 · Stable · Build 62
 
 Created by [Gowtham Sree Charan Reddy](https://gowthamrdyy.me/).

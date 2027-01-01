@@ -1,6 +1,6 @@
 # Distribution and release checks
 
-The public [release history](https://github.com/gowthamrdyy/Reddy-browser/releases) is separate from the short-lived CI artifacts. Build 62 keeps the app version at 1.0.0 and has its own tag, `v1.0.0-build.62`. Keep earlier releases intact so users can verify old downloads. Update the app, manifests, checksum links and release tests together.
+The public [release history](https://github.com/gowthamrdyy/Reddy-browser/releases) is separate from the short-lived CI artifacts. Build 63 keeps the app version at 1.0.0 and has its own tag, `v1.0.0-build.63`. Keep earlier releases intact so users can verify old downloads. Update the app, manifests, checksum links and release tests together.
 
 ## Apple silicon disk image
 
