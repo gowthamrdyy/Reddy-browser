@@ -224,7 +224,7 @@ header .brand img{width:44px;height:44px}
 header .bar{height:86px}
 .bar .btn{background:#f5feff}
 .hero{
-  isolation:isolate;position:relative;overflow:hidden;display:grid;align-items:center;
+  grid-template-columns:minmax(0,1fr);isolation:isolate;position:relative;overflow:hidden;display:grid;align-items:center;
   min-height:max(704px,100svh);background:#040b1c;
 }
 .sky,.stars,.hero:after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-2}
@@ -236,8 +236,8 @@ header .bar{height:86px}
 }
 .stars{z-index:-1}
 .stars i{position:absolute;width:var(--s);height:var(--s);border-radius:50%;background:#fff;box-shadow:0 0 7px #a6cfff;animation:twinkle 4s var(--delay) ease-in-out infinite alternate}
-.composition{display:grid;grid-template-columns:48% 52%;align-items:center;padding:112px 0 96px;position:relative}
-.intro{z-index:2;transform:translateY(var(--lift,0));opacity:var(--visibility,1)}
+.composition{min-width:0;display:grid;grid-template-columns:48% 52%;align-items:center;padding:112px 0 96px;position:relative}
+.intro{min-width:0;z-index:2;transform:translateY(var(--lift,0));opacity:var(--visibility,1)}
 .version{width:fit-content;gap:12px;font-size:12px;font-weight:580;letter-spacing:.13em;text-transform:uppercase;color:#cfecf6}
 .version span{opacity:.56}
 .version i{width:7px;height:7px;border-radius:50%;background:#60fff2;box-shadow:0 0 16px 2px #7fe5fbbb}
@@ -254,11 +254,11 @@ h1 em{font-family:Georgia,'Times New Roman',serif;font-size:1.04em;letter-spacin
 .systems i{background:#a9e4ed;width:3px;height:3px;border-radius:100%}
 .object{position:relative;aspect-ratio:1;isolation:isolate;display:grid;place-items:center;width:min(100%,69svh);justify-self:center;transform:translateY(var(--depth,0px)) scale(var(--zoom,1));opacity:var(--visibility,1)}
 .aura,.backup,#bird,.slipstream{position:absolute;pointer-events:none}
-.aura{inset:-13%;background:radial-gradient(ellipse at 50% 44%,#058feb50,#2062ee25 39%,transparent 68%);border-radius:50%}
+.aura{inset:-13%;mask-image:radial-gradient(closest-side,black 55%,transparent);background:radial-gradient(ellipse at 50% 44%,#058feb50,#2062ee21 34%,transparent 58%);border-radius:50%}
 .backup,#bird{width:100%;height:100%;inset:0;z-index:2;outline-offset:-6px}
 .backup{filter:drop-shadow(2px 13px 22px #04153c60)}
 .ready .backup,.object:not(.ready) :is(#bird,.drag){display:none}
-#bird{cursor:grab;pointer-events:auto;touch-action:pan-y;clip-path:circle(50%)}
+#bird{cursor:grab;pointer-events:auto;touch-action:pan-y;border-radius:8%}
 .object:focus-within{outline:2px dashed #9eeefd;outline-offset:-4px;border-radius:50%}
 #bird:active{cursor:grabbing}
 .slipstream{width:153%;opacity:.38;overflow:visible;transform:translate(-3%,7%);mask-image:linear-gradient(140deg,transparent 19%,black 37%,#0006 71%,transparent 90%)}
@@ -286,10 +286,12 @@ h1 em{font-family:Georgia,'Times New Roman',serif;font-size:1.04em;letter-spacin
  .landed h1 em{animation-delay:.12s}.landed .intro p{animation-delay:.2s}.landed .intro .actions,.landed .systems{animation-delay:.3s}
 }
 html.opening:not(.landing) body:before{content:'';position:fixed;inset:0;z-index:150;background:#040c1a;pointer-events:none}
-dialog#flight{border:0;border-radius:0;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;background:#040c1a;overflow:hidden;box-shadow:none;animation:none}
+html, body, main { max-width:100%; overflow-x:clip }
+dialog#flight{border:0;border-radius:0;position:fixed;inset:0 auto auto 0;width:100vw;width:100dvw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;background:#040c1a;overflow:hidden;box-shadow:none;animation:none}
 #flight::backdrop{background:none;backdrop-filter:none}
-#valley{position:absolute;width:100%;height:100%;inset:0}
-.flight-tools{position:absolute;bottom:max(22px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);justify-content:space-between}
+#valley{position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
+.flight-tools{position:absolute;bottom:max(22px,env(safe-area-inset-bottom));left:0;right:0;margin:auto;justify-content:space-between;z-index:1;transition:opacity .18s ease}
+.landing .flight-tools{opacity:0;pointer-events:none}
 .flight-tools button{padding:0 15px;color:#fff;background:#05132480;border:1px solid #e2fbff50;border-radius:25px;font-size:13px}
 #skip span{font-size:18px}
 #flight :focus-visible,#bird:focus-visible{outline-color:#affaff}

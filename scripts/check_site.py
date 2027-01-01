@@ -16,20 +16,29 @@ with sync_playwright() as p:
         cover = page.locator('#flight')
         expect(cover).to_be_visible()
         expect(page.locator('.sound')).to_have_attribute('aria-pressed', 'false')
-        page.wait_for_timeout(1280)
+        print('Intro layout',width,page.evaluate("""() => ({
+            innerWidth, scrollWidth: document.documentElement.scrollWidth, visualWidth:visualViewport.width,
+            rects:['#flight','#valley','.sound','#skip','.hero'].map(s=>[s,document.querySelector(s).getBoundingClientRect().toJSON()])
+        })"""),flush=True)
+        page.wait_for_timeout(1150)
         page.screenshot(path=f'build/start-sunrise-{width}.png')
-        page.wait_for_timeout(850)
+        page.wait_for_timeout(635)
         page.screenshot(path=f'build/start-comet-{width}.png')
         expect(cover).to_be_hidden(timeout=7000)
         expect(page.locator('.intro')).to_be_visible()
         page.wait_for_timeout(600)
         page.screenshot(path=f'build/start-arrival-{width}.png')
+        assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
+        assert page.locator('#watch').bounding_box()['y'] < height
         page.reload()
         expect(cover).to_be_hidden()
         page.locator('#replay').click()
         expect(cover).to_be_visible()
         expect(page.locator('.sound')).to_have_attribute('aria-pressed', 'true')
-        page.locator('.sound').click()
+        if width == 390:
+            page.locator('.sound').tap(timeout=2500)
+        else:
+            page.locator('.sound').click(timeout=2500)
         expect(page.locator('.sound')).to_have_attribute('aria-pressed', 'false')
         page.locator('#skip').click()
         expect(cover).to_be_hidden()

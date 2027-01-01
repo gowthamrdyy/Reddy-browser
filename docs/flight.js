@@ -56,13 +56,18 @@
     c.fillStyle=fill;c.beginPath();c.moveTo(0,h);
     for(let x=0;x<=w;x++)c.lineTo(x,edge[x]);
     c.lineTo(w,h);c.fill();
-    c.fillStyle=light;
+    c.save();c.clip();c.fillStyle=light;
     for(let x=0;x<w;x++){
       const slope=(edge[Math.min(w,x+6)]-edge[Math.max(0,x-6)])*(x<w/2?1:-1);
       if(slope>0){
-        c.globalAlpha=Math.min(.42,slope*.035);
-        c.fillRect(x,edge[x],1,(.02+.035*random())*unit);
+        c.globalAlpha=Math.min(.26,slope*.02);
+        const length=unit*(.022+.032*random());
+        c.beginPath();c.moveTo(x,edge[x]);c.lineTo(x+1,edge[x+1]);
+        c.lineTo(x+length*(x<w/2?.56:-.56),edge[x]+length);c.fill();
       }
+    }
+    c.restore();
+    for(let x=0;x<w;x++){
       if(i>2&&random()<.36){
         const tree=(.007+random()*.032)*(i-2)*unit*(.2+Math.abs(x/w-.5)*1.7);
         c.globalAlpha=1;c.fillStyle=top;
@@ -74,9 +79,10 @@
     return ridge;
   }
   function prepare(){
-    const ratio=Math.min(1.65,devicePixelRatio||1,Math.sqrt(1700000/(innerWidth*innerHeight)));
-    w=canvas.width=Math.round(innerWidth*ratio);
-    h=canvas.height=Math.round(innerHeight*ratio);unit=Math.min(w,h);seed=314;
+    const width=dialog.clientWidth, height=dialog.clientHeight;
+    const ratio=Math.min(1.65,devicePixelRatio||1,Math.sqrt(1700000/(width*height)));
+    w=canvas.width=Math.round(width*ratio);
+    h=canvas.height=Math.round(height*ratio);unit=Math.min(w,h);seed=314;
     stars=Array.from({length:175},()=>[random()*w,random()*h*.57,random()*1.45+.25,random()*TAU]);
     sparks=Array.from({length:115},()=>[random()*.28,random()-.5,random()]);
     layers=[['#514774','#f6a276','#ffdab9'],['#363763','#ca7f89','#ffb48a'],
