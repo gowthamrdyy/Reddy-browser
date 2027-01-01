@@ -30,12 +30,13 @@ test('only the complete stable 1.0.0 release enables direct installer links',asy
   const source=readFileSync('docs/site.js','utf8');
   const assets=['Reddy-Android.apk','Reddy-Mac-arm64.dmg','Reddy-Windows-x64-Setup.exe','SHA256SUMS.txt'].map(name=>({name,size:500,state:'uploaded'}));
   const links=assets.map(a=>({dataset:{file:a.name}}));
-  const stable={tag_name:'v1.0.0',draft:false,prerelease:false,assets};
+  const stable={tag_name:'v1.0.0-build.62',draft:false,prerelease:false,assets};
   let response;
   const run=vm.runInNewContext(source.slice(source.indexOf('async function publishedDownloads'),source.indexOf('publishedDownloads().catch'))+'publishedDownloads',{
+    AbortController,setTimeout,clearTimeout,
     document:{querySelectorAll:()=>links},one:()=>({}),
     fetch:async url=>{
-      assert.equal(url,'https://api.github.com/repos/gowthamrdyy/Reddy-browser/releases/tags/v1.0.0');
+      assert.equal(url,'https://api.github.com/repos/gowthamrdyy/Reddy-browser/releases/tags/v1.0.0-build.62');
       return {ok:true,json:async()=>response};
     }});
   for(const patch of [{tag_name:'v0.6.0-alpha.13'}, {prerelease:true}, {draft:true},
@@ -48,5 +49,5 @@ test('only the complete stable 1.0.0 release enables direct installer links',asy
   }
   response={...stable,assets:[...assets,{name:'Reddy-windows64.zip',size:500,state:'uploaded'}]};
   await run();
-  links.forEach((link,i)=>assert.equal(link.href,'https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0/'+assets[i].name));
+  links.forEach((link,i)=>assert.equal(link.href,'https://github.com/gowthamrdyy/Reddy-browser/releases/download/v1.0.0-build.62/'+assets[i].name));
 });

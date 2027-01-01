@@ -1,7 +1,7 @@
 name: Project checks
 on:
   push:
-    branches: [main]
+    branches: [main, 'site/**']
   pull_request:
   workflow_call:
   workflow_dispatch:
@@ -37,7 +37,7 @@ jobs:
           "$RUNNER_TEMP/ui-test/bin/python" scripts/check_media_save.py
           "$RUNNER_TEMP/ui-test/bin/python" scripts/check_site.py
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'push'
+        if: always() && github.event_name == 'push'
         with:
           name: desktop-start-review
           path: build/start-*.png

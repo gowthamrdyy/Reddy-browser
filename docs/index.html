@@ -3,51 +3,69 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Reddy Browser — Find your space.</title>
+<title>Reddy Browser — Your day, one tab at a time.</title>
 <meta name="description" content="Take a hands-on tour of Reddy Browser 1.0.0. Group tabs, switch accounts and keep lectures in view. Open source for Mac, Windows and Android.">
-<meta name="theme-color" content="#dce8ff">
+<meta name="theme-color" content="#060616">
 <link rel="icon" href="mark.svg">
 <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="site.css">
+<meta property="og:image" content="https://reddy-browser.vercel.app/social.jpg">
+<meta property="og:title" content="Reddy Browser 1.0.0">
+<meta property="og:description" content="Take the interactive tour for Mac, Windows and Android.">
+<meta name="twitter:card" content="summary_large_image">
+<script defer src="orbit.js"></script>
 <script defer src="site.js"></script>
 </head>
 <body id="home">
 <div id="cursor" aria-hidden="true"></div>
 <header><div class="bar wrap">
 <a class="brand" href="#home"><img width="40" height="40" src="mark.svg" alt="">Reddy</a>
-<nav><a href="#features">Product tour</a><a href="#compare">Compare</a><a href="#about">Creator</a><a href="#faq">FAQ</a></nav>
+<nav id="links"><a href="#features">Experience</a><a href="#compare">Compare</a><a href="#about">Creator</a><a href="#faq">FAQ</a></nav>
+<button id="find" title="Quick Actions (Ctrl or Command + K)" aria-label="Quick Actions"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><kbd>⌘ K</kbd></button>
 <a class="btn ink" href="#download">Download <span>↓</span></a>
-<button id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+<button id="menu" aria-label="Menu" aria-controls="links" aria-expanded="false">☰</button>
 </div><div id="progress"></div></header>
 <main>
 <section class="hero">
-<img src="horizon.webp" alt="" fetchpriority="high" class="sky">
+<img src="dawn.webp" alt="" fetchpriority="high" class="sky">
+<div class="stars" aria-hidden="true"></div>
+<div class="composition wrap">
 <div class="intro">
-<a href="#download" class="version"><i></i>Reddy Browser 1.0.0　·　Stable　↗</a>
-<h1><span>Find your</span> <em>space.<svg viewBox="0 0 340 26" aria-hidden="true"><path d="M4 23Q126 -7 334 12Q237 7 139 22"/></svg></em></h1>
-<p>One browser for class, work and life in between. <br>Group tabs, switch accounts and keep videos in view.</p>
-<div class="actions"><a class="btn violet" href="#download">Get Reddy <span>↓</span></a><a href="#features" class="btn glass"><b>▶</b> Try the tour</a></div>
-<small>Free &amp; open source　·　macOS, Windows &amp; Android</small>
+<a href="#download" class="version"><i></i>Version 1.0.0 <span>/</span> Stable ↗</a>
+<h1><span>Reddy</span> <span>Browser</span></h1>
+<p>Group your tabs, switch Google accounts and keep a lecture playing while you take notes.</p>
+<div class="actions"><a class="btn violet" href="#download">Get Reddy <span>↓</span></a><button class="watch" id="watch"><b>▶</b> Play tour</button></div>
 </div>
-<div class="parade" aria-hidden="true">
-<div class="float"><i class="app blue">▤</i>Lecture notes<span>×</span></div>
-<div class="float"><i class="app red">▶</i>Study playlist<span>×</span></div>
-<div class="float"><i class="app green">▦</i>Timetable<span>×</span></div>
-<div class="float"><i class="app yellow">✦</i>Inspiration<span>×</span></div>
+<div class="object">
+<div class="aura"></div>
+<div class="orbitLine first"><i></i></div><div class="orbitLine last"><i></i></div>
+<img src="orbit.webp" class="backup" alt="">
+<canvas id="orbit" width="720" height="720" tabindex="0" aria-label="Reddy Orbit. Drag or use arrow keys to rotate. Home resets."></canvas>
+<div class="drag" aria-hidden="true">↔　Drag to spin</div>
 </div>
+</div>
+<div class="horizon wrap">
+<a href="#preview" class="more"><span>↓</span> Scroll to explore</a>
+<small>Open source　 /　 macOS　 Windows　 Android</small>
+<button class="motion" aria-pressed="false" aria-label="Reduce motion"><i></i> <span>Motion on</span></button>
+</div>
+</section>
+<section id="preview">
+<div class="wrap previewTitle reveal"><div><div class="label">01　/　New tab</div><h2>Start <em>somewhere.</em></h2></div><p>Change the wallpaper or run a real search. This interactive preview sends searches to DuckDuckGo in a new tab.</p></div>
+<div class="showcase">
 <div class="window">
 <div class="chrome"><div class="lights"></div><span class="tab"><img src="mark.svg" width="17" alt="">New tab<span>×</span></span><span class="extra">Lecture notes　　　 ×</span><span class="plus">+</span></div>
 <div class="tool"><span>‹　›　↻</span><div><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg> Search or enter address</div>☆　⋯</div>
 <div class="screen">
 <img class="scene" src="zenith.webp" alt="">
-<div class="clock">09:41 <small>Gmail　 ⠿　 ◉</small></div>
-<strong>Reddy</strong>
+<div class="clock"><time>09:41</time> <small>Gmail　　 ◉</small></div>
+<strong><img src="mark.svg" alt="">Reddy</strong>
 <form action="https://duckduckgo.com/" method="get" target="_blank" rel="noreferrer"><input type="search" name="q" placeholder="Search with DuckDuckGo" aria-label="Search with DuckDuckGo in a new tab" required maxlength="2048"><button aria-label="Search">→</button></form>
 <div id="themes" role="group" aria-label="Preview a wallpaper"><button aria-pressed="true">Zenith</button><button aria-pressed="false">Lantern</button><button aria-pressed="false">Meadow</button></div>
-</div></div>
+</div></div></div>
 </section>
 <section id="features" class="wrap">
-<div class="lead reveal"><div class="label">Interactive tour / 01 — 03</div><h2>A day in <em>Reddy.</em></h2><p>Try each demo with sample data. No installation or sign-in needed.</p></div>
+<div class="lead reveal"><div class="label">02　/　Interactive tour</div><h2>A day in <em>Reddy.</em></h2><p>Try each demo with sample data. No installation or sign-in needed.</p></div>
 <div class="journey">
 <div class="stage" data-mode="0">
 <div class="modes" role="group" aria-label="Choose a demo"><button aria-pressed="true">Tabs</button><button aria-pressed="false">Accounts</button><button aria-pressed="false">Video</button></div>
@@ -78,13 +96,13 @@
 </div>
 </div></section>
 <section class="night"><div class="wrap">
-<div class="label">More inside</div><h2 class="reveal">Make it <em>yours.</em></h2>
+<div class="label">03　/　More inside</div><h2 class="reveal">Three shortcuts <em>worth knowing.</em></h2>
 <div class="grid">
-<article><div class="keys"><kbd>⌘</kbd><kbd>K</kbd></div><h3>Quick Actions</h3><p>Press ⌘ K on Mac or Ctrl K on Windows and Android. Find the controls available on your device without digging through menus.</p></article>
+<article><button class="keys" aria-label="Try Quick Actions"><kbd>⌘</kbd><kbd>K</kbd></button><h3>Quick Actions</h3><p>Press ⌘ K on Mac or Ctrl K on Windows and Android. Find the controls available on your device without digging through menus. Try the keys above on this site.</p></article>
 <article><div class="folders"><i></i><i></i><i></i></div><h3>Session Spaces</h3><p>Save sets of tabs for College, Personal and Entertainment on Android. Switching replaces open pages after confirmation. Spaces share profile cookies.</p></article>
 <article><div class="shield">✓</div><h3>Site controls</h3><p>Local filters block selected ad and tracker requests. Pause filtering for a site that breaks. On Android you can also set text zoom for a single HTTPS site.</p></article>
 </div></div></section>
-<section class="wrap" id="compare"><div class="label">Compare browsers</div><h2 class="reveal">How tabs <em>work.</em></h2>
+<section class="wrap" id="compare"><div class="label">04　/　Compare browsers</div><h2 class="reveal">How tabs <em>work.</em></h2>
 <table><caption>Tab organization on desktop. Select a browser for its documentation.</caption>
 <thead><tr><th scope="col">Workflow</th><th scope="col"><a href="https://github.com/gowthamrdyy/Reddy-browser">Reddy ↗</a></th><th scope="col"><a href="https://support.google.com/chrome/answer/2391819?hl=en">Chrome ↗</a></th><th scope="col"><a href="https://support.mozilla.org/en-US/kb/tab-groups">Firefox ↗</a></th></tr></thead>
 <tbody><tr><th scope="row">Organize tabs</th><td>Tab Islands on Mac</td><td>Named tab groups</td><td>Named tab groups</td></tr>
@@ -101,6 +119,7 @@
 <a href="https://gowthamrdyy.me/">My portfolio ↗</a>　　 <a href="https://github.com/gowthamrdyy">GitHub ↗</a></div>
 </section>
 <section class="wrap" id="faq"><h2>Before you <em>start.</em></h2>
+<details><summary>Why might macOS stop the app?</summary><p>This Apple silicon release is ad-hoc signed and has no Apple notarization. If you cannot verify its origin, leave it blocked. <a href="https://github.com/gowthamrdyy/Reddy-browser#install-on-mac">Read the first-launch guide ↗</a></p></details>
 <details><summary>Do I need an account?</summary><p>No. Local profiles work without a Reddy account. Google services may require sign-in. Google account switching does not sync Reddy tabs or passwords.</p></details>
 <details><summary>What stays private?</summary><p>Local filters block selected requests. Private sessions can still be visible to sites and network providers. Downloaded files stay on the device. <a href="https://github.com/gowthamrdyy/Reddy-browser/blob/main/docs/PRIVACY.md">Read the privacy guide ↗</a></p></details>
 <details><summary>Can I use it for an online exam?</summary><p>Check your college’s approved browser list and try its practice test first. Proctoring tools, video meetings and credential providers still need real-device testing.</p></details>
@@ -108,17 +127,39 @@
 </section>
 <section id="download">
 <div class="wrap">
-<div class="label">1.0.0 Stable　/　Build 61</div>
+<div class="label">1.0.0 Stable　/　Build 62</div>
 <h2>Ready for <em>Reddy?</em></h2>
-<p id="status" role="status">Get the published packages on GitHub Releases.</p>
+<p id="status" role="status">Visit GitHub Releases for installers and checksums.</p>
 <div class="files">
 <a data-file="Reddy-Mac-arm64.dmg"><b>macOS ↓</b>Apple silicon · Ad-hoc signed, unnotarized</a>
 <a data-file="Reddy-Windows-x64-Setup.exe"><b>Windows ↓</b>x64 · Unsigned installer</a>
 <a data-file="Reddy-Android.apk"><b>Android ↓</b>Signed APK</a>
 </div>
 <p>Keep OS protections enabled. Automatic security patching and independent review are pending. Use sample data and keep sensitive work in a maintained browser.</p>
-<a id="notes" href="https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v1.0.0">GitHub Releases ↗</a>　　 <a data-file="SHA256SUMS.txt">SHA-256 checksums ↓</a>
+<a id="notes" href="https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v1.0.0-build.62">GitHub Releases ↗</a>　　 <a data-file="SHA256SUMS.txt">SHA-256 checksums ↓</a>
 </div></section>
 </main>
+<aside id="endmark" aria-hidden="true">Reddy<img src="mark.svg" alt=""></aside>
 <footer class="bar wrap"><a class="brand" href="#home"><img src="mark.svg" width="32" alt="">Reddy</a><a href="https://github.com/gowthamrdyy/Reddy-browser">Source ↗</a><a href="https://github.com/gowthamrdyy/Reddy-browser/security/policy">Security ↗</a><a href="#home">Top ↑</a></footer>
+<dialog id="palette" aria-label="Quick Actions">
+<div class="controls"><b>Quick Actions</b><button data-dismiss aria-label="Close Quick Actions">×</button></div>
+<input type="search" placeholder="Find a feature or a download…" autocomplete="off" aria-label="Filter Quick Actions">
+<div class="results">
+<a href="#preview">Try a wallpaper <span>New tab</span></a>
+<a href="#features" data-index="0">Group tabs <span>Tab Islands</span></a>
+<a href="#features" data-index="1">Switch Google accounts <span>Gmail</span></a>
+<a href="#features" data-index="2">Float a video <span>Android</span></a>
+<a href="#compare">Compare browsers <span>Features</span></a>
+<a href="#about">Meet Gowtham <span>Creator</span></a>
+<a href="#download">Download Reddy <span>Mac · Windows · Android</span></a>
+<a href="https://github.com/gowthamrdyy/Reddy-browser">Read the source <span>GitHub ↗</span></a>
+<p hidden>No matches. Try “tabs” or “download”.</p>
+</div>
+</dialog>
+<dialog id="tour" aria-label="Reddy product tour">
+<div class="controls"><span class="label">Product tour　/　Sample data</span><button data-dismiss aria-label="Close tour">×</button></div>
+<div class="cinema"></div>
+<div class="sequence"><div></div></div>
+<div class="transport"><button aria-label="Previous scene">←</button><button id="pause">Pause</button><button aria-label="Next scene">→</button><span id="sceneCount"></span></div>
+</dialog>
 </body></html>

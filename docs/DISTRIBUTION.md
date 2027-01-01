@@ -1,9 +1,29 @@
-# Test builds and release checklist
+# Distribution and release checks
 
-Source contributions are public by design. No production installers or release keys are provided. The [Android test APK](../android/README.md) uses temporary signing and cannot serve as a stable update channel. The GitHub desktop workflow returns build evidence only. Retain all required runtime licenses and notices before any redistribution.
+The public [release history](https://github.com/gowthamrdyy/Reddy-browser/releases) is separate from the short-lived CI artifacts. Build 62 keeps the app version at 1.0.0 and has its own tag, `v1.0.0-build.62`. Keep earlier releases intact so users can verify old downloads. Update the app, manifests, checksum links and release tests together.
 
-- **macOS.** Produce Reddy.app and Reddy.dmg. Verify Developer ID signing of the application and nested helpers, hardened runtime, entitlements, notarization, stapling and Gatekeeper launch on a clean Mac. Follow [Apple’s guidance](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). Verify availability and cost of credentials first.
-- **Windows.** Produce Reddy.exe and ReddySetup.exe. Verify the installer, publisher signature, timestamp and uninstall record. New files may receive [SmartScreen reputation warnings](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) even when signed. Investigate unexpected warnings. Do not advise bypasses.
-- **Identity.** Propose dedicated data roots separate from the current ReddyDev test profiles. Confirm paths against the native binaries before issuing installer instructions. Never point a test build at an existing Chrome profile. Request permissions at use time only.
-- **Manual update.** Supply version, upstream revision, supported OS list, changes and signed release metadata with integrity values. Verify publisher and release before replacement. Quit all processes, back up supported non-sensitive data, upgrade and test restart and recovery. Use a clean test machine for first install and upgrade. Keep a supported recovery version available. Document removal and preserve user data unless deletion is explicitly requested.
-- **Pilot.** Start with a small smoke group. Expand to 30–40 only after a successful security update drill, opt-in feedback and tested recovery. No background analytics. Evaluate backend-free signed update feeds later.
+## Apple silicon disk image
+
+After the native build on macOS, inspect and package the app. The image builder uses Finder metadata and does not require Finder automation.
+
+```sh
+python3 scripts/inspect_desktop.py macosarm64
+python3 scripts/package_desktop.py macosarm64
+python3 -m venv ../reddy-dmg-venv
+../reddy-dmg-venv/bin/python -m pip install dmgbuild==1.6.7 ds-store==1.3.1 mac-alias==2.2.2
+../reddy-dmg-venv/bin/python scripts/mac_image.py
+```
+
+The image contains the signed application and a link to Applications. The app carries legal notices in Contents/Resources/Notices. The script signs nested code before the main bundle, builds the image, attaches it read-only, checks the verification result, Finder coordinates, multi-resolution background, volume icon, symlink and signed application, then detaches.
+
+CI uses ad-hoc signing. To select a local identity, set `REDDY_MAC_SIGN_IDENTITY` to the 40-character fingerprint of an installed signing certificate. This does not notarize the app. Before claiming verified publisher status, complete Developer ID signing, appropriate hardened runtime and entitlement checks, [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), stapling and a clean Gatekeeper launch.
+
+## Android and Windows
+
+Android test builds use temporary keys. Only the release job may re-sign the tested packages with the configured project identity. Verify both package IDs, version codes, alignment, APK signatures and the pinned certificate before publication. Keep all signing secrets outside the repository.
+
+The Windows setup is unsigned. Test install, launch, uninstall and upgrade under a standard user. Publisher verification needs Authenticode and a timestamp. Preserve platform protections.
+
+## Updates
+
+Back up non-sensitive test profiles and check migration before replacing an earlier app. Manual archive transfer is separate from profile sync. There is no automatic security patch installation. Test with one clean profile, one upgraded profile and private sessions before announcing wider compatibility. Review the [privacy scope](PRIVACY.md) and [security policy](../SECURITY.md).

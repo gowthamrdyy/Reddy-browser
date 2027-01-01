@@ -24,6 +24,10 @@ with sync_playwright() as playwright:
     expect(page.locator('#gallery [data-id="bundle-lantern"]')).to_have_attribute('aria-pressed','true',timeout=15000)
     expect(page.locator('#customColor')).to_have_value('#64dfd5', timeout=15000)
     assert page.evaluate("document.documentElement.style.getPropertyValue('--accent')") == "#64dfd5"
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    page.wait_for_timeout(900)
+    expect(page.locator('.brand img')).to_be_visible()
+    page.screenshot(path='build/start-lantern.png')
     page.reload()
     expect(page.locator('#gallery [data-id="bundle-lantern"]')).to_have_attribute('aria-pressed','true',timeout=15000)
     expect(page.locator('#customColor')).to_have_value('#64dfd5', timeout=15000)
