@@ -10,6 +10,7 @@ with sync_playwright() as p:
             reduced_motion='reduce' if w < 500 else 'no-preference')
         errors = []
         page.on('pageerror', lambda error: errors.append(error))
+        page.on('pageerror', lambda error: print(error.stack))
         release = dict(tag_name='v1.0.0-build.62', prerelease=True, draft=False, assets=[])
         page.route('https://api.github.com/**', lambda route: route.fulfill(
             json=release, headers={'Access-Control-Allow-Origin':'*'}))
@@ -32,6 +33,8 @@ with sync_playwright() as p:
         expect(page.locator('#tour')).to_be_visible()
         page.get_by_label("Next scene").click()
         expect(page.locator('#sceneCount')).to_have_text('02 / 03')
+        page.wait_for_timeout(500)
+        page.locator('#tour').screenshot(path=f'build/start-film-{w}.png')
         page.get_by_label("Previous scene").click()
         page.get_by_label("Close tour").click()
         page.keyboard.press("Control+k")

@@ -295,7 +295,7 @@ footer.bar{border-top:1px solid #ffffff1f}
  .hero{min-height:100svh}
  .intro{text-align:center}
  h1{margin:21px 0 16px;font-size:clamp(42px,11.1vw,82px);letter-spacing:-.068em}
- h1 span{display:inline;padding:0}h1 span+span:before{content:' '}
+ h1 span{display:inline;padding:0}
  .intro p{font-size:16px;max-width:27em;margin:auto;text-wrap:balance}
  .actions,.version{justify-content:center;margin-inline:auto}
  .actions{margin-top:22px}

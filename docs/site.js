@@ -213,7 +213,7 @@ function scene(index){
   didAct=false;
 }
 function show(){
-  const index=Math.min(2,Math.floor(elapsed/duration));
+  const index=Math.max(0,Math.min(2,Math.floor(elapsed/duration)));
   if(index!==position)scene(index);
   if(!didAct && (elapsed-index*duration>=1450||still())){
     didAct=true;
@@ -228,7 +228,7 @@ function show(){
 }
 function run(now){
   if(!playing||!tour.open)return;
-  elapsed=Math.min(3*duration,elapsed+Math.min(now-stamp,100));
+  elapsed=Math.min(3*duration,elapsed+Math.max(0,Math.min(now-stamp,100)));
   stamp=now;show();
   if(elapsed===duration*3){setPlaying(false);return}
   raf=requestAnimationFrame(run);
@@ -241,7 +241,7 @@ function setPlaying(value){
   if(value){stamp=performance.now();raf=requestAnimationFrame(run)}
 }
 function seek(index){
-  elapsed=((index+3)%3)*duration;
+  elapsed=((index%3+3)%3)*duration;
   position=-1;
   show();
   setPlaying(playing);
