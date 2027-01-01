@@ -179,6 +179,7 @@ filter.oninput=()=>{
   one('.results p').hidden=links.some(a=>!a.hidden);
 };
 filter.onkeydown=e=>{
+  if(e.key==="Escape"){e.preventDefault();palette.close();return}
   const first=links.find(a=>!a.hidden);
   if(e.key==='Enter')first?.click();
   if(e.key==='ArrowDown'){e.preventDefault();first?.focus()}
