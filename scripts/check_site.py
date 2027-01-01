@@ -10,7 +10,7 @@ with sync_playwright() as p:
             reduced_motion='reduce' if w < 500 else 'no-preference')
         errors = []
         page.on('pageerror', lambda error: errors.append(error))
-        release = dict(tag_name='v1.0.0', prerelease=True, draft=False, assets=[])
+        release = dict(tag_name='v1.0.0-build.62', prerelease=True, draft=False, assets=[])
         page.route('https://api.github.com/**', lambda route: route.fulfill(
             json=release, headers={'Access-Control-Allow-Origin':'*'}))
         page.goto(url)
@@ -27,6 +27,26 @@ with sync_playwright() as p:
         expect(page.locator('[data-file][href]')).to_have_count(4)
         page.wait_for_timeout(1100)
         page.screenshot(path=f'build/start-site-{w}.png', full_page=True)
+        page.screenshot(path=f'build/start-hero-{w}.png')
+        page.locator('#watch').click()
+        expect(page.locator('#tour')).to_be_visible()
+        page.get_by_label("Next scene").click()
+        expect(page.locator('#sceneCount')).to_have_text('02 / 03')
+        page.get_by_label("Previous scene").click()
+        page.get_by_label("Close tour").click()
+        page.keyboard.press("Control+k")
+        expect(page.locator('#palette')).to_be_visible()
+        page.locator('#palette input').fill('islands')
+        expect(page.locator('.results a:visible')).to_have_count(1)
+        page.keyboard.press('Escape')
+        expect(page.locator('#palette')).to_be_hidden()
+        page.locator('.motion').click()
+        page.locator('.motion').click()
+        if w==1440:
+            print("Interactive WebGL rendering",page.locator('.object.ready').count())
+            if page.locator('.object.ready').count():
+                page.locator('#orbit').press('ArrowRight')
+                page.locator('#orbit').press('Home')
         if w < 500:
             page.locator('#menu').click()
             page.locator('nav a[href="#features"]').click()
