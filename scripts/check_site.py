@@ -54,7 +54,7 @@ with sync_playwright() as p:
         errors = []
         page.on('pageerror', lambda error: errors.append(error))
         page.on('pageerror', lambda error: print(error.stack))
-        release = dict(tag_name='v1.0.0-build.62', prerelease=True, draft=False, assets=[])
+        release = dict(tag_name='v1.0.0-build.63', prerelease=True, draft=False, assets=[])
         page.route('https://api.github.com/**', lambda route: route.fulfill(
             json=release, headers={'Access-Control-Allow-Origin':'*'}))
         page.goto(url)
@@ -144,7 +144,7 @@ with sync_playwright() as p:
             expect(page.locator('.backup')).to_be_visible()
             expect(page.locator('[data-file][href]')).to_have_count(4)
             for link in page.locator('[data-file]').all():
-                expect(link).to_have_attribute('href', 'https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v1.0.0-build.62')
+                expect(link).to_have_attribute('href', 'https://github.com/gowthamrdyy/Reddy-browser/releases/tag/v1.0.0-build.63')
         assert not errors, errors
         page.close()
     browser.close()

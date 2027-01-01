@@ -280,10 +280,10 @@ tour.onkeydown=e=>{
 function releaseFallback(){
   const notes=one('#notes');
   all('[data-file]').forEach(link=>link.href=notes.href);
-  one('#status').textContent='Open the Build 62 release page to choose a package and check its SHA-256 checksum.';
+  one('#status').textContent='Open the Build 63 release page to choose a package and check its SHA-256 checksum.';
 }
 async function publishedDownloads(){
-  const repo = 'gowthamrdyy/Reddy-browser', version = 'v1.0.0-build.62';
+  const repo = 'gowthamrdyy/Reddy-browser', version = 'v1.0.0-build.63';
   const url = 'https://github.com/'+repo+'/releases/';
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),4500);
