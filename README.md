@@ -33,13 +33,15 @@ The desktop ZIPs include profile launchers. **Reddy-Sites.apk** is a separate An
 
 ## Install on Mac
 
-<!-- mac-first-launch-recording -->
+**[▶ Watch the Mac installation and first launch](https://reddy-browser.vercel.app/mac-first-launch.mp4)** · 42 seconds · Captioned MP4
+
+Already seeing **“Reddy” Not Opened**? [Jump to the macOS warning at 0:16](https://reddy-browser.vercel.app/mac-first-launch.mp4#t=16). The recording shows an earlier Reddy icon.
 
 1. Download the DMG from the release above. Open Terminal in the download folder and run `shasum -a 256 Reddy-Mac-arm64.dmg`. Compare the entire result with the DMG entry in the published checksum list. Stop if the values differ.
 2. Open the disk image. Drag **Reddy** onto **Applications**, wait for the copy to finish, then eject the Reddy Browser disk.
 3. Open **Finder → Applications → Reddy**. Launch the installed copy when testing updates and Keychain access.
 
-<p align="center"><img src="design/install/drag.svg" width="720" alt="Illustrated installation guide showing the Kingfisher icon being dragged to Applications"></p>
+<p align="center"><a href="https://reddy-browser.vercel.app/mac-first-launch.mp4"><img src="design/install/drag.svg" width="720" alt="Watch the Mac setup video showing how to drag Reddy into Applications and review the first-launch warning"></a></p>
 
 ### If macOS cannot verify the developer
 

@@ -7,7 +7,7 @@ mkdir -p "$target"
 node --check docs/site.js
 node --check docs/flight.js
 node --check docs/kingfisher.js
-for file in index.html site.js site.css mark.svg flight.js kingfisher.js flight.mp3 social.jpg dawn.webp lantern.webp meadow.webp zenith.webp gowtham-3.jpg pointer.svg inter.woff2 Inter-LICENSE.txt; do
+for file in index.html site.js site.css mark.svg flight.js kingfisher.js flight.mp3 mac-first-launch.mp4 social.jpg dawn.webp lantern.webp meadow.webp zenith.webp gowtham-3.jpg pointer.svg inter.woff2 Inter-LICENSE.txt; do
     cp "docs/$file" "$target/"
 done
 cd "$target"
