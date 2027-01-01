@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 url = Path('docs/index.html').resolve().as_uri()
 with sync_playwright() as p:
     browser = p.chromium.launch(channel='chrome', chromium_sandbox=True)
-    for w,h in [(1440,900),(390,844),(320,650)]:
+    for w,h in [(1440,900),(900,800),(390,844),(320,650)]:
         page = browser.new_page(viewport=dict(width=w,height=h),
             reduced_motion='reduce' if w < 500 else 'no-preference')
         errors = []
@@ -31,10 +31,22 @@ with sync_playwright() as p:
             page.locator('#menu').click()
             page.locator('nav a[href="#features"]').click()
             expect(page.locator('nav')).to_be_hidden()
-        page.get_by_text('Zenith',exact=True).click()
-        expect(page.locator('.scene')).to_have_attribute('src','zenith.webp')
-        page.get_by_label('Next photo').click()
-        expect(page.locator('figure img')).to_have_attribute('src','gowtham-2.jpg')
+        page.get_by_text('Lantern',exact=True).click()
+        expect(page.locator('.scene')).to_have_attribute('src','lantern.webp')
+        page.locator('.modes button').nth(0).click()
+        page.get_by_text('Group by website',exact=True).click()
+        expect(page.locator('.islands')).to_have_class('panel islands active')
+        page.locator('.modes button').nth(1).click()
+        page.get_by_text('Switch to College',exact=True).click()
+        expect(page.locator('.inbox b')).to_have_text('College')
+        page.locator('.modes button').nth(2).click()
+        page.get_by_text('Float over notes',exact=True).click()
+        expect(page.locator('.video')).to_have_class('panel video active')
+        page.wait_for_timeout(1200)
+        expect(page.locator('.video')).to_be_visible()
+        page.locator('.stage').screenshot(path=f'build/start-tour-{w}.png')
+        expect(page.locator('#about img')).to_have_count(1)
+        expect(page.locator('#about img')).to_have_attribute('src','gowtham-3.jpg')
         page.wait_for_function('Array.from(document.images).every(i=>i.naturalWidth>0)')
         assert not errors, errors
         page.close()

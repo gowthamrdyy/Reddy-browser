@@ -1,70 +1,136 @@
 const one = selector => document.querySelector(selector);
+const all = selector => [...document.querySelectorAll(selector)];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const narrow = matchMedia('(max-width:800px)');
 const menu = one('#menu');
 function showMenu(open) {
-  one('nav').classList.toggle('open', open);
-  menu.setAttribute('aria-expanded', String(open));
+  one('nav').classList.toggle('open',open);
+  menu.setAttribute('aria-expanded',String(open));
 }
-menu.onclick = () => showMenu(menu.getAttribute('aria-expanded') !== 'true');
-document.addEventListener('click', e => {
-  if (!menu.contains(e.target)) showMenu(false);
+menu.onclick=()=>showMenu(menu.getAttribute('aria-expanded')!=='true');
+document.addEventListener('click',e=>{if(!menu.contains(e.target))showMenu(false)});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && one('nav').classList.contains('open')){showMenu(false);menu.focus()}
 });
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && one('nav').classList.contains('open')) {
-    showMenu(false);
-    menu.focus();
+
+const themes = all('#themes button');
+themes.forEach(button => button.onclick = () => {
+  if(button.getAttribute('aria-pressed')==='true') return;
+  const scene = one('.scene');
+  scene.src = button.textContent.toLowerCase()+'.webp';
+  if(!reduced.matches)scene.animate([{opacity:.4},{opacity:1}],{duration:420});
+  themes.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+});
+
+const stage=one('.stage'), chapters=all('.chapters article'), modes=all('.modes button'), panels=all('.panel');
+let mode=-1;
+function select(index){
+  if(mode===index)return;
+  mode=index;
+  stage.dataset.mode=index;
+  chapters.forEach((chapter,i)=>{
+    chapter.classList.toggle('current',i===index);
+    modes[i].setAttribute('aria-pressed',String(i===index));
+    panels[i].hidden=i!==index;
+  });
+}
+select(0);
+let navigating=false;
+modes.forEach((button,i)=>button.onclick=()=>{
+  select(i);
+  if(!narrow.matches){
+    navigating=true;
+    chapters[i].scrollIntoView({block:'center'});
+    clearTimeout(navigationTimeout);
+    navigationTimeout=setTimeout(()=>{navigating=false},1100);
   }
 });
+let navigationTimeout;
+for(const event of ['wheel','touchstart','keydown'])addEventListener(event,()=>{navigating=false},{passive:true});
+const inboxes=[['Weekend plans','Your concert tickets','Photos from Sunday'],['Lab schedule','Assignment feedback','Library reminder']];
+const labels=[['Group by website','Ungroup tabs'],['Switch to College','Switch to Personal'],['Float over notes','Return to video']];
+panels.forEach((panel,i)=>{
+  const button=panel.querySelector('.play');
+  button.onclick=()=>{
+    const active=panel.classList.toggle('active');
+    button.textContent=labels[i][Number(active)];
+    if(i===1){
+      one('.inbox b').textContent=active?'College':'Personal';
+      all('.row').forEach((row,j)=>{
+        row.textContent=inboxes[Number(active)][j];
+        if(!reduced.matches)row.animate([{transform:'translateX(20px)',opacity:0},{transform:'none',opacity:1}],{duration:350,delay:50*j,fill:'backwards'});
+      });
+    }
+  }
+});
+for(let i=0;i<26;i++){
+  const bar=document.createElement('i');
+  bar.style.animationDelay=(-.16*i)+'s';
+  bar.style.transform='scaleY('+(0.25+Math.abs(Math.sin(i*.42))*.7)+')';
+  one('.wave').append(bar);
+}
 
-const tiger = one('.tiger'), frame = one('.window'), progress = one('#progress');
-let scheduled = false;
-function paint() {
-  scheduled = false;
-  const top = scrollY, total = Math.max(1, document.documentElement.scrollHeight - innerHeight);
-  const distance = Math.max(0, Math.min(1, (frame.getBoundingClientRect().top - 80) / innerHeight));
-  progress.style.transform = 'scaleX(' + top / total + ')';
-  tiger.style.transform = reduced.matches ? '' : 'translateY(' + Math.min(75,top*.12) + 'px)';
-  frame.style.transform = reduced.matches ? '' : 'scale(' + (1-distance*.07) + ')';
+const hero=one('.hero'), sky=one('.sky'), frame=one('.window'), floats=all('.float');
+const header=one('header'),progress=one('#progress');
+let scheduled=false;
+function paint(){
+  scheduled=false;
+  const y=scrollY, total=Math.max(1,document.documentElement.scrollHeight-innerHeight);
+  const t=reduced.matches?0:Math.min(1,Math.max(0,y/420));
+  if(!narrow.matches && !navigating){
+    const distances=chapters.map(el=>{
+      const rect=el.getBoundingClientRect();
+      return Math.abs(rect.top+rect.height/2-innerHeight/2);
+    });
+    select(distances.indexOf(Math.min(...distances)));
+  }
+  header.classList.toggle('scrolled',y>32);
+  progress.style.transform='scaleX('+y/total+')';
+  if(y>hero.offsetHeight)return;
+  sky.style.transform='translate3d(0,'+t*48+'px,0)';
+  frame.style.scale=String(.96+t*.04);
+  floats.forEach((el,i)=>{
+    el.style.setProperty('--dx',((i%2?-1:1)*t*22)+'vw');
+    el.style.setProperty('--dy',(t*(i<2?160:60))+'px');
+    el.style.setProperty('--fade',Math.max(0,1-t*1.55));
+  });
 }
-function schedule(){
-  if (!scheduled) requestAnimationFrame(paint);
-  scheduled = true;
-}
-for(const event of ['scroll','resize','load']) addEventListener(event,schedule,{passive:true});
+function schedule(){if(!scheduled)requestAnimationFrame(paint);scheduled=true}
+for(const event of ['scroll','resize','load'])addEventListener(event,schedule,{passive:true});
 reduced.addEventListener('change',schedule);
 schedule();
-if ('IntersectionObserver' in window) {
-  const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) if (entry.isIntersecting) {
-      entry.target.classList.add('arrive');
+if('IntersectionObserver' in window){
+  const observer=new IntersectionObserver(entries=>{
+    for(const entry of entries)if(entry.isIntersecting){
+      entry.target.classList.add('shown');
       observer.unobserve(entry.target);
     }
-  },{threshold:.08});
-  document.querySelectorAll('.story > *, #compare h2, table, .files').forEach(el=>observer.observe(el));
+  },{threshold:.14});
+  all('.reveal,.grid article,.files,#download h2').forEach(el=>observer.observe(el));
 }
-
-function replacePhoto(selector, src, alt) {
-  const previous = one(selector);
-  const img = previous.cloneNode();
-  img.alt = alt;
-  img.src = src;
-  previous.replaceWith(img);
-  if (!reduced.matches) img.animate([{opacity:.45},{opacity:1}],{duration:370,easing:'ease-out'});
+const cursor=one('#cursor');
+let x=0,y=0,tx=0,ty=0,moving=false;
+function follow(){
+  x+=(tx-x)*.35;
+  y+=(ty-y)*.35;
+  cursor.style.transform='translate3d('+x+'px,'+y+'px,0)';
+  moving=Math.abs(tx-x)+Math.abs(ty-y)>.35;
+  if(moving)requestAnimationFrame(follow);
 }
-const themes = document.querySelectorAll('#themes button');
-themes.forEach(button => button.onclick = () => {
-  if(button.getAttribute('aria-pressed') === 'true') return;
-  replacePhoto('.scene',button.textContent.toLowerCase()+'.webp','');
-  themes.forEach(b=>b.setAttribute('aria-pressed',String(b === button)));
+document.addEventListener('pointermove',e=>{
+  if(reduced.matches || e.pointerType!=='mouse')return;
+  tx=e.clientX;ty=e.clientY;
+  if(!moving) {moving=true;requestAnimationFrame(follow)}
 });
-let photo = 0;
-const descriptions = ['Gowtham Sree Charan Reddy', 'Gowtham with a notebook at his desk', 'Gowtham looking out of a train window'];
-document.querySelectorAll('figcaption button').forEach((button,index)=>button.onclick=()=>{
-  photo = (photo + (index ? 1 : 2)) % 3;
-  replacePhoto('figure img','gowtham-'+(3-photo)+'.jpg',descriptions[photo]);
-  one('figcaption span').textContent = '0'+(photo+1)+' / 03';
+document.addEventListener('pointerover',e=>{
+  if(e.pointerType!=='mouse')return;
+  const target=e.target.closest('a[href],button,summary');
+  cursor.style.opacity=e.target.closest('input')?'0':'1';
+  cursor.classList.toggle('over',Boolean(target));
+  cursor.classList.toggle('try',Boolean(target?.dataset.hint));
+  cursor.textContent=target?.dataset.hint||'';
 });
-
+document.documentElement.addEventListener('pointerleave',()=>cursor.style.opacity='0');
 async function publishedDownloads(){
   const repo = 'gowthamrdyy/Reddy-browser', version = 'v1.0.0';
   const url = 'https://github.com/'+repo+'/releases/';
