@@ -33,6 +33,7 @@ test('only the complete stable 1.0.0 release enables direct installer links',asy
   const stable={tag_name:'v1.0.0-build.62',draft:false,prerelease:false,assets};
   let response;
   const run=vm.runInNewContext(source.slice(source.indexOf('async function publishedDownloads'),source.indexOf('publishedDownloads().catch'))+'publishedDownloads',{
+    AbortController,setTimeout,clearTimeout,
     document:{querySelectorAll:()=>links},one:()=>({}),
     fetch:async url=>{
       assert.equal(url,'https://api.github.com/repos/gowthamrdyy/Reddy-browser/releases/tags/v1.0.0-build.62');
