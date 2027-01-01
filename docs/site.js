@@ -77,6 +77,7 @@ const motion=one('.motion');
 let scheduled=false;
 function setMotion(still){
   document.documentElement.classList.toggle('still',still);
+  document.documentElement.classList.toggle('motion-enabled',!still);
   motion.setAttribute('aria-pressed',String(still));
   motion.querySelector('span').textContent=still?'Motion off':'Motion on';
   window.dispatchEvent(new Event('motionchange'));
@@ -183,6 +184,14 @@ filter.onkeydown=e=>{
   const first=links.find(a=>!a.hidden);
   if(e.key==='Enter')first?.click();
   if(e.key==='ArrowDown'){e.preventDefault();first?.focus()}
+  if(e.key==='ArrowUp'){e.preventDefault();links.filter(a=>!a.hidden).at(-1)?.focus()}
+};
+one('.results').onkeydown=e=>{
+  if(!['ArrowDown','ArrowUp'].includes(e.key))return;
+  e.preventDefault();
+  const items=links.filter(a=>!a.hidden);
+  const target=items.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1);
+  (items[target]||filter).focus();
 };
 links.forEach(a=>a.onclick=e=>{
   palette.close();
@@ -255,18 +264,33 @@ one('.transport button:first-child').onclick=()=>seek(position-1);
 one('.transport button:last-of-type').onclick=()=>seek(position+1);
 pause.onclick=()=>{if(elapsed>=duration*3)seek(0);setPlaying(!playing)};
 tour.onclose=()=>{setPlaying(false);cinema.replaceChildren()};
+window.addEventListener('motionchange',()=>{
+  if(tour.open && still()){setPlaying(false);show()}
+});
 tour.onkeydown=e=>{
   if(e.key==='ArrowRight')seek(position+1);
   if(e.key==='ArrowLeft')seek(position-1);
 };
 
+function releaseFallback(){
+  const notes=one('#notes');
+  all('[data-file]').forEach(link=>link.href=notes.href);
+  one('#status').textContent='Open the Build 62 release page to choose a package and check its SHA-256 checksum.';
+}
 async function publishedDownloads(){
   const repo = 'gowthamrdyy/Reddy-browser', version = 'v1.0.0-build.62';
   const url = 'https://github.com/'+repo+'/releases/';
-  const response = await fetch('https://api.github.com/repos/'+repo+'/releases/tags/'+version,
-    {credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
-  if(!response.ok)return;
-  const release = await response.json();
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),4500);
+  let release;
+  try {
+    const response=await fetch('https://api.github.com/repos/'+repo+'/releases/tags/'+version,
+      {credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:controller.signal});
+    if(!response.ok)return releaseFallback();
+    release=await response.json();
+  } finally {
+    clearTimeout(timeout);
+  }
   if(release.tag_name!==version || release.draft || release.prerelease)return;
   const assets = new Set(release.assets.filter(a=>a.state==='uploaded' && a.size>0).map(a=>a.name));
   const links = [...document.querySelectorAll('[data-file]')];
@@ -276,4 +300,4 @@ async function publishedDownloads(){
   one('#notes').textContent='Release notes ↗';
   one('#status').textContent='Choose your device. Verify the checksum before installing.';
 }
-publishedDownloads().catch(()=>{}); // GitHub Releases stays available if the API is offline.
+publishedDownloads().catch(releaseFallback);

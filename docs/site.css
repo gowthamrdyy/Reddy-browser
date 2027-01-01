@@ -210,8 +210,8 @@ footer .brand{margin-right:auto}
  .journey{margin-bottom:58px}
 }
 @media(prefers-reduced-motion:reduce){
- :root{scroll-behavior:auto}
- *,*:before,*:after{transition:none!important;animation:none!important}
+ :root:not(.motion-enabled){scroll-behavior:auto}
+ html:not(.motion-enabled) *,html:not(.motion-enabled) *:before,html:not(.motion-enabled) *:after{transition:none!important;animation:none!important}
 }
 /* Opening shot */
 #find,.watch,.motion,.more,.controls,.transport,.horizon,.previewTitle,.results a{display:flex;align-items:center}
@@ -378,5 +378,28 @@ html.still{scroll-behavior:auto}
  .active .stack>div{height:40px}
  .paper{height:244px}
 }
-@media(prefers-reduced-motion:reduce){.hero *,.hero *:before,.hero *:after{animation:none!important}}
+@media(max-width:800px) and (max-height:740px){
+ #tour{padding-block:7px 12px}
+ #tour .label{font-size:10px;letter-spacing:.1em}
+ .cinema{gap:10px}
+ .cinema .stage{height:252px}
+ .cinema h3{font-size:25px}
+ .cinema p{font-size:13px;margin:6px 0}
+ .cinema .panel h3{font-size:21px;margin-block:10px}
+ .cinema .stack{height:225px}
+ .cinema .active .stack>div{height:39px}
+ #tour .controls{margin-bottom:4px}
+}
+@media(max-width:800px) and (max-height:450px) and (orientation:landscape){
+ .cinema{grid-template-columns:48% 1fr;gap:16px}
+ .cinema .stage{height:clamp(228px,60svh,254px)}
+}
+@media(max-width:520px) and (max-height:700px){
+ .composition{padding:79px 0 55px;gap:0}
+ .intro p{font-size:14px}
+ .object{width:min(77vw,36svh)}
+ .actions{margin-top:16px}
+ .horizon{bottom:6px}
+ h1{margin:12px 0}
+}
 #tour.paused .wave i{animation-play-state:paused}

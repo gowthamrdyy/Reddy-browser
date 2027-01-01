@@ -4,7 +4,8 @@
   const canvas=document.querySelector('#orbit');
   const area=canvas.parentElement;
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const still=()=>document.documentElement.classList.contains('still')||reduced.matches;
+  const root=document.documentElement.classList;
+  const still=()=>root.contains('still')||(reduced.matches&&!root.contains('motion-enabled'));
   const gl=canvas.getContext('webgl',{alpha:true,antialias:true,powerPreference:'low-power'});
   if(!gl||!window.IntersectionObserver||!window.ResizeObserver)return;
   function shader(type,source){
@@ -141,7 +142,7 @@
   function draw(now){
     raf=0;
     if(!visible||document.hidden)return;
-    const dt=Math.min(50,now-last);
+    const dt=Math.max(0,Math.min(50,now-last));
     last=now;
     if(!still())clock+=dt*.001;
     const easing=still()?1:1-Math.exp(-dt*.011);
